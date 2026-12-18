@@ -3,6 +3,7 @@ import icons from "./icons.json" with { type: "json" };
 import type {
   AuthoredNode,
   Node,
+  ScreenSnapshot,
   Snapshot,
   WidgetDefinition,
 } from "./types.ts";
@@ -47,6 +48,7 @@ export const FontWeight = z.enum(["ultraLight", "thin", "light", "regular", "med
 export const FontDesign = z.enum(["default", "rounded", "monospaced", "serif"]);
 
 const Infinity_ = z.literal("infinity");
+const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 type Bind = (s: z.ZodType) => z.ZodType;
 
@@ -55,7 +57,7 @@ type Bind = (s: z.ZodType) => z.ZodType;
  * - resolved: what devices receive (values only)
  * - authored: what the builder edits (any prop may also be a {{ binding }})
  */
-function makeNodeSchema(id: string, bind: Bind): z.ZodType {
+function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
   const num = bind(z.number());
   const bool = bind(z.boolean());
   const str = bind(z.string());
@@ -78,7 +80,18 @@ function makeNodeSchema(id: string, bind: Bind): z.ZodType {
     alignment: bind(Alignment).optional(),
   }).strict();
 
+  const open = z.object({
+    screen: z.string().regex(IDENTIFIER, "must be a screen id"),
+    params: z.record(z.string(), bind(z.union([z.string(), z.number(), z.boolean()]))).optional(),
+  }).strict();
+
+  // Authored-only: the server expands it, so devices never see it.
+  const repeat = authored
+    ? { repeat: z.object({ items: Binding, as: z.string().regex(IDENTIFIER).optional(), limit: z.number().int().min(1).optional() }).strict().optional() }
+    : {};
+
   const common = {
+    open: open.optional(),
     padding: padding.optional(),
     background: color.optional(),
     frame: frame.optional(),
@@ -92,8 +105,9 @@ function makeNodeSchema(id: string, bind: Bind): z.ZodType {
   // The id makes the JSON Schema export use a $ref for recursion instead of inlining.
   const node: z.ZodType = z.lazy(() =>
     z.discriminatedUnion("type", [
-      z.object({ type: z.literal("VStack"), align: bind(HAlign).optional(), spacing: num.optional(), children: z.array(node), ...common }).strict(),
-      z.object({ type: z.literal("HStack"), align: bind(VAlign).optional(), spacing: num.optional(), children: z.array(node), ...common }).strict(),
+      z.object({ type: z.literal("VStack"), align: bind(HAlign).optional(), spacing: num.optional(), children: z.array(node), ...repeat, ...common }).strict(),
+      z.object({ type: z.literal("HStack"), align: bind(VAlign).optional(), spacing: num.optional(), children: z.array(node), ...repeat, ...common }).strict(),
+      z.object({ type: z.literal("ScrollView"), align: bind(HAlign).optional(), spacing: num.optional(), children: z.array(node), ...repeat, ...common }).strict(),
       z.object({ type: z.literal("ZStack"), align: bind(Alignment).optional(), children: z.array(node), ...common }).strict(),
       z.object({ type: z.literal("Spacer"), minLength: num.optional(), ...common }).strict(),
       z.object({ type: z.literal("Divider"), color: color.optional(), ...common }).strict(),
@@ -136,11 +150,14 @@ function makeNodeSchema(id: string, bind: Bind): z.ZodType {
   return node;
 }
 
-export const ResolvedNode = makeNodeSchema("Node", (s) => s) as z.ZodType<Node>;
-export const AuthoredNodeSchema = makeNodeSchema("AuthoredNode", (s) => z.union([s, Binding])) as z.ZodType<AuthoredNode>;
+export const ResolvedNode = makeNodeSchema("Node", (s) => s, false) as z.ZodType<Node>;
+export const AuthoredNodeSchema = makeNodeSchema("AuthoredNode", (s) => z.union([s, Binding]), true) as z.ZodType<AuthoredNode>;
 
 const familyLayout = (node: z.ZodType, color: z.ZodType) =>
   z.object({ root: node, background: color.optional(), fullBleed: z.boolean().optional() }).strict();
+
+const screenLayout = (node: z.ZodType, color: z.ZodType, str: z.ZodType) =>
+  z.object({ title: str.optional(), root: node, background: color.optional() }).strict();
 
 export const DataSourceRef = z.object({
   id: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "must be a valid identifier"),
@@ -165,6 +182,10 @@ export const WidgetDefinitionSchema = z.object({
     systemMedium: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
     systemLarge: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
   }).strict().refine((f) => Object.keys(f).length > 0, "at least one family is required"),
+  screens: z.record(
+    z.string().regex(IDENTIFIER, "screen ids must be identifiers"),
+    screenLayout(AuthoredNodeSchema, z.union([Color, Binding]), z.string()),
+  ).optional(),
   dataSources: z.array(DataSourceRef),
   refresh: RefreshPolicy,
 }).strict() as unknown as z.ZodType<WidgetDefinition>;
@@ -184,3 +205,18 @@ export const SnapshotSchema = z.object({
 
 /** Resolved layout for one family (used to validate a resolved tree before it becomes a snapshot). */
 export const ResolvedFamilyLayout = familyLayout(ResolvedNode, Color);
+/** Resolved layout for one screen. */
+export const ResolvedScreenLayout = screenLayout(ResolvedNode, Color, z.string());
+
+export const ScreenSnapshotSchema = z.object({
+  schemaVersion: z.literal(1),
+  definitionId: z.string(),
+  version: z.number().int(),
+  screen: z.string(),
+  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  title: z.string().optional(),
+  generatedAt: z.string(),
+  hash: z.string(),
+  root: ResolvedNode,
+  background: Color.optional(),
+}).strict() as unknown as z.ZodType<ScreenSnapshot>;

@@ -1,10 +1,11 @@
 import { alpha, colorToHex, contrastRatio, WIDGET_BACKGROUND, type Appearance } from "./colors.ts";
 import { TEXT_STYLE_SIZES } from "./families.ts";
-import { ResolvedFamilyLayout } from "./node.ts";
-import type { Color, Family, FamilyLayout, Node, ValidationIssue } from "./types.ts";
+import { ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
+import type { Color, Family, FamilyLayout, Node, ScreenLayout, ValidationIssue } from "./types.ts";
 
 export const BUDGETS = {
   maxNodesPerFamily: 400,
+  maxNodesPerScreen: 1000,
   maxSnapshotBytes: 64 * 1024,
 } as const;
 
@@ -27,7 +28,7 @@ export function countNodes(node: Node): number {
  * Validates one resolved family layout: schema, budgets, text content, contrast.
  * Errors block publishing; warnings are shown in the builder.
  */
-export function validateResolvedLayout(family: Family, layout: unknown): ValidationIssue[] {
+export function validateResolvedLayout(family: Family, layout: unknown, screenIds?: string[]): ValidationIssue[] {
   const base = `/families/${family}`;
   const parsed = ResolvedFamilyLayout.safeParse(layout);
   if (!parsed.success) {
@@ -54,7 +55,69 @@ export function validateResolvedLayout(family: Family, layout: unknown): Validat
     const bg = l.background ? colorToHex(l.background, mode) : WIDGET_BACKGROUND[mode];
     walk(l.root, `${base}/root`, solid(bg, WIDGET_BACKGROUND[mode]), mode, family, issues);
   }
+
+  const targets = collectNodes(l.root, `${base}/root`);
+  for (const t of targets) {
+    if (t.node.type === "ScrollView") {
+      issues.push({ level: "error", family, path: t.path, message: "ScrollView is only allowed in screens: widgets can't scroll" });
+    }
+  }
+  checkLinks(targets, screenIds, issues, { family });
+  if (family === "systemSmall") {
+    const distinct = new Set(targets.filter((t) => t.node.open).map((t) => canonicalJson(t.node.open)));
+    if (distinct.size > 1) {
+      issues.push({
+        level: "warning", family, path: `${base}/root`,
+        message: "systemSmall only supports a whole-widget tap: only the first `open` is used",
+      });
+    }
+  }
   return dedupe(issues);
+}
+
+/** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */
+export function validateResolvedScreen(screen: string, layout: unknown, screenIds?: string[]): ValidationIssue[] {
+  const base = `/screens/${screen}`;
+  const parsed = ResolvedScreenLayout.safeParse(layout);
+  if (!parsed.success) {
+    return parsed.error.issues.map((i) => ({ level: "error" as const, screen, path: `${base}/${i.path.join("/")}`, message: i.message }));
+  }
+  const l = parsed.data as ScreenLayout;
+  const issues: ValidationIssue[] = [];
+  const nodes = countNodes(l.root);
+  if (nodes > BUDGETS.maxNodesPerScreen) {
+    issues.push({ level: "error", screen, path: `${base}/root`, message: `${nodes} nodes exceeds the budget of ${BUDGETS.maxNodesPerScreen}` });
+  }
+  const familyIssues: ValidationIssue[] = [];
+  for (const mode of ["light", "dark"] as Appearance[]) {
+    const bg = l.background ? colorToHex(l.background, mode) : SCREEN_BACKGROUND[mode];
+    walk(l.root, `${base}/root`, solid(bg, SCREEN_BACKGROUND[mode]), mode, "systemLarge", familyIssues);
+  }
+  issues.push(...familyIssues.map(({ family: _f, ...i }) => ({ ...i, screen })));
+  checkLinks(collectNodes(l.root, `${base}/root`), screenIds, issues, { screen });
+  return dedupe(issues);
+}
+
+const SCREEN_BACKGROUND: Record<Appearance, string> = { light: "#FFFFFF", dark: "#000000" };
+
+interface Located { node: Node; path: string }
+
+/** Every node in tree order with its path (used for link and placement checks). */
+function collectNodes(node: Node, path: string, out: Located[] = []): Located[] {
+  out.push({ node, path });
+  if ("children" in node && !node.hidden) node.children.forEach((c, i) => collectNodes(c, `${path}/children/${i}`, out));
+  return out;
+}
+
+function checkLinks(
+  nodes: Located[], screenIds: string[] | undefined, issues: ValidationIssue[], where: { family?: Family; screen?: string },
+): void {
+  if (!screenIds) return;
+  for (const { node, path } of nodes) {
+    if (node.open && !node.hidden && !screenIds.includes(node.open.screen)) {
+      issues.push({ level: "error", ...where, path: `${path}/open`, message: `opens screen "${node.open.screen}", which this widget doesn't define` });
+    }
+  }
 }
 
 function solid(hex: string, fallback: string): string {

@@ -32,5 +32,7 @@
   { "name": "bolt", "sfSymbol": "bolt.fill", "lucide": "Zap" },
   { "name": "flag", "sfSymbol": "flag", "lucide": "Flag" },
   { "name": "info", "sfSymbol": "info.circle", "lucide": "Info" },
-  { "name": "sparkles", "sfSymbol": "sparkles", "lucide": "Sparkles" }
+  { "name": "sparkles", "sfSymbol": "sparkles", "lucide": "Sparkles" },
+  { "name": "newspaper", "sfSymbol": "newspaper", "lucide": "Newspaper" },
+  { "name": "chevron-right", "sfSymbol": "chevron.right", "lucide": "ChevronRight" }
 ]

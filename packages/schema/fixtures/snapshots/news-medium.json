@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "wd_fixture_news",
+  "version": 1,
+  "family": "systemMedium",
+  "generatedAt": "2026-12-18T09:30:00.000Z",
+  "hash": "fixture",
+  "nextRefresh": "2026-12-18T10:30:00.000Z",
+  "root": {
+    "type": "VStack", "align": "leading", "spacing": 6,
+    "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+    "children": [
+      { "type": "HStack", "spacing": 4, "children": [
+        { "type": "Icon", "name": "newspaper", "size": 12, "color": "red", "accentable": true },
+        { "type": "Text", "text": "Widgfred Daily", "font": "caption", "weight": "semibold", "color": "red" }
+      ]},
+      { "type": "VStack", "align": "leading", "spacing": 6, "children": [
+        { "type": "HStack", "spacing": 6, "open": { "screen": "article", "params": { "id": "n1" } }, "children": [
+          { "type": "Text", "text": "City approves new night bus network", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 4 },
+          { "type": "Text", "text": "4 min", "font": "caption2", "color": "secondary" }
+        ]},
+        { "type": "HStack", "spacing": 6, "open": { "screen": "article", "params": { "id": "n2" } }, "children": [
+          { "type": "Text", "text": "Local bakery wins national award", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 4 },
+          { "type": "Text", "text": "2 min", "font": "caption2", "color": "secondary" }
+        ]},
+        { "type": "HStack", "spacing": 6, "open": { "screen": "article", "params": { "id": "n3" } }, "children": [
+          { "type": "Text", "text": "Storm expected this weekend", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 4 },
+          { "type": "Text", "text": "3 min", "font": "caption2", "color": "secondary" }
+        ]}
+      ]},
+      { "type": "Spacer", "minLength": 0 }
+    ]
+  }
+}

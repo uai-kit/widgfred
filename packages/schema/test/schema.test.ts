@@ -7,9 +7,11 @@ import {
   contrastRatio,
   ICONS,
   ResolvedNode,
+  ScreenSnapshotSchema,
   SnapshotSchema,
   TEMPLATES,
   validateResolvedLayout,
+  validateResolvedScreen,
   WidgetDefinitionSchema,
 } from "../src/index.ts";
 import { jsonSchemas } from "../src/export.ts";
@@ -43,6 +45,20 @@ describe("golden snapshot fixtures", () => {
       ["Capsule", "Chart", "Circle", "Divider", "Gauge", "HStack", "Icon", "Progress", "Rectangle",
         "RoundedRectangle", "Spacer", "Text", "VStack", "ZStack"].sort(),
     );
+  });
+});
+
+describe("golden screen fixtures", () => {
+  const dir = join(import.meta.dirname, "..", "fixtures", "screens");
+  const screens = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => [f, JSON.parse(readFileSync(join(dir, f), "utf8"))] as const);
+
+  it("exist", () => expect(screens.length).toBeGreaterThanOrEqual(1));
+
+  it.each(screens)("%s parses as a ScreenSnapshot and validates", (_, s) => {
+    const r = ScreenSnapshotSchema.safeParse(s);
+    expect(r.success ? [] : r.error.issues).toEqual([]);
+    const issues = validateResolvedScreen(s.screen, { title: s.title, root: s.root, background: s.background }, [s.screen]);
+    expect(issues.filter((i) => i.level === "error")).toEqual([]);
   });
 });
 

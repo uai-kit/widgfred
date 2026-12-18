@@ -48,8 +48,18 @@ export interface Frame {
   alignment?: Alignment;
 }
 
+/**
+ * Tapping the node opens a full-screen `screen` of the same definition in the app, with `params` in its scope.
+ * Medium/large widgets map it to `Link`; systemSmall only supports a whole-widget tap (`widgetURL`).
+ */
+export interface OpenAction {
+  screen: string;
+  params?: Record<string, string | number | boolean>;
+}
+
 /** Props every node accepts. */
 export interface CommonProps {
+  open?: OpenAction;
   padding?: Padding;
   background?: Color;
   frame?: Frame;
@@ -64,6 +74,8 @@ export interface CommonProps {
 
 export interface VStackNode extends CommonProps { type: "VStack"; align?: HAlign; spacing?: number; children: Node[] }
 export interface HStackNode extends CommonProps { type: "HStack"; align?: VAlign; spacing?: number; children: Node[] }
+/** Vertical scrolling stack. Screens only: widgets can't scroll. */
+export interface ScrollViewNode extends CommonProps { type: "ScrollView"; align?: HAlign; spacing?: number; children: Node[] }
 export interface ZStackNode extends CommonProps { type: "ZStack"; align?: Alignment; children: Node[] }
 export interface SpacerNode extends CommonProps { type: "Spacer"; minLength?: number }
 export interface DividerNode extends CommonProps { type: "Divider"; color?: Color }
@@ -114,7 +126,7 @@ export interface ShapeNode extends CommonProps {
 }
 
 export type Node =
-  | VStackNode | HStackNode | ZStackNode | SpacerNode | DividerNode
+  | VStackNode | HStackNode | ScrollViewNode | ZStackNode | SpacerNode | DividerNode
   | TextNode | IconNode | GaugeNode | ProgressNode | ChartNode | ShapeNode;
 export type NodeType = Node["type"];
 
@@ -124,6 +136,19 @@ export interface FamilyLayout<N = Node> {
   background?: Color;
   /** Maps to .contentMarginsDisabled() */
   fullBleed?: boolean;
+}
+
+/**
+ * Authored-only on VStack/HStack/ScrollView: the server repeats `children` once per item of `items`,
+ * with the item in scope as `as` (default "item") and its position as `index`. Resolved trees never contain it.
+ */
+export interface Repeat { items: string; as?: string; limit?: number }
+
+/** A full-screen layout opened by tapping a node with `open`. */
+export interface ScreenLayout<N = Node> {
+  title?: string;
+  root: N;
+  background?: Color;
 }
 
 /** An authored node: same shape as Node, but any prop may be a `{{ expression }}` binding string. */
@@ -152,6 +177,8 @@ export interface WidgetDefinition {
   /** Published version; set by the server. */
   version?: number;
   families: Partial<Record<Family, FamilyLayout<AuthoredNode>>>;
+  /** Full-screen layouts keyed by screen id (an identifier). Their scope adds `params` from the tap. */
+  screens?: Record<string, ScreenLayout<AuthoredNode>>;
   dataSources: DataSourceRef[];
   refresh: RefreshPolicy;
 }
@@ -172,7 +199,23 @@ export interface Snapshot {
   nextRefresh: string;
 }
 
+/** A resolved full screen for one definition, screen and set of params. */
+export interface ScreenSnapshot {
+  schemaVersion: typeof SCHEMA_VERSION;
+  definitionId: string;
+  version: number;
+  screen: string;
+  params: Record<string, string | number | boolean>;
+  title?: string;
+  generatedAt: string;
+  hash: string;
+  root: Node;
+  background?: Color;
+}
+
 export interface ValidationIssue {
+  /** Set instead of `family` for issues in a screen. */
+  screen?: string;
   level: "error" | "warning";
   family?: Family;
   /** JSON-pointer-like path, e.g. /families/systemSmall/root/children/1 */
