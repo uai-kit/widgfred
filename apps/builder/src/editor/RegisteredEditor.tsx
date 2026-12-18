@@ -1,9 +1,11 @@
 // Configure a ready-made (registered) data source: name, parameters, and a look at the fields it provides.
+import type { ValidationIssue } from "@widgfred/schema";
 import { Database } from "lucide-react";
 import type { SourceInfo } from "../api.ts";
 import type { DraftCheck, RegisteredDraft } from "../lib/sourceDraft.ts";
 import { JsonTree } from "./JsonTree.tsx";
 import { KeyValueRows } from "./KeyValueRows.tsx";
+import { SourceIssues } from "./SourceIssues.tsx";
 
 interface Props {
   draft: RegisteredDraft;
@@ -13,13 +15,16 @@ interface Props {
   loading: boolean;
   originalName?: string;
   onChange: (next: RegisteredDraft) => void;
+  /** What the last preview found wrong with this source (shown first). */
+  issues?: readonly ValidationIssue[];
 }
 
-export function RegisteredEditor({ draft, check, info, loading, originalName, onChange }: Props) {
+export function RegisteredEditor({ draft, check, info, loading, originalName, onChange, issues }: Props) {
   const name = draft.name.trim() || "name";
   const renamed = originalName !== undefined && draft.name.trim() !== originalName && check.name === null;
   return (
     <div className="registered-edit">
+      <SourceIssues issues={issues} hint="Change a parameter and save; the preview runs again." />
       <div className="source-intro">
         <Database size={18} />
         <div>

@@ -1,7 +1,7 @@
 // The data source modal: pure draft logic (validation, names, stale results, stable rows) and render smoke tests.
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { MAX_DATA_SOURCES, TEMPLATES, WidgetDefinitionSchema, type WidgetDefinition } from "@widgfred/schema";
+import { MAX_DATA_SOURCES, TEMPLATES, WidgetDefinitionSchema, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
 import { describe, expect, it } from "vitest";
 import { DefinitionSettings } from "../src/editor/DefinitionSettings.tsx";
 import { SourceModal } from "../src/editor/SourceModal.tsx";
@@ -9,8 +9,8 @@ import { WebApiEditor } from "../src/editor/WebApiEditor.tsx";
 import { blankDefinition } from "../src/editor/nodeSpec.ts";
 import { addScreen } from "../src/lib/screens.ts";
 import {
-  addRow, addSecretRow, addSourceBlockedReason, applyDraft, checkDraft, checkName, checkUrl, draftFromSource, draftToSource, hostOf,
-  isDraftDirty, isStale, issuesForSource, locateSource, newHttpDraft, newRegisteredDraft, removeRow, removeSourceAt, renameRow,
+  addRow, addSecretRow, addSourceBlockedReason, applyDraft, backNeedsConfirm, checkDraft, checkName, checkUrl, draftFromSource, draftToSource, hostOf,
+  isDraftDirty, isStale, issuesForSource, locateSource, newHttpDraft, newRegisteredDraft, removeRow, problemSummary, removeSourceAt, renameRow,
   requestSignature, rowsFromRecord, setRowValue, suggestName, withUrl, type HttpDraft, type RegisteredDraft,
 } from "../src/lib/sourceDraft.ts";
 import { groupTemplates } from "../src/pages/WidgetsPage.tsx";
@@ -367,5 +367,104 @@ describe("new things", () => {
     expect(g.business.every((t) => t.dataSources.every((d) => !("http" in d)))).toBe(true);
     expect(g.starter.length + g.business.length).toBe(TEMPLATES.length + 1);
     expect(g.business.length).toBeGreaterThan(0);
+  });
+});
+
+// ───────────────────────── revise round 2 ─────────────────────────
+
+describe("sources with preview problems (W4)", () => {
+  const err = (message: string, path = "/dataSources/1/http/url"): ValidationIssue => ({ level: "error", path, message });
+  const warn = (message: string, path = "/dataSources/1/http/transform"): ValidationIssue => ({ level: "warning", path, message });
+
+  it("problemSummary leads with the first error, counts the rest", () => {
+    expect(problemSummary([])).toBeNull();
+    expect(problemSummary([warn("slow"), err("upstream answered 503")])).toEqual({ level: "error", message: "upstream answered 503", more: 1 });
+    expect(problemSummary([warn("slow")])).toEqual({ level: "warning", message: "slow", more: 0 });
+  });
+
+  const sidebar = (issues: ValidationIssue[]) => {
+    const d: WidgetDefinition = { ...base(), dataSources: [
+      { id: "a", http: { url: "https://a.example.com/" } }, { id: "weather", http: { url: "https://api.example.com/w" } },
+    ] };
+    return html(createElement(DefinitionSettings, { def: d, sources: INFO, onChange: () => {}, issues }));
+  };
+
+  it("shows the first problem under the source's name without hovering, and how many more", () => {
+    const out = sidebar([err("upstream answered 503"), warn("slow")]);
+    expect(out).toMatch(/ds-problem ds-problem-error">.*?upstream answered 503/);
+    expect(out).toContain("+1 more");
+    expect(out).toContain("has an error");
+    expect(out.match(/ds-problem /g)).toHaveLength(1); // only the source with problems
+  });
+  it("a source without problems shows no problem line", () => {
+    expect(sidebar([])).not.toContain("ds-problem");
+  });
+
+  const edit = (issues?: ValidationIssue[]) => {
+    const d: WidgetDefinition = { ...base(), dataSources: [{ id: "weather", http: { url: "https://api.example.com/w" } }] };
+    return html(createElement(SourceModal, { mode: { type: "edit", index: 0 }, def: d, sources: INFO, secrets: [], onChange: () => {}, onClose: () => {}, issues }));
+  };
+  it("the configure step lists the source's issues at the top, calmly, with a hint to test again", () => {
+    const out = edit([err("upstream answered 503"), warn("transform is slow")]);
+    expect(out).toContain('role="status"');
+    expect(out).toContain("source-issues");
+    expect(out).toContain("upstream answered 503");
+    expect(out).toContain("transform is slow");
+    expect(out).toContain("Press Test request to check again");
+    expect(out.indexOf("source-issues")).toBeLessThan(out.indexOf("Name used in bindings"));
+    expect(out).not.toContain('role="alert"><ul'); // not an assertive alert
+  });
+  it("shows nothing when there are no issues", () => {
+    expect(edit([])).not.toContain("source-issues");
+    expect(edit(undefined)).not.toContain("source-issues");
+  });
+  it("a registered source gets the list too, with a hint that fits it", () => {
+    const d: WidgetDefinition = { ...base(), dataSources: [{ id: "bookings", ref: "ds_bookings_today", params: {} }] };
+    const out = html(createElement(SourceModal, {
+      mode: { type: "edit", index: 0 }, def: d, sources: INFO, secrets: [], onChange: () => {}, onClose: () => {},
+      issues: [{ level: "error", path: "/dataSources/0/params", message: "bad param" }],
+    }));
+    expect(out).toContain("bad param");
+    expect(out).not.toContain("Press Test request");
+  });
+});
+
+describe("Back from step 2 (W5)", () => {
+  it("doesn't need a confirmation while the draft is as it started", () => {
+    const d = web();
+    expect(backNeedsConfirm(d, d)).toBe(false);
+    expect(backNeedsConfirm(d, { ...d, nameTouched: !d.nameTouched })).toBe(false); // flags that aren't content
+    expect(backNeedsConfirm(null, null)).toBe(false);
+  });
+  it("needs one once something changed, and again after a change back it doesn't", () => {
+    const d = web();
+    const changed = { ...d, url: "https://api.example.com/other" };
+    expect(backNeedsConfirm(d, changed)).toBe(true);
+    expect(backNeedsConfirm(d, { ...changed, url: d.url })).toBe(false);
+    const r = reg();
+    expect(backNeedsConfirm(r, { ...r, name: "renamed" })).toBe(true);
+  });
+  it("starts from the draft the step began with (a fresh pick resets the baseline)", () => {
+    const first = web();
+    const picked = web({ url: "https://other.example.com/" });
+    expect(backNeedsConfirm(picked, picked)).toBe(false);
+    expect(backNeedsConfirm(first, picked)).toBe(true);
+  });
+});
+
+describe("limit reason on step 1 (W5)", () => {
+  const full = (): WidgetDefinition => ({
+    ...base(), dataSources: Array.from({ length: MAX_DATA_SOURCES }, (_, i) => ({ id: `s${i}`, http: { url: `https://e${i}.example.com/` } })),
+  });
+  const step1 = (d: WidgetDefinition) => html(createElement(SourceModal, { mode: { type: "add" }, def: d, sources: INFO, secrets: [], onChange: () => {}, onClose: () => {} }));
+  it("says why nothing can be added and disables the choices", () => {
+    const out = step1(full());
+    expect(out).toContain("A widget can have up to 10 data sources. Remove one to add another.");
+    expect(out.match(/class="kind-card"[^>]*disabled=""/g)?.length).toBe(3);
+  });
+  it("has no limit note below the maximum", () => {
+    const out = step1(base());
+    expect(out).not.toContain("Remove one to add another");
+    expect(out).not.toContain('disabled=""');
   });
 });

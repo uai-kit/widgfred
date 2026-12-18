@@ -1,6 +1,6 @@
 import { familySize, FAMILIES, type Family, type WidgetDefinition } from "@widgfred/schema";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { definedFamilies } from "../lib/definition.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { FAMILY_NAMES } from "./nodeSpec.ts";
@@ -33,8 +33,11 @@ export function FamilyTabs({ def, family, onSelect, onAdd, onRemove }: Props) {
   const missing = FAMILIES.filter((f) => !defined.includes(f));
   const [adding, setAdding] = useState(false);
   const { ask, dialog } = useConfirm();
+  // The remove button goes away with the size: focus lands on the tab that is selected afterwards, else on the tab list.
+  const tabs = useRef<HTMLDivElement>(null);
+  const afterRemove = () => tabs.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? tabs.current;
   return (
-    <div className="family-tabs" role="tablist">
+    <div className="family-tabs" role="tablist" ref={tabs} tabIndex={-1}>
       {defined.map((f) => (
         <div key={f} className={`family-tab${f === family ? " is-on" : ""}`}>
           <button role="tab" aria-selected={f === family} onClick={() => onSelect(f)}>{FAMILY_NAMES[f]}</button>
@@ -44,7 +47,7 @@ export function FamilyTabs({ def, family, onSelect, onAdd, onRemove }: Props) {
               onClick={() => void ask({
                 title: `Remove the ${FAMILY_NAMES[f]} size?`,
                 message: `The ${FAMILY_NAMES[f]} layout is deleted from this widget. The other sizes stay as they are.`,
-                confirmLabel: `Remove ${FAMILY_NAMES[f]}`, destructive: true,
+                confirmLabel: `Remove ${FAMILY_NAMES[f]}`, destructive: true, returnFocus: afterRemove,
               }).then((ok) => ok && onRemove(f))}
             ><X size={12} /></button>
           )}

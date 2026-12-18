@@ -95,8 +95,11 @@ export const dnsResolve: Resolve = (hostname) => dns.promises.lookup(hostname, {
 
 /** A literal IP host: the user typed the address, so it may be named. */
 const blocked = (address: string) => new SourceRequestError(`blocked: ${address} is a private address`);
-/** A name that resolves somewhere non-public: say which name, never where it points. */
-const blockedName = (hostname: string) => new SourceRequestError(`blocked: ${hostname} doesn't resolve to a public address`);
+/**
+ * A name that doesn't exist and a name that resolves somewhere non-public get this one message, so the builder can't
+ * be used to find out which internal names exist. It names the host the user typed, never where it points.
+ */
+const unreachableName = (hostname: string) => new SourceRequestError(`could not reach ${hostname}: it doesn't resolve to a public address`);
 
 /**
  * The connect-time guard. Node calls this for every connection attempt (also for redirect hops), so a name that
@@ -108,7 +111,7 @@ export function createGuardedLookup(resolve: Resolve, allowPrivate: boolean): ne
       (addresses) => {
         if (addresses.length === 0) return callback(Object.assign(new Error("no address"), { code: "ENOTFOUND" }), "", 4);
         if (!allowPrivate) {
-          for (const a of addresses) if (!isPublicAddress(a.address)) return callback(blockedName(hostname), "", 4);
+          for (const a of addresses) if (!isPublicAddress(a.address)) return callback(unreachableName(hostname), "", 4);
         }
         if (options.all) return callback(null, addresses);
         callback(null, addresses[0]!.address, addresses[0]!.family);
@@ -174,7 +177,7 @@ function describeError(err: unknown, hostname: string): string {
   if (err instanceof SourceRequestError) return err.message;
   const e = err as { code?: unknown; errors?: { code?: unknown }[] };
   const code = typeof e?.code === "string" ? e.code : typeof e?.errors?.[0]?.code === "string" ? e.errors[0].code : undefined;
-  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "could not resolve the host";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return unreachableName(hostname).message;
   return `could not connect to ${hostname}`;
 }
 

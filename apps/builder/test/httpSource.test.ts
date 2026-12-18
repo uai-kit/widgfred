@@ -72,11 +72,12 @@ describe("JsonTree", () => {
     expect(out).toContain("Copy {{ weather.`daily max` }}");
     expect(out).toContain("Copy {{ weather.tags[0] }}");
   });
-  it("gives each row one tab stop with the binding in its accessible name", () => {
+  it("makes the whole tree one tab stop, with the binding in each row's accessible name", () => {
     const out = html(createElement(JsonTree, { value: { city: "Madrid", tags: ["a"] }, rootPath: "weather", openDepth: 2 }));
     const rows = out.match(/<div[^>]*role="treeitem"[^>]*>/g) ?? [];
     expect(rows).toHaveLength(4); // root, city, tags, tags[0]
-    for (const r of rows) expect(r).toContain('tabindex="0"');
+    expect(rows.filter((r) => r.includes('tabindex="0"'))).toHaveLength(1);
+    expect(rows.filter((r) => r.includes('tabindex="-1"'))).toHaveLength(3);
     expect(rows.some((r) => r.includes('aria-label="city: &quot;Madrid&quot;. Copy {{ weather.city }}"'))).toBe(true);
     expect(out).not.toContain("<button"); // no nested buttons: a row is the only control
   });
@@ -107,9 +108,9 @@ describe("JsonTree", () => {
     expect(out).not.toContain("&gt;b");
     expect(out).not.toContain(">b<");
   });
-  it("is read-only when not copyable", () => {
+  it("is read-only when not copyable (still browsable)", () => {
     const out = html(createElement(JsonTree, { value: { a: 1 }, rootPath: "x", copyable: false }));
     expect(out).not.toContain("Copy {{");
-    expect(out).not.toContain("treeitem");
+    expect(out).toContain("treeitem");
   });
 });

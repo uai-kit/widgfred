@@ -1,7 +1,7 @@
 // The "Screens" section next to the size tabs: list, add (in a modal), rename and delete the full screens a widget can open.
 import type { WidgetDefinition } from "@widgfred/schema";
 import { Ellipsis, Plus, Smartphone } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   checkScreenId, openersOf, SCREEN_STARTERS, screenIds, suggestScreenId, type ScreenStarter,
 } from "../lib/screens.ts";
@@ -30,6 +30,7 @@ export function ScreenTabs({ def, screen, onSelect, onAdd, onRename, onDelete }:
   const ids = screenIds(def);
   const [adding, setAdding] = useState(false);
   const { ask, dialog } = useConfirm();
+  const addButton = useRef<HTMLButtonElement>(null);
   return (
     <div className="family-tabs screen-tabs" role="tablist" aria-label="Screens">
       <span className="screen-label" title="Full screens a widget opens when tapped"><Smartphone size={13} /> Screens</span>
@@ -45,9 +46,14 @@ export function ScreenTabs({ def, screen, onSelect, onAdd, onRename, onDelete }:
                   def={def} id={id}
                   onRename={(to) => { onRename(id, to); close(); }}
                   onDelete={() => {
+                    // The popover (and its Delete button) goes away with close(); a deleted screen takes its options
+                    // button with it, so focus goes to Add screen afterwards.
+                    const answer = ask({
+                      title: `Delete the screen “${id}”?`, message: deleteMessage(def, id), confirmLabel: "Delete screen", destructive: true,
+                      returnFocus: addButton,
+                    });
                     close();
-                    void ask({ title: `Delete the screen “${id}”?`, message: deleteMessage(def, id), confirmLabel: "Delete screen", destructive: true })
-                      .then((ok) => ok && onDelete(id));
+                    void answer.then((ok) => ok && onDelete(id));
                   }}
                 />
               )}
@@ -55,7 +61,7 @@ export function ScreenTabs({ def, screen, onSelect, onAdd, onRename, onDelete }:
           )}
         </div>
       ))}
-      <button className="family-add" onClick={() => setAdding(true)}><Plus size={13} /> Add screen</button>
+      <button className="family-add" ref={addButton} onClick={() => setAdding(true)}><Plus size={13} /> Add screen</button>
       {adding && <AddScreenModal def={def} onAdd={(id, starter) => { onAdd(id, starter); setAdding(false); }} onClose={() => setAdding(false)} />}
       {dialog}
     </div>

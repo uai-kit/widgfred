@@ -70,6 +70,29 @@ export function analyzeTemplate(template: string): AnalyzedTemplate {
   return { pieces, errors: [...errors] };
 }
 
+export const SECRET_IN_AUTHORITY_ERROR = "secrets can't be used in the site address; put them in the path, query or a header";
+
+/**
+ * Which pieces of a URL template can end up in the authority (`scheme://userinfo@host:port`)? Decided from the
+ * authored text alone: each binding counts as one opaque character, the authority starts after the first `://` (at the
+ * start when there is none) and ends at the first `/`, `?` or `#` of literal text after that.
+ */
+export function authorityOf(pieces: TemplatePiece[]): TemplatePiece[] {
+  const marks: { piece: TemplatePiece; text: string }[] = pieces.map((piece) => ({ piece, text: "text" in piece ? piece.text : "\u0000" }));
+  const flat = marks.map((m) => m.text).join("");
+  const after = flat.indexOf("://");
+  const start = after < 0 ? 0 : after + 3;
+  const stop = flat.slice(start).search(/[/?#]/);
+  const end = stop < 0 ? flat.length : start + stop;
+  const out: TemplatePiece[] = [];
+  let offset = 0;
+  for (const { piece, text } of marks) {
+    if (offset < end && offset + text.length > start) out.push(piece);
+    offset += text.length;
+  }
+  return out;
+}
+
 /**
  * Replaces every occurrence of a secret value anywhere in `value` (strings, as a substring too; object keys too),
  * in its raw, encodeURIComponent and encodeURI forms. Returns a copy.

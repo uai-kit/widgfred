@@ -12,6 +12,7 @@ import { IssueList } from "../ui/Common.tsx";
 import { Tabs } from "../ui/Tabs.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { KeyValueRows } from "./KeyValueRows.tsx";
+import { SourceIssues } from "./SourceIssues.tsx";
 
 type TestState =
   | { state: "idle" }
@@ -31,6 +32,8 @@ interface Props {
   secretsError?: Error;
   /** Lets the modal put the first focus on the URL field when adding. */
   urlRef?: RefObject<HTMLInputElement | null>;
+  /** What the last preview found wrong with this source (shown first). */
+  issues?: readonly ValidationIssue[];
 }
 
 function Disclosure({ title, badge, defaultOpen, children }: { title: string; badge?: ReactNode; defaultOpen: boolean; children: ReactNode }) {
@@ -47,7 +50,7 @@ const Counter = ({ n, max }: { n: number; max: number }) => (
   <span className={n > max ? "help-error" : undefined}>{n} / {max} characters</span>
 );
 
-export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef }: Props) {
+export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef, issues }: Props) {
   const [urlTouched, setUrlTouched] = useState(false);
   const atHeaderLimit = draft.headers.length >= HTTP_LIMITS.headers;
   const renamed = originalName !== undefined && draft.name.trim() !== originalName && check.name === null;
@@ -56,6 +59,7 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
   return (
     <>
       <div className="modal-col modal-col-form">
+        <SourceIssues issues={issues} hint="Press Test request to check again." />
         <div className="field">
           <div className="field-head"><label htmlFor="src-name">Name used in bindings</label></div>
           <input

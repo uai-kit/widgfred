@@ -130,8 +130,10 @@ The builder lists names and hosts (`GET /v1/builder/secrets`, never values) and 
 whole `{{ secrets.NAME }}` binding is accepted (whitespace inside the braces is fine); the other bindings are evaluated
 with `{ user, now }` and the secret values are spliced in afterwards. Any other expression that contains `secrets`
 (`$uppercase(secrets.K)`, `secrets["X"]`, `$keys(secrets)`, `$$.secrets`, a bare `secrets`) is an error with a fixed
-message, as are an unknown name or a request host that isn't in the secret's `_HOSTS`. In all those cases no request is
-sent. Values never appear in issues, events, logs or cache keys, and every web API result (body and `transform` output) is
+message, as are an unknown name or a request host that isn't in the secret's `_HOSTS`, and a secret anywhere in the
+site address (`scheme://userinfo@host:port`; put it in the path, query or a header: URL normalisation would rewrite the
+host past redaction). The host check never prints the resolved host when the URL holds a secret. In all those cases no
+request is sent. A name that doesn't resolve and one that resolves to a private address give the same message. Values never appear in issues, events, logs or cache keys, and every web API result (body and `transform` output) is
 redacted before it is cached or enters a scope, on every path (preview, publish, device refresh, screens, test endpoint):
 each occurrence of a value, also in its `encodeURIComponent`/`encodeURI` form, becomes `‹secret›`.
 

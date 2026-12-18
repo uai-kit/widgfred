@@ -1,12 +1,13 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
 import { FAMILIES, isHttpSource } from "@widgfred/schema";
 import { FilePlus2, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
 import { blankDefinition, FAMILY_NAMES } from "../editor/nodeSpec.ts";
 import { timeAgo } from "../lib/format.ts";
 import { WidgetPreview } from "../preview/index.ts";
 import { EmptyState, ErrorBanner, Spinner } from "../ui/Common.tsx";
+import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
 import { errorMessage, usePolling } from "../ui/hooks.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { useToast } from "../ui/Toast.tsx";
@@ -22,17 +23,30 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
   const list = usePolling(() => api.listDefinitions(), null);
   const [gallery, setGallery] = useState(false);
   const { ask, dialog } = useConfirm();
+  // After a delete the card (and its Delete button) is gone: focus the card that took its place, else New widget.
+  const cards = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useRef<number>(undefined);
+  useEffect(() => {
+    const removed = focusAfterDelete.current;
+    if (removed === undefined || !list.data) return;
+    focusAfterDelete.current = undefined;
+    const all = cards.current ? Array.from(cards.current.querySelectorAll<HTMLElement>(".widget-card")) : [];
+    (all[focusIndexAfterRemoval(removed, all.length)] ?? newButton.current)?.focus({ preventScroll: true });
+  }, [list.data]);
 
   const remove = async (d: DefinitionSummary) => {
     const ok = await ask({
       title: `Delete “${d.name || "Untitled"}”?`,
       message: `This removes the draft${d.publishedVersion ? " and its published versions" : ""}. This can’t be undone.`,
-      confirmLabel: "Delete widget", destructive: true,
+      confirmLabel: "Delete widget", destructive: true, returnFocus: newButton,
     });
     if (!ok) return;
     try {
+      const index = list.data?.findIndex((x) => x.id === d.id) ?? -1;
       await api.deleteDefinition(d.id);
       toast.push("success", `Deleted “${d.name}”.`);
+      if (index >= 0) focusAfterDelete.current = index;
       list.reload();
     } catch (e) {
       toast.push("error", errorMessage(e));
@@ -46,7 +60,7 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
           <h1>Widgets</h1>
           <p className="muted">Each widget is a design plus the live data it shows. Start from a template, tweak it, publish it.</p>
         </div>
-        <button className="btn btn-primary btn-large" onClick={() => setGallery(true)}><Plus size={16} /> New widget</button>
+        <button className="btn btn-primary btn-large" ref={newButton} onClick={() => setGallery(true)}><Plus size={16} /> New widget</button>
       </div>
 
       <ErrorBanner error={list.error} onRetry={list.reload} />
@@ -62,7 +76,7 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
       )}
 
       {list.data && list.data.length > 0 && (
-        <div className="cards">
+        <div className="cards" ref={cards}>
           {list.data.map((d) => (
             <div key={d.id} className="card widget-card" role="button" tabIndex={0} onClick={() => onOpen(d.id)} onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(d.id)}>
               <div className="card-top">

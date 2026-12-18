@@ -113,6 +113,20 @@ export function isDraftDirty(initial: SourceDraft, current: SourceDraft): boolea
   return JSON.stringify(draftToSource(initial)) !== JSON.stringify(draftToSource(current));
 }
 
+/**
+ * Going Back from the configure step throws the draft away. True when that would lose something: the draft differs from
+ * the one the step started with (the same comparison as `isDraftDirty`).
+ */
+export function backNeedsConfirm(initial: SourceDraft | null, current: SourceDraft | null): boolean {
+  return !!initial && !!current && isDraftDirty(initial, current);
+}
+
+/** The line shown under a source in the list: its first problem (errors first) and how many others there are. */
+export function problemSummary(problems: readonly ValidationIssue[]): { level: ValidationIssue["level"]; message: string; more: number } | null {
+  const first = problems.find((p) => p.level === "error") ?? problems[0];
+  return first ? { level: first.level, message: first.message, more: problems.length - 1 } : null;
+}
+
 // -------------------------------------------------------------------------------- names from a URL
 
 /** The host of an http(s) URL, even when the rest holds `{{ }}` templates. `null` when there is none. */

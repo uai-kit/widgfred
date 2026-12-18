@@ -94,7 +94,7 @@ describe("address guard", () => {
       });
     expect(await answer(["93.184.216.34"])).toEqual([{ address: "93.184.216.34", family: 4 }]);
     // W2: the message names the host the user typed, never the address it resolved to
-    expect(await answer(["93.184.216.34", "10.0.0.5"])).toMatchObject({ message: "blocked: x.test doesn't resolve to a public address" });
+    expect(await answer(["93.184.216.34", "10.0.0.5"])).toMatchObject({ message: "could not reach x.test: it doesn't resolve to a public address" });
   });
 });
 
@@ -140,7 +140,7 @@ describe("guarded client: refusals", () => {
     const resolve = async () => [{ address: "10.0.0.5", family: 4 }];
     const fetch = createSafeFetch({ ...baseOptions, allowPrivate: false, resolve });
     const err = await fetch("https://rebind.test/", {}).catch((e: Error) => e);
-    expect((err as Error).message).toBe("blocked: rebind.test doesn't resolve to a public address");
+    expect((err as Error).message).toBe("could not reach rebind.test: it doesn't resolve to a public address");
     expect((err as Error).message).not.toContain("10.0.0.5");
   });
 
@@ -364,7 +364,7 @@ describe("resolver: web API sources", () => {
   it("an injected resolver is honoured (rebinding through the whole stack)", async () => {
     const h = makeHarness({ httpResolve: async () => [{ address: "192.168.1.10", family: 4 }] });
     const r = await preview(h, definition({ url: "https://rebind.test/x" }));
-    expect(r.issues).toContainEqual(expect.objectContaining({ path: "/dataSources/0/http/url", message: "blocked: rebind.test doesn't resolve to a public address" }));
+    expect(r.issues).toContainEqual(expect.objectContaining({ path: "/dataSources/0/http/url", message: "could not reach rebind.test: it doesn't resolve to a public address" }));
     expect(JSON.stringify(r)).not.toContain("192.168.1.10");
   });
 
@@ -812,5 +812,108 @@ describe("web API sources: limits and ordering (W4, R3-002)", () => {
     expect(oneFails.issues.map((i) => i.path)).toEqual(["/dataSources/1/http/url"]);
     const firstFails = await preview(h, two(`${base}/fail-slow2`, `${base}/fast-ok2`));
     expect(firstFails.issues.map((i) => i.path)).toEqual(["/dataSources/0/http/url"]);
+  });
+});
+
+// ───────────────────────── revise round 2 ─────────────────────────
+
+describe("secrets in the URL authority (round 2, B1)", () => {
+  const M = "AbCdEfGh12Zz";
+  const NUM = "12345678";
+  const round2 = [{ name: "M", value: M, hosts: ["pub.test"] }, { name: "NUM", value: NUM, hosts: ["pub.test"] }];
+  const NO_AUTHORITY = "secrets can't be used in the site address; put them in the path, query or a header";
+  // What URL normalisation turns the secret into: lowercased, or a numeric host as dotted IPv4.
+  const forms = [M, M.toLowerCase(), M.toUpperCase(), NUM, "0.188.97.78", encodeURIComponent(M)];
+  const noForms = (value: unknown) => {
+    const text = JSON.stringify(value).toLowerCase();
+    for (const f of forms) expect(text).not.toContain(f.toLowerCase());
+  };
+  const make = () => {
+    const resolved: string[] = [];
+    const h = makeHarness({
+      config: { secrets: round2, httpAllowedHosts: [] },
+      httpResolve: async (name) => { resolved.push(name); return [{ address: "93.184.216.34", family: 4 }]; },
+      httpTransport: async () => fakeResponse(200, "{}"),
+    });
+    return { h, resolved };
+  };
+
+  it.each([
+    ["a secret inside the host name", "https://{{secrets.M}}.pub.test/x"],
+    ["a numeric secret as the whole host", "https://{{secrets.NUM}}/"],
+    ["a secret as userinfo", "https://user:{{secrets.M}}@pub.test/x"],
+    ["a secret as the port", "https://pub.test:{{secrets.NUM}}/x"],
+    ["a secret in an authority-only URL", "https://{{secrets.M}}.pub.test"],
+  ])("rejects %s with a fixed message, before any evaluation or request", async (_name, url) => {
+    const { h, resolved } = make();
+    const r = await preview(h, definition({ url }));
+    expect(r.issues).toEqual([{ level: "error", path: "/dataSources/0/http/url", message: NO_AUTHORITY }]);
+    expect(resolved).toEqual([]);
+    noForms(r);
+  });
+
+  it("POST /sources/test gives the same fixed message and never echoes the secret", async () => {
+    const { h } = make();
+    for (const url of ["https://{{secrets.M}}.pub.test/x", "https://{{secrets.NUM}}/"]) {
+      const res = await h.req("POST", "/v1/builder/sources/test", { body: { http: { url } } });
+      const text = await res.text();
+      expect(JSON.parse(text)).toMatchObject({ ok: false, issues: [{ message: NO_AUTHORITY }] });
+      noForms(text);
+    }
+  });
+
+  it("allows secrets in the path, query and headers (the host stays literal)", async () => {
+    const { h } = make();
+    const r = await preview(h, definition({ url: "https://pub.test/{{secrets.M}}?k={{secrets.NUM}}", headers: { "X-K": "{{secrets.M}}" } }));
+    expect(r.issues.some((i) => i.message === NO_AUTHORITY)).toBe(false);
+    expect(r.issues.some((i) => i.message.includes("isn't allowed") || i.message.includes("can't be sent"))).toBe(false);
+  });
+
+  it("the host check never prints the resolved host when the URL holds a secret", async () => {
+    const { h } = make();
+    const r = await preview(h, definition({ url: "https://Other.Test/{{secrets.M}}?k={{secrets.NUM}}" }));
+    const messages = r.issues.map((i) => i.message);
+    expect(messages).toContain("secret M isn't allowed for this site");
+    expect(messages).toContain("secret NUM isn't allowed for this site");
+    expect(JSON.stringify(r).toLowerCase()).not.toContain("other.test");
+    noForms(r);
+  });
+
+  it("the host check names a literal host when the URL itself has no bindings", async () => {
+    const { h } = make();
+    const r = await preview(h, definition({ url: "https://Other.Test/x", headers: { "X-K": "{{secrets.M}}" } }));
+    expect(r.issues).toContainEqual({ level: "error", path: "/dataSources/0/http/headers/X-K", message: "secret M can't be sent to host other.test" });
+    noForms(r);
+  });
+
+  it("the host check doesn't print a host built from bindings", async () => {
+    const { h } = make();
+    const r = await preview(h, definition({ url: "https://{{'Other'}}.test/x", headers: { "X-K": "{{secrets.M}}" } }));
+    expect(r.issues).toContainEqual({ level: "error", path: "/dataSources/0/http/headers/X-K", message: "secret M isn't allowed for this site" });
+  });
+});
+
+describe("one message for an unresolvable and a private name (round 2, W1)", () => {
+  const SAME = (host: string) => `could not reach ${host}: it doesn't resolve to a public address`;
+  const run = (resolve: () => Promise<{ address: string; family: number }[]>, host = "x.test") =>
+    createSafeFetch({ ...baseOptions, allowPrivate: false, resolve }).bind(null, `https://${host}/`, {});
+
+  it("a name that resolves to a private address", async () => {
+    await expect(run(async () => [{ address: "10.0.0.5", family: 4 }])()).rejects.toThrow(new RegExp(`^${SAME("x.test").replace(/[.?]/g, "\\$&")}$`));
+  });
+
+  it("a name that doesn't exist (ENOTFOUND, or no addresses)", async () => {
+    const missing = () => Promise.reject(Object.assign(new Error("getaddrinfo ENOTFOUND x.test"), { code: "ENOTFOUND" }));
+    const e1 = await run(missing)().catch((e: Error) => e.message);
+    const e2 = await run(async () => [])().catch((e: Error) => e.message);
+    const e3 = await run(async () => [{ address: "10.0.0.5", family: 4 }])().catch((e: Error) => e.message);
+    expect(e1).toBe(SAME("x.test"));
+    expect(e2).toBe(SAME("x.test"));
+    expect(e3).toBe(SAME("x.test"));
+  });
+
+  it("a literal private IP may still say it is blocked", async () => {
+    const err = await createSafeFetch({ ...baseOptions, allowPrivate: false }).bind(null, "https://10.1.2.3/", {})().catch((e: Error) => e.message);
+    expect(err).toBe("blocked: 10.1.2.3 is a private address");
   });
 });

@@ -3,7 +3,8 @@ import { isHttpSource, MAX_DATA_SOURCES, type RefreshPolicy, type ValidationIssu
 import { ChevronRight, Database, Globe, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SecretInfo, SourceInfo } from "../api.ts";
-import { addSourceBlockedReason, issuesForSource, sourceHost } from "../lib/sourceDraft.ts";
+import { addSourceBlockedReason, issuesForSource, problemSummary, sourceHost } from "../lib/sourceDraft.ts";
+import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
 import { NumInput, Select } from "./controls.tsx";
 import { SourceModal, type SourceModalMode } from "./SourceModal.tsx";
 
@@ -28,6 +29,13 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
   const [modal, setModal] = useState<{ mode: SourceModalMode; uid: number }>();
   const uid = useRef(0);
   const open = (mode: SourceModalMode) => setModal({ mode, uid: ++uid.current });
+  // When the source that was opened is deleted, focus goes to the row that took its place, else to the Add button.
+  const list = useRef<HTMLUListElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const returnFocusTo = (index: number | null) => () => {
+    const rows = list.current ? Array.from(list.current.querySelectorAll<HTMLElement>(".ds-row")) : [];
+    return (index === null ? undefined : rows[focusIndexAfterRemoval(index, rows.length)]) ?? addRef.current;
+  };
 
   const blocked = addSourceBlockedReason(def.dataSources.length);
   const empty = def.dataSources.length === 0;
@@ -35,7 +43,7 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
 
   const addButton = (
     <button
-      type="button" className={`btn btn-block${empty ? " btn-primary" : ""}`} disabled={!!blocked}
+      type="button" ref={addRef} className={`btn btn-block${empty ? " btn-primary" : ""}`} disabled={!!blocked}
       aria-describedby={blocked ? "ds-limit" : undefined} title={blocked ?? undefined} onClick={() => open({ type: "add" })}
     >
       <Plus size={15} /> Add data source
@@ -76,13 +84,14 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
           </div>
         ) : (
           <>
-            <ul className="ds-list">
+            <ul className="ds-list" ref={list}>
               {def.dataSources.map((ds, i) => {
                 const http = isHttpSource(ds);
                 const info = http ? undefined : sources?.find((s) => s.ref === ds.ref);
                 const secondary = http ? sourceHost(ds) ?? "Web API" : info?.title ?? (sources ? `${ds.ref} (not found)` : ds.ref);
                 const problems = issuesForSource(issues, i);
                 const hasError = problems.some((p) => p.level === "error");
+                const summary = problemSummary(problems);
                 return (
                   <li key={i}>
                     <button type="button" className="ds-row" onClick={() => open({ type: "edit", index: i })}>
@@ -90,6 +99,12 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
                       <span className="ds-main">
                         <span className="ds-name mono"><span className="sr-only">Edit data source </span>{ds.id}</span>
                         <span className="ds-sub">{secondary}</span>
+                        {summary && (
+                          <span className={`ds-problem ds-problem-${summary.level}`}>
+                            <span className="sr-only">{summary.level === "error" ? "Error: " : "Warning: "}</span>
+                            {summary.message}{summary.more > 0 && <span className="ds-more"> · +{summary.more} more</span>}
+                          </span>
+                        )}
                         {(http && ds.sample !== undefined || problems.length > 0) && (
                           <span className="ds-chips">
                             {http && ds.sample !== undefined && <span className="chip chip-ok" title="Previews with sample data use the saved response">sample saved</span>}
@@ -152,6 +167,8 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
         <SourceModal
           key={modal.uid} mode={modal.mode} def={def} sources={sources} sourcesError={sourcesError}
           secrets={secrets} secretsError={secretsError} onChange={onChange} onClose={() => setModal(undefined)}
+          issues={modal.mode.type === "edit" ? issuesForSource(issues, modal.mode.index) : undefined}
+          returnFocus={returnFocusTo(modal.mode.type === "edit" ? modal.mode.index : null)}
         />
       )}
     </div>

@@ -5,6 +5,7 @@ import {
   createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { restoreFocus, type ReturnFocus } from "./focusReturn.ts";
 
 export type ModalSize = "sm" | "default" | "wide" | "xl";
 
@@ -28,6 +29,11 @@ export interface ModalProps {
   /** When this changes, focus moves to the first field again (for multi-step dialogs). */
   focusKey?: string | number;
   role?: "dialog" | "alertdialog";
+  /**
+   * Where focus goes on close when the opener is gone (it was deleted) or was only <body>: a selector, a ref or a function
+   * (evaluated on close). Else the nearest `[data-focus-fallback]` region, or the page heading.
+   */
+  returnFocus?: ReturnFocus;
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -60,15 +66,15 @@ export function CancelButton({ label = "Cancel" }: { label?: string }) {
   return <button type="button" className="btn" onClick={requestClose}>{label}</button>;
 }
 
-export function Modal({ title, onClose, children, size = "default", footer, footerStart, description, dirty, initialFocus, focusKey, role = "dialog" }: ModalProps) {
+export function Modal({ title, onClose, children, size = "default", footer, footerStart, description, dirty, initialFocus, focusKey, role = "dialog", returnFocus }: ModalProps) {
   const id = useId();
   const titleId = `${id}-title`;
   const descId = `${id}-desc`;
   const dialog = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
-  const latest = useRef({ onClose, dirty });
-  latest.current = { onClose, dirty };
+  const latest = useRef({ onClose, dirty, returnFocus });
+  latest.current = { onClose, dirty, returnFocus };
   // The element that opened the dialog gets focus back on close. Read during the first render, before any child can take focus.
   const trigger = useRef<Element | null>(null);
   if (trigger.current === null && typeof document !== "undefined") trigger.current = document.activeElement;
@@ -117,8 +123,7 @@ export function Modal({ title, onClose, children, size = "default", footer, foot
       document.removeEventListener("keydown", onKey);
       stack.splice(stack.indexOf(token), 1);
       unlockScroll();
-      const t = trigger.current;
-      if (t instanceof HTMLElement && t.isConnected) t.focus({ preventScroll: true });
+      restoreFocus(trigger.current, latest.current.returnFocus, () => stack.length > 0);
     };
   }, [requestClose]);
 
@@ -175,9 +180,11 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** Red confirm button; focus starts on Cancel. */
   destructive?: boolean;
+  /** Where focus goes afterwards when what opened the dialog is gone (see Modal). */
+  returnFocus?: ReturnFocus;
 }
 
-export function ConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", destructive, onConfirm, onCancel }: ConfirmOptions & {
+export function ConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", destructive, returnFocus, onConfirm, onCancel }: ConfirmOptions & {
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -186,6 +193,7 @@ export function ConfirmDialog({ title, message, confirmLabel = "Confirm", cancel
   return (
     <Modal
       size="sm" role="alertdialog" title={title} description={message} onClose={onCancel} initialFocus={destructive ? cancel : confirm}
+      returnFocus={returnFocus}
       footer={
         <>
           <button type="button" ref={cancel} className="btn" onClick={onCancel}>{cancelLabel}</button>

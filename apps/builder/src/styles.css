@@ -254,6 +254,15 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .ds-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ds-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-problem { font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+.ds-problem-error { color: var(--err); }
+.ds-problem-warning { color: var(--warn); }
+.ds-more { color: var(--muted); }
+.source-issues { align-items: flex-start; }
+.source-issues svg { flex: none; margin-top: 2px; }
+.source-issues ul { margin: 4px 0 4px 16px; padding: 0; }
+.source-issues .help { margin: 0; }
+[data-focus-fallback]:focus { outline: none; }
 .ds-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .ds-go { flex: none; color: var(--muted); }
 .ds-empty {
@@ -436,9 +445,10 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .sample-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 .json-tree { font-family: var(--mono); font-size: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; max-height: 320px; overflow: auto; }
 .jt-row { display: flex; align-items: baseline; gap: 4px; line-height: 1.6; padding: 0 4px; border-radius: 5px; }
-.jt-row-copy { cursor: pointer; }
-.jt-row-copy:hover { background: var(--accent-soft); }
-.jt-row-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--accent-soft); }
+.jt-item { outline: none; }
+.jt-row-act { cursor: pointer; }
+.jt-row-act:hover { background: var(--accent-soft); }
+.jt-item:focus-visible > .jt-row { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--accent-soft); }
 .jt-gap { width: 14px; flex: none; }
 .jt-toggle { width: 14px; flex: none; color: var(--muted); display: grid; place-items: center; align-self: center; cursor: pointer; }
 .jt-key, .jt-val { padding: 0 2px; font: inherit; text-align: left; }

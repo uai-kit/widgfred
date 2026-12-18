@@ -148,10 +148,18 @@ All error messages below are fixed text: they never include a secret value, a re
      a header value, with any literal text around it (`Bearer {{ secrets.NAME }}`). Secrets are never in the expression
      scope: the other bindings are evaluated first with `{ user, now }`, then the secret values are spliced in (URL:
      `encodeURIComponent`; headers: as text).
+   - A secret can't be part of the site address (`scheme://userinfo@host:port`): `https://{{secrets.K}}.example.com/`
+     and `https://{{secrets.K}}/` are refused before anything is evaluated, with the fixed message "secrets can't be
+     used in the site address; put them in the path, query or a header". (URL normalisation rewrites the host,
+     lowercasing it or turning a number into an IPv4 address, which redaction could not match.) Put secrets in the
+     path, the query or a header.
    - Any other expression that contains the identifier `secrets` (`$keys(secrets)`, `$uppercase(secrets.K)`,
      `secrets["K"]`, `$$.secrets`, a bare `secrets`) is an error before anything is evaluated, with the fixed message
      "`secrets` can only be used as a whole `{{ secrets.NAME }}` binding". An unknown name (`unknown secret "NAME"`) or a
-     request host not listed in that secret's `_HOSTS` is also an error. In every error case no request is sent.
+     request host not listed in that secret's `_HOSTS` is also an error, worded `secret NAME can't be sent to host <host>`
+     when the URL has no secret and its host is the author's literal text, and otherwise just `secret NAME isn't allowed
+     for this site` (the resolved host is never printed when the URL holds a secret or a binding in its host).
+     In every error case no request is sent.
    - Secret values never appear in definitions, issues, events, logs or test output. The result of every web API
      request is redacted before it is cached or enters a scope (preview, publish, device refresh, screens and the test
      endpoint alike): each occurrence of a secret value in the body, and in the output of `transform`, is replaced with
@@ -166,10 +174,11 @@ All error messages below are fixed text: they never include a secret value, a re
      ::ffff:0:0/96 and the ::ffff:0:a.b.c.d form
    - `localhost` and `*.localhost` by name
 
-   The check runs at connect time, so DNS rebinding can't bypass it. A name that resolves to a non-public address fails
-   with `blocked: <hostname> doesn't resolve to a public address`; the address is not named. A URL with a literal IP
-   fails with `blocked: <ip> is a private address`. Connection errors are `could not connect to <hostname>` (or
-   `could not resolve the host`), without socket codes. Dev escape hatch: `HTTP_SOURCES_ALLOW_PRIVATE=1` also allows
+   The check runs at connect time, so DNS rebinding can't bypass it. A name that resolves to a non-public address and a
+   name that doesn't exist fail with the same message, `could not reach <hostname>: it doesn't resolve to a public
+   address` (so internal names can't be enumerated); the address is not named. A URL with a literal IP fails with
+   `blocked: <ip> is a private address`. Other connection errors are `could not connect to <hostname>`, without socket
+   codes. Dev escape hatch: `HTTP_SOURCES_ALLOW_PRIVATE=1` also allows
    `http:` and private addresses (for a local API; tests use it). Optional `HTTP_SOURCES_ALLOWED_HOSTS=a.com,b.org`
    restricts requests to those hosts.
    **Redirects.** Up to 3, each hop checked again. When a redirect changes host (or port), every authored header is

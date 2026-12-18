@@ -2,13 +2,14 @@
 // primary button. Step 1 (adding) picks the kind of data; step 2 configures it.
 import { Database, Globe, Trash2, ArrowLeft } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import type { WidgetDefinition } from "@widgfred/schema";
+import type { ValidationIssue, WidgetDefinition } from "@widgfred/schema";
 import type { SecretInfo, SourceInfo } from "../api.ts";
 import {
-  addSourceBlockedReason, applyDraft, checkDraft, draftFromSource, isDraftDirty, locateSource, newHttpDraft, newRegisteredDraft,
+  addSourceBlockedReason, applyDraft, backNeedsConfirm, checkDraft, draftFromSource, isDraftDirty, locateSource, newHttpDraft, newRegisteredDraft,
   removeSourceAt, type SourceDraft,
 } from "../lib/sourceDraft.ts";
 import { Spinner } from "../ui/Common.tsx";
+import type { ReturnFocus } from "../ui/focusReturn.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { RegisteredEditor } from "./RegisteredEditor.tsx";
 import { WebApiEditor } from "./WebApiEditor.tsx";
@@ -24,19 +25,26 @@ interface Props {
   secretsError?: Error;
   onChange: (next: WidgetDefinition) => void;
   onClose: () => void;
+  /** What the last preview found wrong with the source being edited. */
+  issues?: ValidationIssue[];
+  /** Where focus goes on close when the row that opened the modal is gone (the source was deleted). */
+  returnFocus?: ReturnFocus;
 }
 
 /** Step 1 of adding: what kind of data? */
-export function KindPicker({ sources, sourcesError, onPickWeb, onPickRegistered }: {
+export function KindPicker({ sources, sourcesError, blockedReason, onPickWeb, onPickRegistered }: {
   sources: SourceInfo[] | undefined;
   sourcesError?: Error;
+  /** Why nothing can be added (the widget is at its limit); the choices are disabled and this is shown. */
+  blockedReason?: string | null;
   onPickWeb: () => void;
   onPickRegistered: (ref: string) => void;
 }) {
   return (
     <div className="kind-picker">
+      {blockedReason && <div className="banner banner-warn" role="status">{blockedReason}</div>}
       <div className="kind-grid">
-        <button type="button" className="kind-card" onClick={onPickWeb}>
+        <button type="button" className="kind-card" disabled={!!blockedReason} onClick={onPickWeb}>
           <span className="kind-icon"><Globe size={18} /></span>
           <strong>Web API</strong>
           <span className="muted">Any web address that returns JSON, a common data format. For example weather, prices or a status page.</span>
@@ -49,7 +57,7 @@ export function KindPicker({ sources, sourcesError, onPickWeb, onPickRegistered 
       {sources && sources.length > 0 && (
         <div className="kind-grid">
           {sources.map((s) => (
-            <button key={s.ref} type="button" className="kind-card" onClick={() => onPickRegistered(s.ref)}>
+            <button key={s.ref} type="button" className="kind-card" disabled={!!blockedReason} onClick={() => onPickRegistered(s.ref)}>
               <span className="kind-icon kind-icon-alt"><Database size={18} /></span>
               <strong>{s.title}</strong>
               <span className="muted">{s.description}</span>
@@ -61,7 +69,7 @@ export function KindPicker({ sources, sourcesError, onPickWeb, onPickRegistered 
   );
 }
 
-export function SourceModal({ mode, def, sources, sourcesError, secrets, secretsError, onChange, onClose }: Props) {
+export function SourceModal({ mode, def, sources, sourcesError, secrets, secretsError, onChange, onClose, issues, returnFocus }: Props) {
   const editIndex = mode.type === "edit" ? mode.index : null;
   const original = editIndex !== null ? def.dataSources[editIndex] : undefined;
   const taken = useMemo(
@@ -90,6 +98,19 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
     const at = original && editIndex !== null ? locateSource(def, editIndex, original.id) : null;
     onChange(applyDraft(def, draft, at));
     onClose();
+  };
+
+  // Back drops the draft, so a changed one is only dropped after the user agrees.
+  const goBack = async () => {
+    if (backNeedsConfirm(initial.current, draft)) {
+      const ok = await ask({
+        title: "Discard your changes?", message: "Going back to the choice of data discards what you entered for this source.",
+        confirmLabel: "Discard changes", cancelLabel: "Keep editing", destructive: true,
+      });
+      if (!ok) return;
+    }
+    initial.current = null;
+    setDraft(null);
   };
 
   const remove = async () => {
@@ -121,9 +142,9 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
       <Modal
         title={title} description={description} size={!draft ? "wide" : draft.kind === "http" ? "xl" : "default"}
         focusKey={draft ? `form-${draft.kind}` : "pick"} initialFocus={adding && draft?.kind === "http" ? urlRef : undefined}
-        dirty={dirty} onClose={onClose}
+        dirty={dirty} onClose={onClose} returnFocus={returnFocus}
         footerStart={!draft ? undefined : adding
-          ? <button type="button" className="btn btn-ghost" onClick={() => { initial.current = null; setDraft(null); }}><ArrowLeft size={15} /> Back</button>
+          ? <button type="button" className="btn btn-ghost" onClick={() => void goBack()}><ArrowLeft size={15} /> Back</button>
           : <button type="button" className="btn btn-danger-ghost" onClick={() => void remove()}><Trash2 size={15} /> Delete</button>}
         footer={!draft ? <CancelButton /> : (
           <>
@@ -137,17 +158,17 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
       >
         {!draft ? (
           <KindPicker
-            sources={sources} sourcesError={sourcesError}
+            sources={sources} sourcesError={sourcesError} blockedReason={blockedByLimit}
             onPickWeb={() => start(newHttpDraft(taken))}
             onPickRegistered={(ref) => start(newRegisteredDraft(ref, taken))}
           />
         ) : draft.kind === "http" ? (
           <WebApiEditor
             draft={draft} check={check!} taken={taken} originalName={original?.id} onChange={setDraft}
-            secrets={secrets} secretsError={secretsError} urlRef={urlRef}
+            secrets={secrets} secretsError={secretsError} urlRef={urlRef} issues={issues}
           />
         ) : (
-          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} />
+          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} />
         )}
       </Modal>
       {dialog}

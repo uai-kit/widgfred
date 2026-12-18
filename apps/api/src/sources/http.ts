@@ -5,7 +5,7 @@ import { stringify, type Evaluate } from "../resolver/bindings.ts";
 import type { Clock, User } from "../types.ts";
 import { createLoadCache } from "./cache.ts";
 import { createSafeFetch, SourceRequestError, type Resolve, type SafeFetchResult, type Transport } from "./safeFetch.ts";
-import { analyzeTemplate, redactSecrets, type Secret, type TemplatePiece } from "./secrets.ts";
+import { analyzeTemplate, authorityOf, redactSecrets, SECRET_IN_AUTHORITY_ERROR, type Secret, type TemplatePiece } from "./secrets.ts";
 
 /** Responses larger than this (decoded) are returned but not kept in the cache. */
 export const HTTP_CACHE_MAX_BODY_BYTES = 256 * 1024;
@@ -125,7 +125,7 @@ export function createHttpSources(deps: HttpSourceDeps) {
     //    A secret is only ever a whole `{{ secrets.NAME }}` binding; anything else that mentions `secrets` is refused
     //    with a fixed message.
     const urlPath = `${basePath}/url`;
-    const templates: { path: string; pieces: TemplatePiece[]; header?: string; secrets: Secret[] }[] = [];
+    const templates: { path: string; pieces: TemplatePiece[]; header?: string; secrets: Secret[]; literalHost?: boolean }[] = [];
     const add = (path: string, template: string, header?: string) => {
       const analyzed = analyzeTemplate(template);
       for (const message of analyzed.errors) error(path, message);
@@ -136,7 +136,16 @@ export function createHttpSources(deps: HttpSourceDeps) {
         if (secret) used.push(secret);
         else error(path, `unknown secret "${piece.secret}"`);
       }
-      templates.push({ path, pieces: analyzed.pieces, header, secrets: used });
+      // A secret in the site address would be rewritten by URL normalisation (lowercased, or a number turned into an
+      // IPv4 address) and could then slip past redaction, so it is refused outright.
+      let literalHost: boolean | undefined;
+      if (header === undefined) {
+        const authority = authorityOf(analyzed.pieces);
+        if (authority.some((p) => "secret" in p)) error(path, SECRET_IN_AUTHORITY_ERROR);
+        // The resolved host may only be named when it is the author's own literal text and the URL holds no secret.
+        literalHost = authority.every((p) => "text" in p) && !analyzed.pieces.some((p) => "secret" in p);
+      }
+      templates.push({ path, pieces: analyzed.pieces, header, secrets: used, literalHost });
     };
     add(urlPath, http.url);
     for (const [name, template] of Object.entries(http.headers ?? {})) add(`${basePath}/headers/${name}`, template, name.toLowerCase());
@@ -176,9 +185,11 @@ export function createHttpSources(deps: HttpSourceDeps) {
 
     // 3. A secret only goes to the hosts listed for it.
     const host = hostOf(parsed);
+    const nameHost = templates[0]!.literalHost === true;
     for (const t of templates) {
       for (const secret of t.secrets) {
-        if (!secret.hosts.includes(host)) error(t.path, `secret ${secret.name} can't be sent to host ${host}`);
+        if (secret.hosts.includes(host)) continue;
+        error(t.path, nameHost ? `secret ${secret.name} can't be sent to host ${host}` : `secret ${secret.name} isn't allowed for this site`);
       }
     }
     if (issues.length > 0) return undefined;

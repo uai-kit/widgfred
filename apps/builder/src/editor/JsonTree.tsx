@@ -1,12 +1,16 @@
-// Collapsible JSON viewer. Each row is ONE tab stop: Enter/Space (or a click) copies the binding `{{ path }}` for it,
-// → / ← open and close a group, ↑ / ↓ move between rows.
+// Collapsible JSON viewer, an ARIA tree with a roving tabindex: the whole tree is ONE tab stop, ↑ / ↓ move between
+// visible rows, → opens a group (or moves into it), ← closes it (or moves to its parent), Home / End jump to the ends.
+// Enter / Space copy the binding `{{ path }}` of the row, or, when the tree isn't copyable, open / close the row. A
+// click does the same; the chevron always opens / closes. Every mode is keyboard and screen-reader operable.
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { appendIndex, appendKey, bindingOf } from "../lib/httpSource.ts";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { bindingOf } from "../lib/httpSource.ts";
+import {
+  childrenOf, entriesOf, initialOpen, isContainer, MAX_ITEMS, MAX_KEYS, navigate, visibleRows,
+} from "../lib/jsonTreeNav.ts";
 import { copyToClipboard } from "../ui/clipboard.ts";
 
-export const MAX_ITEMS = 20;
-export const MAX_KEYS = 100;
+export { MAX_ITEMS, MAX_KEYS };
 
 interface Props {
   value: unknown;
@@ -14,16 +18,12 @@ interface Props {
   rootPath: string;
   /** How many levels start expanded. Default: the first two when that shows at most AUTO_OPEN_ROWS rows, else just the root. */
   openDepth?: number;
-  /** When false the tree is read-only (no copying). */
+  /** When false the tree is read-only: rows can still be browsed and opened, but not copied. */
   copyable?: boolean;
 }
 
 /** Up to this many visible rows, the first two levels open on their own. */
 export const AUTO_OPEN_ROWS = 40;
-
-const isContainer = (v: unknown): v is object => v !== null && typeof v === "object";
-
-const childrenOf = (v: object): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : Object.values(v).slice(0, MAX_KEYS));
 
 /** Rows visible with levels 0 and 1 expanded: the root, its children, and the children of those that are containers. */
 export function rowsWhenTwoLevelsOpen(value: unknown): number {
@@ -40,79 +40,49 @@ function preview(v: unknown): string {
   return String(v);
 }
 
-function entriesOf(value: object, path: string): { label: string; path: string; value: unknown }[] {
-  if (Array.isArray(value)) {
-    return value.slice(0, MAX_ITEMS).map((v, i) => ({ label: `[${i}]`, path: appendIndex(path, i), value: v }));
-  }
-  return Object.entries(value).slice(0, MAX_KEYS).map(([k, v]) => ({ label: k, path: appendKey(path, k), value: v }));
+interface NodeProps {
+  label: string;
+  path: string;
+  value: unknown;
+  depth: number;
+  open: ReadonlySet<string>;
+  active: string;
+  copyable: boolean;
 }
 
-function Node({ label, path, value, depth, openDepth, onCopy }: {
-  label: string; path: string; value: unknown; depth: number; openDepth: number; onCopy: ((path: string) => void) | undefined;
-}) {
-  const [open, setOpen] = useState(depth < openDepth);
-  const binding = bindingOf(path);
+function Node({ label, path, value, depth, open, active, copyable }: NodeProps) {
   const container = isContainer(value);
   const isArr = Array.isArray(value);
   const total = container ? (isArr ? value.length : Object.keys(value).length) : 0;
+  const expandable = container && childrenOf(value).length > 0;
+  const isOpen = expandable && open.has(path);
   const limit = isArr ? MAX_ITEMS : MAX_KEYS;
   const summary = container ? (isArr ? `list · ${total} item${total === 1 ? "" : "s"}` : `${total} field${total === 1 ? "" : "s"}`) : "";
   const kind = value === null ? "null" : typeof value;
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onCopy?.(path);
-    } else if (container && e.key === "ArrowRight" && !open) {
-      e.preventDefault();
-      setOpen(true);
-    } else if (container && e.key === "ArrowLeft" && open) {
-      e.preventDefault();
-      setOpen(false);
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const rows = Array.from(e.currentTarget.closest(".json-tree")?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
-      const next = rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)];
-      if (next) {
-        e.preventDefault();
-        next.focus();
-      }
-    }
-  };
-
-  const interactive = onCopy
-    ? {
-        role: "treeitem" as const,
-        tabIndex: 0,
-        "aria-level": depth + 1,
-        "aria-expanded": container ? open : undefined,
-        "aria-label": `${label}: ${container ? summary : preview(value)}. Copy ${binding}`,
-        title: `Copy ${binding}`,
-        onClick: () => onCopy(path),
-        onKeyDown,
-      }
-    : {};
+  const binding = bindingOf(path);
+  const text = container ? summary : preview(value);
+  const acts = copyable || expandable;
 
   return (
-    <div>
-      <div className={`jt-row${onCopy ? " jt-row-copy" : ""}`} {...interactive}>
-        {container ? (
-          <span
-            className="jt-toggle" aria-hidden="true"
-            onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
-          >
-            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          </span>
+    <div
+      className="jt-item" role="treeitem" data-path={path} tabIndex={path === active ? 0 : -1}
+      aria-level={depth + 1} aria-expanded={expandable ? isOpen : undefined}
+      aria-label={copyable ? `${label}: ${text}. Copy ${binding}` : `${label}: ${text}`}
+      title={copyable ? `Copy ${binding}` : undefined}
+    >
+      <div className={`jt-row${acts ? " jt-row-act" : ""}`}>
+        {expandable ? (
+          <span className="jt-toggle" aria-hidden="true">{isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>
         ) : <span className="jt-gap" />}
         <span className="jt-key">{label}</span><span className="jt-colon">:</span>
         {container
           ? <span className="jt-sum">{summary}</span>
           : <span className={`jt-val jt-${kind}`}>{preview(value)}</span>}
       </div>
-      {container && open && (
-        <div className="jt-children">
+      {isOpen && (
+        <div className="jt-children" role="group">
           {entriesOf(value, path).map((e) => (
-            <Node key={e.path} label={e.label} path={e.path} value={e.value} depth={depth + 1} openDepth={openDepth} onCopy={onCopy} />
+            <Node key={e.path} label={e.label} path={e.path} value={e.value} depth={depth + 1} open={open} active={active} copyable={copyable} />
           ))}
           {total > limit && <div className="jt-more">+{total - limit} more</div>}
         </div>
@@ -125,8 +95,15 @@ type Status = { kind: "copied" | "failed"; text: string };
 
 export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props) {
   const [status, setStatus] = useState<Status>();
+  const [open, setOpen] = useState(() => initialOpen(value, rootPath, openDepth ?? defaultOpenDepth(value)));
+  const [focused, setFocused] = useState(rootPath);
+  const tree = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const rows = visibleRows(value, rootPath, open);
+  // The row that holds the tab stop; the root when the remembered one is gone (collapsed away, or a new value).
+  const active = rows.some((r) => r.path === focused) ? focused : rootPath;
 
   const onCopy = (path: string) => {
     const text = bindingOf(path);
@@ -136,11 +113,54 @@ export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props)
       timer.current = setTimeout(() => setStatus(undefined), ok ? 2000 : 6000);
     });
   };
+  const toggle = (path: string, to: boolean) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (to) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  const focusRow = (path: string) => {
+    setFocused(path);
+    tree.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus();
+  };
+  const pathOf = (target: EventTarget) => {
+    const el = target as HTMLElement;
+    return el.getAttribute?.("role") === "treeitem" ? el.dataset.path : undefined;
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const path = pathOf(e.target);
+    if (path === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    const r = navigate(rows, path, e.key, copyable);
+    if (r.focus === undefined && r.setOpen === undefined && !r.copy) return;
+    e.preventDefault();
+    if (r.focus !== undefined) focusRow(r.focus);
+    if (r.setOpen !== undefined) toggle(path, r.setOpen);
+    if (r.copy) onCopy(path);
+  };
+
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const row = (e.target as HTMLElement).closest(".jt-row");
+    const item = row?.parentElement;
+    const path = item ? pathOf(item) : undefined;
+    if (path === undefined) return;
+    setFocused(path);
+    const r = rows.find((x) => x.path === path);
+    if (r?.expandable && ((e.target as HTMLElement).closest(".jt-toggle") || !copyable)) toggle(path, !r.open);
+    else if (copyable) onCopy(path);
+  };
 
   const hasList = copyable && containsArray(value);
   return (
-    <div className="json-tree" role={copyable ? "tree" : undefined} aria-label={copyable ? `Fields of ${rootPath}` : undefined}>
-      <Node label={rootPath} path={rootPath} value={value} depth={0} openDepth={openDepth ?? defaultOpenDepth(value)} onCopy={copyable ? onCopy : undefined} />
+    <div className="json-tree">
+      <div
+        ref={tree} role="tree" aria-label={`Fields of ${rootPath}`}
+        onKeyDown={onKeyDown} onClick={onClick}
+        onFocus={(e) => { const p = pathOf(e.target); if (p !== undefined) setFocused(p); }}
+      >
+        <Node label={rootPath} path={rootPath} value={value} depth={0} open={open} active={active} copyable={copyable} />
+      </div>
       <div className="jt-status" role="status" aria-live="polite">
         {status?.kind === "copied" ? (
           <span className="jt-copied">Copied <code>{status.text}</code></span>

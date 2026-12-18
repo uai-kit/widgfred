@@ -53,7 +53,7 @@ export function App() {
               </a>
             ))}
           </nav>
-          <div className="content">
+          <div className="content" data-focus-fallback="">
             {route.page === "widgets" && route.id === undefined && <WidgetsPage onOpen={(id) => go(`#/widgets/${encodeURIComponent(id)}`)} />}
             {route.page === "widgets" && route.id !== undefined && <EditorPage key={route.id} id={route.id} onBack={() => go("#/widgets")} />}
             {route.page === "devices" && <DevicesPage />}
