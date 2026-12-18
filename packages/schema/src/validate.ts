@@ -28,7 +28,9 @@ export function countNodes(node: Node): number {
  * Validates one resolved family layout: schema, budgets, text content, contrast.
  * Errors block publishing; warnings are shown in the builder.
  */
-export function validateResolvedLayout(family: Family, layout: unknown, screenIds?: string[]): ValidationIssue[] {
+export function validateResolvedLayout(
+  family: Family, layout: unknown, screenIds?: string[], trackerLists?: string[],
+): ValidationIssue[] {
   const base = `/families/${family}`;
   const parsed = ResolvedFamilyLayout.safeParse(layout);
   if (!parsed.success) {
@@ -63,6 +65,7 @@ export function validateResolvedLayout(family: Family, layout: unknown, screenId
     }
   }
   checkLinks(targets, screenIds, issues, { family });
+  checkChecks(targets, trackerLists, issues, { family });
   if (family === "systemSmall") {
     const distinct = new Set(targets.filter((t) => t.node.open).map((t) => canonicalJson(t.node.open)));
     if (distinct.size > 1) {
@@ -76,7 +79,9 @@ export function validateResolvedLayout(family: Family, layout: unknown, screenId
 }
 
 /** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */
-export function validateResolvedScreen(screen: string, layout: unknown, screenIds?: string[]): ValidationIssue[] {
+export function validateResolvedScreen(
+  screen: string, layout: unknown, screenIds?: string[], trackerLists?: string[],
+): ValidationIssue[] {
   const base = `/screens/${screen}`;
   const parsed = ResolvedScreenLayout.safeParse(layout);
   if (!parsed.success) {
@@ -94,7 +99,9 @@ export function validateResolvedScreen(screen: string, layout: unknown, screenId
     walk(l.root, `${base}/root`, solid(bg, SCREEN_BACKGROUND[mode]), mode, "systemLarge", familyIssues);
   }
   issues.push(...familyIssues.map(({ family: _f, ...i }) => ({ ...i, screen })));
-  checkLinks(collectNodes(l.root, `${base}/root`), screenIds, issues, { screen });
+  const targets = collectNodes(l.root, `${base}/root`);
+  checkLinks(targets, screenIds, issues, { screen });
+  checkChecks(targets, trackerLists, issues, { screen });
   return dedupe(issues);
 }
 
@@ -116,6 +123,27 @@ function checkLinks(
   for (const { node, path } of nodes) {
     if (node.open && !node.hidden && !screenIds.includes(node.open.screen)) {
       issues.push({ level: "error", ...where, path: `${path}/open`, message: `opens screen "${node.open.screen}", which this widget doesn't define` });
+    }
+  }
+}
+
+/**
+ * `check` and `open` are two different taps on one node: not allowed together. When `trackerLists` is known,
+ * `check.list` must be one of them. (Check buttons are not `open` targets, so they never count for the systemSmall rule.)
+ */
+function checkChecks(
+  nodes: Located[], trackerLists: string[] | undefined, issues: ValidationIssue[], where: { family?: Family; screen?: string },
+): void {
+  for (const { node, path } of nodes) {
+    if (!node.check || node.hidden) continue;
+    if (node.open) {
+      issues.push({ level: "error", ...where, path, message: "a node can't have both `check` and `open`: pick one tap action" });
+    }
+    if (trackerLists && !trackerLists.includes(node.check.list)) {
+      issues.push({
+        level: "error", ...where, path: `${path}/check`,
+        message: `checks list "${node.check.list}", which this widget doesn't define as a built-in list`,
+      });
     }
   }
 }

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { FAMILIES, type Family } from "@widgfred/schema";
+import { FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
 import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
@@ -84,6 +84,17 @@ export function deviceRoutes(s: Services) {
     if (!published || published.userId !== device.userId || !published.content.families[family]) throw notFound("definition");
     s.db.upsertInstance(device.id, published.definitionId, family, iso(s.clock.now()));
     return c.body(null, 204);
+  });
+
+  // "Check today": the client sends the state it wants (not a toggle), so retries and double taps are harmless.
+  app.post("/checks", async (c) => {
+    const invalid = () => new HttpError(400, "invalid_body", "expected { definitionId, list, item, done } with list and item matching /^[A-Za-z0-9_-]{1,64}$/ and done a boolean");
+    const b: unknown = await c.req.json().catch(() => undefined);
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw invalid();
+    const { definitionId, list, item, done } = b as Record<string, unknown>;
+    if (typeof definitionId !== "string" || typeof done !== "boolean") throw invalid();
+    if (typeof list !== "string" || !TRACKER_ITEM_ID.test(list) || typeof item !== "string" || !TRACKER_ITEM_ID.test(item)) throw invalid();
+    return c.json(await s.checks.set(c.get("device"), { definitionId, list, item, done }));
   });
 
   app.get("/snapshots/:definitionId", async (c) => {

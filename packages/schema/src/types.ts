@@ -57,9 +57,21 @@ export interface OpenAction {
   params?: Record<string, string | number | boolean>;
 }
 
+/**
+ * Tapping the node sets or clears today's check-in of `item` in the built-in list `list` (a tracker data source).
+ * `item` is usually `{{ item.id }}`. `done` is filled by the server in resolved snapshots (today's state); never authored.
+ * A node can't have both `check` and `open`. In widgets it becomes an App Intent button, in screens a request.
+ */
+export interface CheckAction {
+  list: string;
+  item: string;
+  done?: boolean;
+}
+
 /** Props every node accepts. */
 export interface CommonProps {
   open?: OpenAction;
+  check?: CheckAction;
   padding?: Padding;
   background?: Color;
   frame?: Frame;
@@ -125,9 +137,27 @@ export interface ShapeNode extends CommonProps {
   radius?: number;
 }
 
+/**
+ * A grid of cells (a habit heatmap), filled column by column, oldest value first, at the largest size that fits.
+ * A truthy value is a done cell. `emptyColor` defaults to `color` at 15% opacity.
+ */
+export interface HeatmapNode extends CommonProps {
+  type: "Heatmap";
+  /** At most 400. */
+  values: (number | boolean)[];
+  /** 1…14, default 7. */
+  rows?: number;
+  color?: Color;
+  emptyColor?: Color;
+  /** Default "square". */
+  shape?: "circle" | "square";
+  /** Gap between cells, 0…8. */
+  spacing?: number;
+}
+
 export type Node =
   | VStackNode | HStackNode | ScrollViewNode | ZStackNode | SpacerNode | DividerNode
-  | TextNode | IconNode | GaugeNode | ProgressNode | ChartNode | ShapeNode;
+  | TextNode | IconNode | GaugeNode | ProgressNode | ChartNode | ShapeNode | HeatmapNode;
 export type NodeType = Node["type"];
 
 export interface FamilyLayout<N = Node> {
@@ -185,10 +215,40 @@ export interface HttpSourceRef {
   sample?: unknown;
 }
 
-export type DataSourceRef = RegisteredSourceRef | HttpSourceRef;
+/** One habit (or any checkable thing) of a built-in list. */
+export interface TrackerItem {
+  /** `/^[A-Za-z0-9_-]{1,64}$/`, unique in the list. */
+  id: string;
+  name: string;
+  note?: string;
+  icon?: string;
+  color?: ColorLiteral;
+}
+
+/**
+ * A built-in list: items authored in the definition, whose per-user check-ins are stored by the API (no web app involved).
+ * It resolves to `{ today, items: [{ id, name, note, icon, color, doneToday, streak, total, days: [{ date, done }] }] }`.
+ * Widgets using it refresh at least at the user's midnight.
+ */
+export interface TrackerSourceRef {
+  /** Name used in bindings and in `check.list`, e.g. `habits` → `{{ habits.items }}` */
+  id: string;
+  tracker: {
+    /** At most 50. */
+    items: TrackerItem[];
+    /** Length of the `days` series, 7…371, default 168. The series starts on the Monday on or before today − days + 1. */
+    days?: number;
+  };
+}
+
+export type DataSourceRef = RegisteredSourceRef | HttpSourceRef | TrackerSourceRef;
 
 export function isHttpSource(ds: DataSourceRef): ds is HttpSourceRef {
   return "http" in ds;
+}
+
+export function isTrackerSource(ds: DataSourceRef): ds is TrackerSourceRef {
+  return "tracker" in ds;
 }
 
 export type RefreshMode = "push" | "interval" | "both";

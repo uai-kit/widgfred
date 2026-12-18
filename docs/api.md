@@ -48,6 +48,7 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 | POST | `/v1/device/instances` | `{ definitionId, family }` | `204` — idempotent upsert of `(deviceId, definitionId, family)`; this is the subscription the push fan-out uses |
 | GET | `/v1/device/snapshots/:definitionId?family=systemSmall` | headers: `If-None-Match` | `200 Snapshot` with `ETag: "<hash>"`, or `304`. Also registers the instance implicitly. `404 {"error":"not_found"}` if unpublished or the family isn't defined |
 | GET | `/v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON object>` | | `200 ScreenSnapshot` resolved live for the device's user with `params` in scope; logs `screen.opened`. `404 {"error":"not_found"}` if the definition isn't published or has no such screen. `400 {"error":"invalid_params"}` if `params` isn't a JSON object of scalars. `502 {"error":"resolve_failed", issues}` if the screen can't be resolved with those params (e.g. the story left the feed); the app shows an error with Retry |
+| POST | `/v1/device/checks` | `{ definitionId, list, item, done }` (`list` and `item` match `/^[A-Za-z0-9_-]{1,64}$/`, `done` is a boolean) | `200 { done, day }`, where `day` is today's date (`YYYY-MM-DD`) in the user's time zone. Sets (`done: true`) or clears today's check-in of `item` in the built-in list `list`; idempotent, because the client sends the wanted state, not a toggle. Re-resolves the user's snapshots of the definition **before** answering, so the next `GET /v1/device/snapshots/...` already shows the new `check.done`, then schedules debounced pushes for the families that changed, and logs `check.set`. `404 {"error":"not_found"}` if the definition is unpublished, isn't the device user's, or has no such list or item. `400 {"error":"invalid_body"}` for a malformed body |
 
 Snapshots are resolved per **(user, definition, version, family)** and shared by all of that user's devices.
 WidgetKit has no ID for each placed widget, so an "instance" is `(deviceId, definitionId, family)`.
@@ -110,7 +111,8 @@ instances of that definition → schedule a debounced push per device.
 
 `EventLogEntry = { id, at (ISO), type, deviceId?, definitionId?, family?, detail: object }`, where `type` is one of
 `event.received`, `snapshot.resolved`, `snapshot.unchanged`, `push.scheduled`, `push.sent`, `push.failed`,
-`snapshot.fetched`, `snapshot.not_modified`, `screen.opened`, `device.paired`, `device.revoked`, `definition.published`.
+`snapshot.fetched`, `snapshot.not_modified`, `screen.opened`, `device.paired`, `device.revoked`, `definition.published`,
+`check.set` (detail `{ list, item, done, day }`).
 `snapshot.fetched` after `push.sent` is how the PoC proves delivery (the end-to-end latency for H1).
 
 ## Data sources
@@ -215,12 +217,74 @@ Test response fields:
 
 Tests bypass the cache and use the demo user as `user`.
 
+## Built-in lists (tracker sources)
+
+A third kind of data source: a list of items authored in the definition, with per-user check-ins stored by the API (no web
+app involved). It is made for habit trackers.
+
+```json
+{ "id": "habits", "tracker": { "days": 168, "items": [
+  { "id": "run", "name": "Morning Run", "note": "5 km before breakfast", "icon": "check", "color": "#34C759" } ] } }
+```
+
+- Limits (`TRACKER_LIMITS` in `packages/schema`): at most 50 items; item `id` matches `/^[A-Za-z0-9_-]{1,64}$/` and is unique in
+  the list; `name` is required (max 80 chars); `note` max 200; `icon` is a known icon name; `color` is a hex or semantic
+  color; `days` is an integer 7–371 (default 168). The source `id` follows the usual source-id rule (an identifier).
+- It resolves to (`habits` is the source id):
+  ```json
+  { "today": "2026-12-19", "items": [ { "id": "run", "name": "Morning Run", "note": "5 km before breakfast", "icon": "check",
+      "color": "#34C759", "doneToday": true, "streak": 3, "total": 41, "days": [ { "date": "2026-07-06", "done": false } ] } ] }
+  ```
+  `note` is `""` when absent; `icon` and `color` are left out when absent.
+- Days are the user's calendar days in `users.time_zone`; `today` is the user's date. The `days` series starts on the Monday
+  on or before `today − days + 1` and ends today, so its length is between `days` and `days + 6`. Filled column by column in
+  a 7-row grid it lines weekdays up, and only the last column may be partial.
+- `total` is the number of done days **in that series**. `streak` is the number of consecutive done days ending today, or
+  ending yesterday while today isn't done yet; it follows **all** stored check-ins, not just the series.
+- Sample mode (`data: "sample"`, publish and sample previews) makes up check-ins deterministically from a hash of (item id,
+  date), at about 60% done, relative to today. Live mode reads the user's stored check-ins (table `checkins(user_id,
+  definition_id, list, item, day, created_at)`).
+- A list has no subscription keys. Because `doneToday` and `check.done` change at midnight, every snapshot of a definition
+  with a built-in list gets `nextRefresh` = the earlier of the fallback interval and the **next midnight in the user's time
+  zone**. iOS can still reload up to ~15 minutes after midnight (WidgetCore's `Freshness` ignores a `nextRefresh` closer than
+  5 minutes and clamps the inferred interval to at least 15 minutes); this lag is accepted.
+
+### Check today (`check`)
+
+Any authored node may carry `check: { list, item }` (the id of a built-in list source, and an item id, usually
+`{{ item.id }}`). The resolver fills `done` with today's state of that item, so the resolved node carries
+`check: { list, item, done }` (`done` is never authored). The device turns it into a button: a widget runs an App Intent that
+POSTs `!done` to `POST /v1/device/checks`, a screen sends the request itself.
+
+- `check` and `open` on the same node is an error. `list` must name a built-in list source of the definition, and `item` must
+  be one of its items (publish checks this with sample data, at `<node path>/check`).
+- A node with `check` is interactive but isn't an `open` target, so it doesn't trigger the systemSmall "only the first
+  `open` is used" warning. systemSmall allows check buttons.
+
+## Heatmap node
+
+`{ type: "Heatmap", values, rows?, color?, emptyColor?, shape?, spacing? }`: a grid of cells, e.g. a habit's
+`{{ item.days.done }}`.
+
+| Prop | Meaning |
+|---|---|
+| `values` | Array of numbers or booleans, oldest first (a truthy value is a done cell), at most 400. A binding that resolves to a single value is wrapped in an array |
+| `rows` | Integer 1–14, default 7 |
+| `color` | Color of done cells |
+| `emptyColor` | Color of the other cells; default: `color` at 15% opacity |
+| `shape` | `"circle"` or `"square"` (default `"square"`) |
+| `spacing` | Gap between cells, 0–8 |
+
+Cells fill column by column, at the largest size that fits the available width and height. Like every node it accepts the
+common props, including `check`.
+
 ## Bindings
 
 Any string prop in an authored node may contain `{{ JSONata }}`.
 - A string that is exactly one `{{ expr }}` takes the **raw** value (number, boolean, array…).
 - Otherwise each `{{ expr }}` is converted to a string and spliced into the text.
-- `undefined` results drop the prop. Chart `data` that resolves to a single object is wrapped in an array.
+- `undefined` results drop the prop. Chart `data` that resolves to a single object, and Heatmap `values` that resolve to a
+  single value, are wrapped in an array.
 - Scope: `{ user: { id, name, locale, timeZone, defaultHotel }, now: ISO, <dataSource.id>: <source output> }`.
 - Custom functions, formatted with the user's locale: `$number(n, digits?)`, `$currency(n, code)`, `$percent(n)`,
   `$compact(n)` (1.2K), `$date(iso, style?)` with style `short|medium|long`, `$time(iso)`.

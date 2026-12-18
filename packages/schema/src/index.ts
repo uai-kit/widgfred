@@ -12,6 +12,9 @@ export {
   ScreenSnapshotSchema,
   HTTP_LIMITS,
   MAX_DATA_SOURCES,
+  HEATMAP_MAX_VALUES,
+  TRACKER_LIMITS,
+  TRACKER_ITEM_ID,
 } from "./node.ts";
 export * from "./links.ts";
 /** Every Zod schema (Color, Alignment, …), namespaced to avoid clashing with the TS types of the same name. */
