@@ -93,4 +93,6 @@ Any string prop in an authored node may contain `{{ JSONata }}`.
 - Scope: `{ user: { id, name, locale, timeZone, defaultHotel }, now: ISO, <dataSource.id>: <source output> }`.
 - Custom functions, formatted with the user's locale: `$number(n, digits?)`, `$currency(n, code)`, `$percent(n)`,
   `$compact(n)` (1.2K), `$date(iso, style?)` with style `short|medium|long`, `$time(iso)`.
-- Each expression is limited to 50 ms and a recursion depth of 100.
+- Each expression is limited to 1 s of wall-clock time and a recursion depth of 100. Evaluations run one at a
+  time in the process, so each timebox measures only its own expression. The limit stops runaway loops; it is not
+  a latency target (expressions normally take well under 1 ms).

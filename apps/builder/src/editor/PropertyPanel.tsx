@@ -1,0 +1,218 @@
+// Right column "Design" tab: a form generated from the selected node's type.
+import { BINDING_RE, type Color } from "@widgfred/schema";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ScopeField } from "../lib/scope.ts";
+import { toPointer, type Path } from "../lib/tree.ts";
+import {
+  BindButton, ColorField, FrameEditor, IconPicker, NumInput, PaddingEditor, Select, Toggle, isBinding,
+} from "./controls.tsx";
+import {
+  COMMON_FLAGS, COMMON_NUMBER_FIELDS, TEXT_STYLES, fieldsFor, type FieldSpec,
+} from "./nodeSpec.ts";
+
+type Props = {
+  node: Record<string, unknown>;
+  path: Path;
+  scope: ScopeField[];
+  /** Set (or with undefined remove) a prop of the selected node. */
+  onSet: (key: string, value: unknown) => void;
+};
+
+export function PropertyPanel({ node, path, scope, onSet }: Props) {
+  const type = String(node.type);
+  const { content, style } = fieldsFor(type);
+  const field = (spec: FieldSpec) => (
+    <PropField key={`${toPointer(path)}:${spec.key}`} spec={spec} value={node[spec.key]} scope={scope} onChange={(v) => onSet(spec.key, v)} />
+  );
+  return (
+    <div className="props">
+      {content.length > 0 && <Section title="Content">{content.map(field)}</Section>}
+      {style.length > 0 && <Section title="Style">{style.map(field)}</Section>}
+      <Section title="Layout">
+        <Row label="Padding" help="Space inside the node">
+          <PaddingEditor value={node.padding} onChange={(v) => onSet("padding", v)} />
+        </Row>
+        <Row label="Size (frame)" help="Fixed or flexible width and height">
+          <FrameEditor value={node.frame} onChange={(v) => onSet("frame", v)} />
+        </Row>
+      </Section>
+      <Section title="Appearance">
+        <Row label="Background">
+          <ColorField value={node.background} onChange={(v) => onSet("background", v)} fallback="clear" />
+        </Row>
+        {COMMON_NUMBER_FIELDS.map(field)}
+      </Section>
+      <Section title="Behaviour">{COMMON_FLAGS.map(field)}</Section>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="section" open>
+      <summary>{title}</summary>
+      <div className="section-body">{children}</div>
+    </details>
+  );
+}
+
+function Row({ label, help, children, head }: { label: string; help?: string; children: ReactNode; head?: ReactNode }) {
+  return (
+    <div className="field">
+      <div className="field-head"><label>{label}</label>{head}</div>
+      {children}
+      {help && <div className="help">{help}</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------- PropField
+
+export function PropField({ spec, value, scope, onChange }: {
+  spec: FieldSpec;
+  value: unknown;
+  scope: ScopeField[];
+  onChange: (v: unknown) => void;
+}) {
+  const textRef = useRef<HTMLInputElement>(null);
+  const bound = isBinding(value) && spec.kind !== "text" && spec.kind !== "chartData";
+
+  const onPick = (path: string) => {
+    const token = `{{ ${path} }}`;
+    if (spec.kind === "text") {
+      const el = textRef.current;
+      const s = typeof value === "string" ? value : "";
+      const start = el?.selectionStart ?? s.length;
+      const end = el?.selectionEnd ?? start;
+      onChange(s.slice(0, start) + token + s.slice(end));
+    } else {
+      onChange(token);
+    }
+  };
+
+  let control: ReactNode;
+  if (bound) {
+    control = (
+      <div className="bound-row">
+        <input className="input input-bound" value={value as string} spellCheck={false} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)} />
+        <button type="button" className="icon-btn" title="Remove the binding" aria-label="Remove binding" onClick={() => onChange(undefined)}><X size={14} /></button>
+      </div>
+    );
+  } else {
+    switch (spec.kind) {
+      case "text":
+        control = (
+          <input
+            ref={textRef}
+            className={`input${isBinding(value) ? " input-bound" : ""}`}
+            value={typeof value === "string" ? value : ""}
+            placeholder={spec.placeholder}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+          />
+        );
+        break;
+      case "number":
+        control = <NumInput value={value} min={spec.min} max={spec.max} step={spec.step} onChange={onChange} />;
+        break;
+      case "select":
+        control = <Select value={value} options={spec.options ?? []} allowEmpty={!spec.required} onChange={onChange} />;
+        break;
+      case "boolean":
+        control = <Toggle checked={value === true} onChange={(v) => onChange(v ? true : undefined)} label={spec.label} />;
+        break;
+      case "color":
+        control = <ColorField value={value} onChange={onChange as (v: Color | undefined) => void} />;
+        break;
+      case "icon":
+        control = <IconPicker value={value} onChange={onChange} />;
+        break;
+      case "font":
+        control = <FontControl value={value} onChange={onChange} />;
+        break;
+      case "chartData":
+        control = <ChartDataControl value={value} onChange={onChange} />;
+        break;
+    }
+  }
+
+  const inline = spec.kind === "boolean" && !bound;
+  return (
+    <div className={`field${inline ? " field-inline" : ""}`}>
+      <div className="field-head">
+        <label>{spec.label}{spec.required && <span className="req" title="Required"> *</span>}</label>
+        {inline && control}
+        <BindButton fields={scope} onPick={onPick} />
+      </div>
+      {!inline && control}
+      {spec.help && <div className="help">{spec.help}</div>}
+    </div>
+  );
+}
+
+function FontControl({ value, onChange }: { value: unknown; onChange: (v: unknown) => void }) {
+  const custom = typeof value === "number";
+  return (
+    <div className="row gap-6">
+      <select
+        className="input"
+        value={custom ? "__custom" : typeof value === "string" ? value : ""}
+        onChange={(e) => {
+          const v = e.target.value;
+          onChange(v === "" ? undefined : v === "__custom" ? 17 : v);
+        }}
+      >
+        <option value="">Default (body)</option>
+        {TEXT_STYLES.map((s) => <option key={s} value={s}>{s}</option>)}
+        <option value="__custom">Custom size…</option>
+      </select>
+      {custom && <NumInput value={value} min={6} className="input-narrow" onChange={onChange} />}
+    </div>
+  );
+}
+
+/** Chart data: a {{ binding }} string, or a JSON list of {x, y}. Bad JSON is flagged but not applied. */
+function ChartDataControl({ value, onChange }: { value: unknown; onChange: (v: unknown) => void }) {
+  const text = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 1);
+  const [draft, setDraft] = useState(text);
+  const [valid, setValid] = useState(true);
+  const emitted = useRef<unknown>(value);
+  useEffect(() => {
+    if (value !== emitted.current) {
+      emitted.current = value;
+      setDraft(text);
+      setValid(true);
+    }
+  }, [value, text]);
+
+  const parse = (raw: string): { ok: true; value: unknown } | { ok: false } => {
+    if (raw.trim() === "") return { ok: true, value: undefined };
+    if (BINDING_RE.test(raw)) return { ok: true, value: raw };
+    try {
+      const v = JSON.parse(raw);
+      return Array.isArray(v) ? { ok: true, value: v } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  };
+  return (
+    <>
+      <textarea
+        className={`input textarea mono${valid ? "" : " is-invalid"}`}
+        rows={5}
+        value={draft}
+        spellCheck={false}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const r = parse(e.target.value);
+          setValid(r.ok);
+          if (r.ok) {
+            emitted.current = r.value;
+            onChange(r.value);
+          }
+        }}
+      />
+      {!valid && <div className="help help-error">Not applied yet: expected a {"{{ binding }}"} or a JSON list like [{"{"}"x": "Mon", "y": 3{"}"}]</div>}
+    </>
+  );
+}

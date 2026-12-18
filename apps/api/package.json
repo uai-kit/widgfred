@@ -1,0 +1,20 @@
+{
+  "name": "@widgfred/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Registry, resolver, snapshot store, event ingest, push dispatcher and a mock web app.",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "demo:booking": "tsx --env-file-if-exists=.env scripts/demo-booking.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@widgfred/schema": "0.1.0",
+    "hono": "^5.0.3",
+    "jose": "^6.3.1",
+    "jsonata": "^2.3.3"
+  }
+}

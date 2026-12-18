@@ -1,0 +1,102 @@
+# @widgfred/api
+
+Backend of the widgfred PoC: widget registry, data resolver, snapshot store, event ingest, push dispatcher,
+and a mock "web app" that stands in for the product that owns the data. The HTTP contract is
+[`docs/api.md`](../../docs/api.md); shared types, Zod schemas and templates come from `@widgfred/schema`.
+
+TypeScript, ESM, Node >= 22.13, [Hono](https://hono.dev), `node:sqlite`, JSONata, `jose`.
+
+## Run
+
+```sh
+npm run dev:api                 # from the repo root: tsx watch, http://localhost:8787
+npm run demo:booking            # creates a booking in the mock web app -> webhook -> re-resolve -> push
+npm test -w @widgfred/api       # vitest (or `npx vitest run apps/api` from the root)
+npm run typecheck -w @widgfred/api
+```
+
+Copy `.env.example` to `.env` to override the defaults. Without `APNS_*` the dispatcher uses the **log
+transport** (`push.sent` with `transport: "log"`), so the whole pipeline can be shown without an Apple account.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | HTTP port |
+| `PUBLIC_API_URL` | `http://localhost:8787` | Used in `pairUrl` and as the webhook target of the mock web app |
+| `DB_PATH` | `apps/api/data/widgfred.db` | SQLite file (`:memory:` in tests) |
+| `WEBHOOK_SECRET` | `dev-webhook-secret` | HMAC key for `X-Widgfred-Signature` |
+| `SERVICE_TOKEN` | `dev-service-token` | Credential the resolver presents to the web app |
+| `WEB_APP_URL` | `${PUBLIC_API_URL}/mock-webapp` | Base URL of the web app that data sources call |
+| `PUSH_MIN_INTERVAL_SECONDS` | `10` | At most one push per device per window |
+| `APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | unset | All four enable the real APNs transport |
+
+## Modules
+
+```
+src/
+  main.ts            starts @hono/node-server; adds CORS for the builder (http://localhost:5173)
+  app.ts             createApp(deps): wires routes; every external edge is injectable (clock, fetch, transport, webhook sender)
+  config.ts          environment -> Config
+  db.ts              all SQL: schema migration, demo-user seed, typed functions (users, definitions, versions,
+                     pairing codes, devices, push tokens, instances, snapshots, event log)
+  events.ts          event-log writer used by every stage
+  http.ts            HttpError, JSON body parsing, Zod issue -> ValidationIssue
+  webhook.ts         HMAC sign/verify (timing-safe) and the real HTTP webhook sender
+  mockWebApp.ts      /mock-webapp: seeded hotel data, service-token + acting-user checks, sends signed webhooks
+  routes/            builder.ts, device.ts (Bearer auth middleware, ETag snapshots), events.ts (webhook ingest)
+  services/
+    definitions.ts   draft CRUD, publish (schema + sample-data validation, 422), versions, rollback
+    devices.ts       pairing codes (hashed, 5 min, single use), pairing, device auth, revoke
+    snapshots.ts     re-resolve + store + diff by hash; the snapshot a device should render
+    pipeline.ts      webhook -> affected definitions -> re-resolve -> notify devices
+  sources/           DataSource interface, the ds_bookings_today source, TTL cache + request coalescing
+  resolver/          bindings.ts (JSONata evaluator + `{{ }}` walker), formatters.ts (Intl), index.ts (snapshots)
+  push/              dispatcher.ts (per-device debounce), apns.ts (HTTP/2 + ES256 JWT), transport.ts (log transport)
+scripts/demo-booking.ts
+test/                vitest, in-process, one in-memory database per test
+```
+
+## Design notes
+
+**Acting user.** `ds_bookings_today` calls the web app over real HTTP with `Authorization: Bearer SERVICE_TOKEN`
+(who we are) and `X-Acting-User: <userId>` (on whose behalf). The mock web app enforces both, and checks the acting
+user's access to the hotel. Devices never hold upstream credentials.
+
+**Bindings** (`resolver/bindings.ts`). A string that is exactly one `{{ expr }}` keeps the raw value; otherwise
+expressions are spliced into the text. `undefined` drops the prop. A failing expression becomes a `ValidationIssue`
+with a path and never fails the request. Limits use JSONata's own `timeout: 50` and `stack: 100` options: JSONata
+checks them each time it enters an AST node, so a runaway loop is stopped even though evaluation is async (a
+`Promise.race` timer could never fire while the loop starves the event loop). JSONata trampolines tail calls, so
+only non-tail recursion reaches the depth limit; endless tail loops end at the timeout instead.
+Custom functions (`$number`, `$currency`, `$percent`, `$compact`, `$date`, `$time`) format with the **user's**
+locale and time zone. `$number` replaces JSONata's built-in string-to-number `$number`.
+
+**Snapshots** are stored per (user, definition, family), tagged with the version, and shared by that user's
+devices. Hash = sha256 of `canonicalJson({ root, background, fullBleed })`, so `generatedAt`/`nextRefresh` never
+cause a push. A snapshot past its `nextRefresh` is re-resolved on fetch, so a device never loops on an expired date.
+A failed source keeps the previous snapshot instead of publishing blanks.
+
+**Event pipeline.** `POST /v1/events` verifies the HMAC over the raw body, invalidates cached source data for the
+event's keys (otherwise the 5 s TTL would serve the old numbers), finds the definitions whose sources produce a
+matching subscription key for each user, re-resolves, diffs by hash (`snapshot.resolved` vs `snapshot.unchanged`)
+and asks the dispatcher for a push only for changed families.
+
+**Push dispatch.** Per device: the first change is pushed right away; further changes inside the
+`PUSH_MIN_INTERVAL_SECONDS` window share one trailing push (latest state wins, the device fetches the newest
+snapshot anyway). A device with a `widget` token gets the widget push (iOS 26+); otherwise the silent push goes to
+its `apns` token. `Unregistered`/`BadDeviceToken` delete the token. Every attempt is in the event log, and
+`snapshot.fetched` after `push.sent` is how the builder shows push-to-fetch latency.
+
+**Rollback** republishes the old content as version n+1 and also makes it the draft, so the next publish does not
+silently undo it.
+
+## From PoC to MVP
+
+| PoC | MVP |
+|---|---|
+| `node:sqlite` file, SQL in `db.ts` | Postgres; `db.ts` is the only module to replace |
+| In-process debounce timers (lost on restart) | Graphile Worker jobs with a `job_key` per device: scheduling again with the same key replaces `run_at`, which gives the same debounce durably and across several API instances |
+| Event ingest re-resolves inline, subscription index computed on demand | Ingest enqueues a job; the index is materialised per (user, definition) at publish time |
+| `SERVICE_TOKEN` + `X-Acting-User` | OAuth token exchange (RFC 8693): the resolver swaps the user's session for a scoped, delegated token per call |
+| Builder has no auth, one demo user | The web app's SSO, multi-tenant users and orgs |
+| Per-source TTL cache in memory | Shared cache (Redis) so replicas also coalesce upstream calls |
+| Pairing code + random bearer token | Secure Enclave key pair, short-lived access tokens minted from a rotating refresh token |

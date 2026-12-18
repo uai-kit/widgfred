@@ -1,0 +1,116 @@
+# widgfred iOS companion (PoC)
+
+SwiftUI app + WidgetKit extension that render the server-defined widget schema (`packages/schema`) and receive
+updates by silent push (verified path) or iOS 26 widget push (written, **unverified** — see the end).
+
+```
+ios/
+  Config.xcconfig      identity: BUNDLE_ID_PREFIX, DEVELOPMENT_TEAM, APP_GROUP, ...
+  project.yml          XcodeGen spec → Widgfred.xcodeproj (git-ignored, generated)
+  Makefile             generate / build-sim / test-core
+  App/                 app target: pairing, gallery, diagnostics, push registration
+  Widgets/             widget extension: HomeWidget, SelectDefinitionIntent, timeline provider, push handler (iOS 26)
+  WidgetCore/          Swift package: schema models, SwiftUI renderer, API client, Keychain, snapshot cache
+  Support/             sample APNs payload for the simulator
+```
+
+## Requirements
+
+- Xcode 16+ (developed on Xcode 16.4, Swift 6.1, iOS 18.5 SDK). The app targets iOS 17.0.
+- XcodeGen (`brew install xcodegen`; the Makefile also finds `../.tools/xcodegen/bin/xcodegen`).
+- For **widget push** (iOS 26): Xcode 26 and a physical iOS 26 device. For **real APNs delivery** of any kind: a paid
+  Apple Developer account and a physical device (the simulator can't register for real APNs).
+
+## Setup
+
+1. Edit `ios/Config.xcconfig` (or create a git-ignored `ios/Config.local.xcconfig` that overrides it):
+   - `BUNDLE_ID_PREFIX` — e.g. `com.yourcompany.widgfred`. The app's bundle ID is exactly this value and the
+     extension's is `<prefix>.widgets`. It must match the API's `APNS_BUNDLE_ID` for real pushes.
+   - `DEVELOPMENT_TEAM` — your 10-character Team ID (leave empty for unsigned simulator builds).
+   - `APP_GROUP` defaults to `group.$(BUNDLE_ID_PREFIX)`; register it (and the keychain group
+     `<TeamID>.<prefix>.shared`, created automatically by Xcode) for both targets in the developer portal.
+2. `cd ios && make generate` → creates `Widgfred.xcodeproj`.
+3. `open Widgfred.xcodeproj`, pick the **Widgfred** scheme and an iPhone simulator, Run.
+   - In Xcode, set *Signing & Capabilities → Team* only if you have one; for the simulator "Sign to Run Locally"
+     is enough and embeds the entitlements, so the App Group and shared Keychain group work between app and widget.
+4. Start the API on the Mac (default `http://localhost:8787`), open the builder, **Devices → Add device**.
+5. In the app: type the 8-character code (API URL defaults to `http://localhost:8787` in the simulator), or scan the
+   builder's QR code with the **Camera app** on a real device — it opens `widgfred://pair?code=…&api=…` and the app
+   pre-fills the form (you still tap *Pair*; links are never auto-paired). On a physical device the API URL must be the
+   Mac's LAN address (`http://192.168.x.x:8787`); `NSAllowsLocalNetworking` permits plain HTTP for that.
+6. Add the widget: long-press the Home Screen → **+** → widgfred → pick a size → Edit Widget → choose a published definition.
+
+Make targets (from `ios/`):
+
+| Command | What it does |
+|---|---|
+| `make generate` | XcodeGen → `Widgfred.xcodeproj` |
+| `make build-sim` | `xcodebuild … -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` |
+| `make test-core` | `swift test` in `WidgetCore` (macOS; decodes the golden fixtures, API client with a URLProtocol stub, etc.) |
+
+## How it works
+
+- **Pairing** (`App/AppModel.swift`): `POST /v1/device/pair` → `{deviceId, token}` stored in the Keychain
+  (`kSecAttrAccessibleAfterFirstUnlock`, shared access group). Then the app registers for remote notifications and uploads
+  the APNs token (`POST /v1/device/tokens`, kind `apns`, environment `sandbox` in Debug / `production` in Release).
+- **Widget** (`Widgets/`): `HomeWidget` (small/medium/large) with `SelectDefinitionIntent`. The timeline reads the cache,
+  fetches `GET /v1/device/snapshots/:id?family=` with `If-None-Match` (304/204 keep the cache), falls back to the cache on
+  network errors, and reloads `.after(nextRefresh)`. The snapshot GET registers the instance server-side, so there's no
+  separate `/instances` call. A small "as of HH:mm" chip appears when the data is older than the fallback interval
+  (inferred from `nextRefresh − generatedAt`, ≥ 15 min).
+- **Renderer** (`WidgetCore/Sources/WidgetCore/Render`): `SnapshotView` + recursive `NodeView`. The app's **Widgets** tab
+  renders every published definition with the *same* `SnapshotView` at real family point sizes (158×158, 338×158,
+  338×354 pt), light and dark — the on-device ground truth for the builder preview. Opening that tab fetches a
+  snapshot per (definition, family), which registers those instances for push fan-out on this device.
+- **Diagnostics** tab: API URL, device ID, where the credential lives, APNs/widget push token status, last silent push,
+  cache size, and buttons to reload widgets, clear the cache, verify the credential, and unpair.
+- **Revocation**: any `401` from the API → credential, cache and diagnostics flags are wiped and the app returns to pairing.
+
+### Known limitation: `fullBleed`
+
+The schema's `fullBleed` maps to `contentMarginsDisabled()`, which is a `WidgetConfiguration` modifier and cannot change per
+timeline entry. So `HomeWidget` **always** disables system content margins, and `SnapshotView` applies the standard 16 pt
+margin itself unless `fullBleed` is true. System-adaptive margins (e.g. StandBy) are therefore not honoured.
+
+## Testing silent push in the simulator
+
+Pushes to the simulator need no Apple account:
+
+```sh
+# the app must be installed on a booted simulator
+xcrun simctl push booted com.example.widgfred ios/Support/silent-push.apns
+```
+
+Use your real bundle ID if you changed `BUNDLE_ID_PREFIX` (the payload's `"Simulator Target Bundle"` is only used when you
+omit the bundle-ID argument: `xcrun simctl push booted ios/Support/silent-push.apns`). Then open **Diagnostics**: *Last silent
+push* shows the time and the widgets reload (`WidgetCenter.reloadAllTimelines()`), which you can confirm as a
+`snapshot.fetched`/`snapshot.not_modified` event in the API's event log. Simulators only receive a push while the app is
+installed; background delivery of `content-available` pushes is best-effort (and not at all after a force quit on a device).
+
+## Testing widget push on a device (Xcode 26 + iOS 26) — not yet done
+
+1. Open the project in Xcode 26. `Widgets/WidgetPush.swift` compiles in (it's behind `#if compiler(>=6.2)`). Fix any API-name
+   mismatches against Apple's docs (the file is marked unverified).
+2. Run on a physical iOS 26 device with a real team, App Group and keychain group; add the widget.
+3. Diagnostics → *Widget push token* should go from "not received yet" to "present … uploaded".
+4. Configure the API with `APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` (= the app's bundle ID), then trigger a
+   change (builder → **demo bookings**). Expect the API's `push.sent` (widgets push type, topic
+   `<bundle id>.push-type.widgets`) followed by `snapshot.fetched` from the device.
+
+## Unverified
+
+Could not be tested on this Intel Mac (Xcode 16.4, iOS 18.5 SDK, no Apple account, no device):
+
+- **Everything in `Widgets/WidgetPush.swift`** — the iOS 26 push API names (`WidgetPushHandler`, `WidgetPushInfo.token`,
+  `WidgetConfiguration.pushHandler(_:)`) and the availability wiring are from memory and are compiled away here.
+- **Real APNs delivery** (sandbox or production), including the APNs token upload from a real device, the aps-environment
+  entitlement, and silent-push behaviour under iOS throttling.
+- **Signed builds**: entitlements (App Group, shared Keychain group) were only checked as build inputs. Without signing the
+  Keychain falls back to an app-private item and the cache to the Caches directory — the widget extension can then *not*
+  see the credential/cache (Diagnostics shows which mode is active).
+- **Widget behaviour in a running simulator/device** (timeline reloads, the "Edit Widget" entity picker, `.contentMarginsDisabled()`
+  layout, memory use in the ~30 MB extension limit). The renderer is covered by unit tests (`ImageRenderer` on macOS) and the
+  app target compiles in Swift 6 language mode, but no widget has been placed on a Home Screen.
+- **Pairing against the real API**: the client was tested against a URLProtocol stub following `docs/api.md`, not against the
+  running server.
+- **Swift Charts / Gauge appearance** vs. the web preview (only checked for "renders without crashing").

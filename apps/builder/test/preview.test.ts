@@ -1,0 +1,127 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import * as lucide from "lucide-react";
+import { ICONS, REFERENCE_DEVICES, SnapshotSchema, TEMPLATES, type Node, type Snapshot } from "@widgfred/schema";
+import { describe, expect, it } from "vitest";
+import { ICON_COMPONENTS, WidgetPreview, arcPath, chartGeometry } from "../src/preview/index.ts";
+import { flexItemStyle, gaugeFraction, paddingCss } from "../src/preview/style.ts";
+
+const dir = join(import.meta.dirname, "..", "..", "..", "packages", "schema", "fixtures", "snapshots");
+const fixtures = readdirSync(dir)
+  .filter((f) => f.endsWith(".json"))
+  .map((f) => [f, JSON.parse(readFileSync(join(dir, f), "utf8")) as Snapshot] as const);
+
+function collect(node: Node, out: Node[] = []): Node[] {
+  out.push(node);
+  if ("children" in node) node.children.forEach((c) => collect(c, out));
+  return out;
+}
+
+describe("icon map", () => {
+  it.each(ICONS.map((i) => [i.name, i.lucide] as const))("%s → %s is a lucide component", (name, lucideName) => {
+    expect((lucide as Record<string, unknown>)[lucideName]).toBeDefined();
+    expect(ICON_COMPONENTS[name]).toBe((lucide as Record<string, unknown>)[lucideName]);
+  });
+});
+
+describe("golden snapshot fixtures", () => {
+  it("are present", () => expect(fixtures.length).toBeGreaterThanOrEqual(3));
+
+  it.each(fixtures)("%s renders with every device and appearance", (_, snapshot) => {
+    expect(SnapshotSchema.safeParse(snapshot).success).toBe(true);
+    for (const device of REFERENCE_DEVICES) {
+      for (const appearance of ["light", "dark"] as const) {
+        const html = renderToString(createElement(WidgetPreview, { snapshot, deviceId: device.id, appearance, debug: true, selectedPath: `/families/${snapshot.family}/root` }));
+        expect(html).toContain("data-path");
+        expect(html).toContain(`/families/${snapshot.family}/root`);
+      }
+    }
+  });
+
+  it.each(fixtures)("%s: every Icon resolves to a lucide component", (_, snapshot) => {
+    const icons = collect(snapshot.root).filter((n) => n.type === "Icon");
+    for (const icon of icons) {
+      expect(ICON_COMPONENTS[(icon as Extract<Node, { type: "Icon" }>).name]).toBeDefined();
+    }
+  });
+
+  it("the kitchen sink exercises every node type", () => {
+    const sink = fixtures.find(([f]) => f.includes("kitchen"))![1];
+    const types = new Set(collect(sink.root).map((n) => n.type));
+    for (const t of ["VStack", "HStack", "ZStack", "Spacer", "Divider", "Text", "Icon", "Gauge", "Progress", "Chart", "Rectangle", "RoundedRectangle", "Circle", "Capsule"]) {
+      expect(types.has(t as Node["type"])).toBe(true);
+    }
+  });
+});
+
+describe("renderer output", () => {
+  const snap = (root: Node, extra: Partial<Snapshot> = {}): Snapshot => ({
+    schemaVersion: 1, definitionId: "wd_t", version: 1, family: "systemSmall", generatedAt: "", hash: "", nextRefresh: "", root, ...extra,
+  });
+  const html = (s: Snapshot, props = {}) => renderToString(createElement(WidgetPreview, { snapshot: s, deviceId: "iphone-6.1", appearance: "light", ...props }));
+
+  it("uses the family point size 1:1", () => {
+    expect(html(snap({ type: "Spacer" }))).toContain("width:158px;height:158px");
+    expect(html(snap({ type: "Spacer" }, { family: "systemMedium" }))).toContain("width:338px;height:158px");
+  });
+  it("applies the content margin unless fullBleed", () => {
+    expect(html(snap({ type: "Spacer" }))).toContain("padding:16px");
+    expect(html(snap({ type: "Spacer" }, { fullBleed: true }))).toContain("padding:0");
+  });
+  it("hidden nodes render nothing visible", () => {
+    const out = html(snap({ type: "VStack", children: [{ type: "Text", text: "secret", hidden: true }] }));
+    expect(out).not.toContain(">secret<");
+  });
+  it("unknown icons do not throw", () => {
+    expect(() => html(snap({ type: "Icon", name: "does-not-exist" }))).not.toThrow();
+  });
+  it("renders live dates", () => {
+    const out = html(snap({ type: "Text", date: new Date(Date.now() + 125_000).toISOString(), dateStyle: "timer" }));
+    expect(out).toMatch(/>[12]:\d\d</);
+  });
+  it("only outlines privacy nodes in debug mode", () => {
+    const s = snap({ type: "Text", text: "1", privacy: true });
+    expect(html(s)).not.toContain("dashed");
+    expect(html(s, { debug: true })).toContain("dashed");
+  });
+  it("renders templates' shapes of data without throwing for chart edge cases", () => {
+    expect(() => html(snap({ type: "Chart", chart: "bar", data: [] }))).not.toThrow();
+    expect(() => html(snap({ type: "Chart", chart: "area", data: [{ x: "a", y: 0 }] }))).not.toThrow();
+    expect(() => html(snap({ type: "Chart", chart: "line", data: "{{ nope }}" as never }))).not.toThrow();
+  });
+  it("renders all template families as authored (bindings untouched)", () => {
+    for (const t of TEMPLATES) {
+      for (const [family, layout] of Object.entries(t.families)) {
+        expect(() => html(snap(layout!.root as unknown as Node, { family: family as Snapshot["family"] }))).not.toThrow();
+      }
+    }
+  });
+});
+
+describe("style helpers", () => {
+  it("expands padding objects (leading/trailing, horizontal/vertical)", () => {
+    expect(paddingCss(8)).toEqual({ padding: 8 });
+    expect(paddingCss({ horizontal: 8, vertical: 4 })).toEqual({ padding: "4px 8px 4px 8px" });
+    expect(paddingCss({ top: 1, leading: 2 })).toEqual({ padding: "1px 0px 0px 2px" });
+  });
+  it("computes gauge fractions", () => {
+    expect(gaugeFraction(30, 0, 50)).toBeCloseTo(0.6);
+    expect(gaugeFraction(5, 0, 1)).toBe(1);
+    expect(gaugeFraction(0.5, undefined, undefined)).toBe(0.5);
+  });
+  it("stretches along the parent's axis", () => {
+    expect(flexItemStyle("row", true, false)).toMatchObject({ flex: "1 1 auto" });
+    expect(flexItemStyle("row", false, true)).toEqual({ alignSelf: "stretch" });
+    expect(flexItemStyle("column", false, true, true)).toMatchObject({ flex: "1 1 0px" });
+  });
+  it("builds chart and arc geometry", () => {
+    const g = chartGeometry([{ x: "a", y: 1 }, { x: "b", y: 3 }]);
+    expect(g.bars).toHaveLength(2);
+    expect(g.bars[1]!.h).toBeGreaterThan(g.bars[0]!.h);
+    expect(g.line.startsWith("M")).toBe(true);
+    expect(arcPath(0.5)).toMatch(/^M [\d.]+ [\d.]+ A 40 40 0 0 1/);
+    expect(arcPath(1)).toContain(" 1 1 ");
+  });
+});

@@ -1,0 +1,69 @@
+name: Widgfred
+
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+# Identity comes from Config.xcconfig (BUNDLE_ID_PREFIX, DEVELOPMENT_TEAM, APP_GROUP, ...).
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: NO
+  configs:
+    Release:
+      # xcconfig values are overridden here so Release builds target production APNs.
+      APS_ENVIRONMENT: production
+      APNS_ENVIRONMENT: production
+
+packages:
+  WidgetCore:
+    path: WidgetCore
+
+targets:
+  Widgfred:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - target: WidgfredWidgets
+      - package: WidgetCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
+        PRODUCT_NAME: Widgfred
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Widgfred.entitlements
+
+  WidgfredWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - package: WidgetCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).widgets
+        PRODUCT_NAME: WidgfredWidgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widgets/WidgfredWidgets.entitlements
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES

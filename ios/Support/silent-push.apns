@@ -1,0 +1,6 @@
+{
+  "Simulator Target Bundle": "com.example.widgfred",
+  "aps": {
+    "content-available": 1
+  }
+}
