@@ -1,17 +1,18 @@
 // Add / edit a data source in a modal. Works on a LOCAL draft: the definition (and so autosave) is only touched by the
 // primary button. Step 1 (adding) picks the kind of data; step 2 configures it.
-import { Database, Globe, Trash2, ArrowLeft } from "lucide-react";
+import { Database, Globe, ListChecks, Trash2, ArrowLeft } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { ValidationIssue, WidgetDefinition } from "@widgfred/schema";
 import type { SecretInfo, SourceInfo } from "../api.ts";
 import {
-  addSourceBlockedReason, applyDraft, backNeedsConfirm, checkDraft, draftFromSource, isDraftDirty, locateSource, newHttpDraft, newRegisteredDraft,
+  addSourceBlockedReason, applyDraft, backNeedsConfirm, checkDraft, draftFromSource, isDraftDirty, locateSource, newHttpDraft, newRegisteredDraft, newTrackerDraft,
   removeSourceAt, type SourceDraft,
 } from "../lib/sourceDraft.ts";
 import { FootNote, Spinner } from "../ui/Common.tsx";
 import type { ReturnFocus } from "../ui/focusReturn.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { RegisteredEditor } from "./RegisteredEditor.tsx";
+import { TrackerEditor } from "./TrackerEditor.tsx";
 import { WebApiEditor } from "./WebApiEditor.tsx";
 
 export type SourceModalMode = { type: "add" } | { type: "edit"; index: number };
@@ -34,12 +35,13 @@ interface Props {
 }
 
 /** Step 1 of adding: what kind of data? */
-export function KindPicker({ sources, sourcesError, blockedReason, onPickWeb, onPickRegistered }: {
+export function KindPicker({ sources, sourcesError, blockedReason, onPickWeb, onPickTracker, onPickRegistered }: {
   sources: SourceInfo[] | undefined;
   sourcesError?: Error;
   /** Why nothing can be added (the widget is at its limit); the choices are disabled and this is shown. */
   blockedReason?: string | null;
   onPickWeb: () => void;
+  onPickTracker: () => void;
   onPickRegistered: (ref: string) => void;
 }) {
   return (
@@ -50,6 +52,11 @@ export function KindPicker({ sources, sourcesError, blockedReason, onPickWeb, on
           <span className="kind-icon"><Globe size={18} /></span>
           <strong>Web API</strong>
           <span className="muted">Any web address that returns JSON, a common data format. For example weather, prices or a status page.</span>
+        </button>
+        <button type="button" className="kind-card" disabled={!!blockedReason} onClick={onPickTracker}>
+          <span className="kind-icon kind-icon-list"><ListChecks size={18} /></span>
+          <strong>Built-in list</strong>
+          <span className="muted">A list you type here, like habits. People check items off each day on their phone.</span>
         </button>
       </div>
       <h3 className="group-title">Ready-made sources</h3>
@@ -81,6 +88,7 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
   const [draft, setDraft] = useState<SourceDraft | null>(() => (original ? draftFromSource(original) : null));
   const initial = useRef<SourceDraft | null>(draft);
   const urlRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   // Pressing a blocked Save leads to the first problem instead of doing nothing.
   const [attempt, setAttempt] = useState(0);
   const { ask, dialog } = useConfirm();
@@ -145,7 +153,7 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
   const title = step1
     ? "What kind of data?"
     : adding
-      ? draft.kind === "http" ? "Add a web API" : `Add “${info?.title ?? draft.ref}”`
+      ? draft.kind === "http" ? "Add a web API" : draft.kind === "tracker" ? "Add a built-in list" : `Add “${info?.title ?? draft.ref}”`
       : `Edit “${original?.id ?? draft.name}”`;
   const description = step1
     ? "Add a data source · step 1 of 2"
@@ -154,8 +162,9 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
   return (
     <>
       <Modal
-        title={title} description={description} size={!draft ? "wide" : draft.kind === "http" ? "xl" : "default"}
-        focusKey={draft ? `form-${draft.kind}` : "pick"} initialFocus={adding && draft?.kind === "http" ? urlRef : undefined}
+        title={title} description={description} size={!draft ? "wide" : draft.kind === "http" ? "xl" : draft.kind === "tracker" ? "wide" : "default"}
+        focusKey={draft ? `form-${draft.kind}` : "pick"}
+        initialFocus={adding && draft?.kind === "http" ? urlRef : adding && draft?.kind === "tracker" ? nameRef : undefined}
         dirty={dirty} onClose={onClose} returnFocus={returnFocus}
         footerStart={!draft ? undefined : adding
           ? <button type="button" className="btn btn-ghost" onClick={() => void goBack()}><ArrowLeft size={15} /> Back</button>
@@ -174,6 +183,7 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
           <KindPicker
             sources={sources} sourcesError={sourcesError} blockedReason={blockedByLimit}
             onPickWeb={() => start(newHttpDraft(taken))}
+            onPickTracker={() => start(newTrackerDraft(taken))}
             onPickRegistered={(ref) => start(newRegisteredDraft(ref, taken))}
           />
         ) : draft.kind === "http" ? (
@@ -182,6 +192,8 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
             secrets={secrets} secretsError={secretsError} urlRef={urlRef} issues={issues} attempt={attempt}
             onShowList={showList} listHint={listHint}
           />
+        ) : draft.kind === "tracker" ? (
+          <TrackerEditor draft={draft} check={check!} originalName={original?.id} onChange={setDraft} issues={issues} attempt={attempt} nameRef={nameRef} />
         ) : (
           <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} attempt={attempt} onShowList={showList} listHint={listHint} />
         )}

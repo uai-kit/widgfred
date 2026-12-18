@@ -1,8 +1,8 @@
 // Pure logic behind the add/edit data source modal: a LOCAL draft of one source (with stable row ids for headers and
 // parameters), its validation, name suggestion, "stale test result" detection and applying it to a definition.
 import {
-  HTTP_LIMITS, MAX_DATA_SOURCES, isHttpSource, schemas,
-  type DataSourceRef, type HttpRequest, type ValidationIssue, type WidgetDefinition,
+  HTTP_LIMITS, MAX_DATA_SOURCES, TRACKER_ITEM_ID, TRACKER_LIMITS, isHttpSource, isTrackerSource, schemas,
+  type ColorLiteral, type DataSourceRef, type HttpRequest, type TrackerItem, type TrackerSourceRef, type ValidationIssue, type WidgetDefinition,
 } from "@widgfred/schema";
 import { HEADER_NAME, SAMPLE_MAX_BYTES, jsonBytes, uniqueName, bindingOf } from "./httpSource.ts";
 
@@ -69,7 +69,126 @@ export interface RegisteredDraft extends DraftBase {
   ref: string;
   params: KvRow[];
 }
-export type SourceDraft = HttpDraft | RegisteredDraft;
+/** One item of a built-in list. `rid` is the stable row id (like `KvRow`); `id` is the item id saved in the definition. */
+export interface TrackerRow {
+  rid: string;
+  /** "" until the item has a name. A new item's id follows its name until the list is saved. */
+  id: string;
+  /** Saved items keep their id when renamed: a "Check today" button may point at it. */
+  locked: boolean;
+  name: string;
+  note: string;
+  /** "" = none. */
+  icon: string;
+  /** "" = none. */
+  color: string;
+}
+export interface TrackerDraft extends DraftBase {
+  kind: "tracker";
+  /** What is typed in "Days shown"; "" = the default. */
+  days: string;
+  items: TrackerRow[];
+}
+export type SourceDraft = HttpDraft | RegisteredDraft | TrackerDraft;
+
+// ---------------------------------------------------------------------------------- built-in list
+
+/** `Morning Run` → `morning-run`: lower-case letters, digits and `-`, at most 58 characters, never one of `taken`. */
+export function slugId(name: string, taken: ReadonlySet<string>): string {
+  const base = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56).replace(/-+$/, "") || "item";
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+const blankRow = (): TrackerRow => ({ rid: newRowId(), id: "", locked: false, name: "", note: "", icon: "", color: "" });
+const isBlankItem = (r: TrackerRow) => r.name.trim() === "" && r.note.trim() === "" && r.icon === "" && r.color === "";
+
+export function newTrackerDraft(taken: ReadonlySet<string>): TrackerDraft {
+  return { kind: "tracker", name: uniqueName("habits", new Set([...taken, ...RESERVED_NAMES])), nameTouched: false, days: "", items: [blankRow()] };
+}
+
+export function addTrackerItem(rows: TrackerRow[], max = TRACKER_LIMITS.items): TrackerRow[] {
+  return rows.length >= max ? rows : [...rows, blankRow()];
+}
+export const removeTrackerItem = (rows: TrackerRow[], rid: string): TrackerRow[] => rows.filter((r) => r.rid !== rid);
+
+/** Moves a row one place up (-1) or down (1). Past either end the same array comes back. */
+export function moveTrackerItem(rows: TrackerRow[], rid: string, delta: -1 | 1): TrackerRow[] {
+  const from = rows.findIndex((r) => r.rid === rid);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= rows.length) return rows;
+  const next = rows.slice();
+  [next[from], next[to]] = [next[to]!, next[from]!];
+  return next;
+}
+
+/** Edits a row. A new item's id is made from its name (unique among the others); a saved item keeps its id. */
+export function setTrackerItem(rows: TrackerRow[], rid: string, patch: Partial<Pick<TrackerRow, "name" | "note" | "icon" | "color">>): TrackerRow[] {
+  return rows.map((r) => {
+    if (r.rid !== rid) return r;
+    const next = { ...r, ...patch };
+    if (patch.name !== undefined && !r.locked) {
+      const others = new Set(rows.filter((o) => o.rid !== rid && o.id !== "").map((o) => o.id));
+      next.id = patch.name.trim() === "" ? "" : slugId(patch.name, others);
+    }
+    return next;
+  });
+}
+
+/** The items to save: blank rows are dropped, and every id is valid and unique. */
+function trackerItems(rows: TrackerRow[]): TrackerItem[] {
+  const used = new Set<string>();
+  return rows.filter((r) => !isBlankItem(r)).map((r) => {
+    const name = r.name.trim();
+    const id = r.id !== "" && TRACKER_ITEM_ID.test(r.id) && !used.has(r.id) ? r.id : slugId(name, used);
+    used.add(id);
+    const note = r.note.trim();
+    return {
+      id, name,
+      ...(note !== "" ? { note } : {}),
+      ...(r.icon !== "" ? { icon: r.icon } : {}),
+      ...(r.color !== "" ? { color: r.color as ColorLiteral } : {}),
+    };
+  });
+}
+
+function trackerToSource(d: TrackerDraft): TrackerSourceRef {
+  const days = d.days.trim();
+  return { id: d.name.trim(), tracker: { items: trackerItems(d.items), ...(days !== "" ? { days: Number(days) } : {}) } };
+}
+
+const checkDays = (raw: string): string | null => {
+  const t = raw.trim();
+  const ok = t === "" || (/^\d+$/.test(t) && Number(t) >= TRACKER_LIMITS.minDays && Number(t) <= TRACKER_LIMITS.maxDays);
+  return ok ? null : `“Days shown” must be a whole number from ${TRACKER_LIMITS.minDays} to ${TRACKER_LIMITS.maxDays}.`;
+};
+
+function checkTracker(d: TrackerDraft, taken: ReadonlySet<string>): DraftCheck {
+  const rows: Record<string, string> = {};
+  const position: Record<string, number> = {};
+  d.items.forEach((r, i) => {
+    position[r.rid] = i + 1;
+    if (isBlankItem(r)) return;
+    if (r.name.trim() === "") rows[r.rid] = "Give this item a name.";
+    else if (r.name.trim().length > TRACKER_LIMITS.nameLength) rows[r.rid] = `Item names can have at most ${TRACKER_LIMITS.nameLength} characters.`;
+    else if (r.note.trim().length > TRACKER_LIMITS.noteLength) rows[r.rid] = `Notes can have at most ${TRACKER_LIMITS.noteLength} characters.`;
+  });
+  const [rowId, rowProblem] = Object.entries(rows)[0] ?? [];
+  const count = d.items.filter((r) => !isBlankItem(r)).length;
+  const check: DraftCheck = {
+    name: checkName(d.name, taken), url: null, transform: null, days: checkDays(d.days), rows,
+    rowBlocker: rowId && rowProblem ? `Fix item ${position[rowId]}: ${rowProblem}` : null,
+    blocker: null,
+  };
+  const tooMany = count > TRACKER_LIMITS.items ? `A list can have up to ${TRACKER_LIMITS.items} items. Remove some to continue.` : null;
+  check.blocker = check.name ?? check.days ?? check.rowBlocker ?? tooMany;
+  if (!check.blocker) {
+    const r = schemas.DataSourceRef.safeParse(draftToSource(d));
+    if (!r.success) check.blocker = `This list isn’t valid yet: ${r.error.issues[0]?.message ?? "check the fields"}.`;
+  }
+  return check;
+}
 
 export function newHttpDraft(taken: ReadonlySet<string>): HttpDraft {
   return { kind: "http", name: suggestName("", taken), nameTouched: false, url: "", headers: [], transform: "", sample: undefined };
@@ -83,6 +202,14 @@ export function newRegisteredDraft(ref: string, taken: ReadonlySet<string>): Reg
 }
 
 export function draftFromSource(ds: DataSourceRef): SourceDraft {
+  if (isTrackerSource(ds)) {
+    return {
+      kind: "tracker", name: ds.id, nameTouched: true, days: ds.tracker.days === undefined ? "" : String(ds.tracker.days),
+      items: ds.tracker.items.map((i) => ({
+        rid: newRowId(), id: i.id, locked: true, name: i.name, note: i.note ?? "", icon: i.icon ?? "", color: i.color ?? "",
+      })),
+    };
+  }
   if (isHttpSource(ds)) {
     return {
       kind: "http", name: ds.id, nameTouched: true, url: ds.http.url, headers: rowsFromRecord(ds.http.headers),
@@ -103,6 +230,7 @@ export function draftToHttp(d: HttpDraft): HttpRequest {
 
 export function draftToSource(d: SourceDraft): DataSourceRef {
   const id = d.name.trim();
+  if (d.kind === "tracker") return trackerToSource(d);
   if (d.kind === "http") return { id, http: draftToHttp(d), ...(d.sample !== undefined ? { sample: d.sample } : {}) };
   const params = Object.fromEntries(meaningful(d.params).map((r) => [r.name.trim(), coerceParam(r.value)]));
   return { id, ref: d.ref, ...(Object.keys(params).length > 0 ? { params } : {}) };
@@ -201,7 +329,9 @@ export interface DraftCheck {
   name: string | null;
   url: string | null;
   transform: string | null;
-  /** Problems per header/parameter row id. */
+  /** "Days shown" of a built-in list. */
+  days: string | null;
+  /** Problems per header/parameter/item row id. */
   rows: Record<string, string>;
   /** The first row problem in plain words ("Fix header 2: …"); null when every row is fine. */
   rowBlocker: string | null;
@@ -211,6 +341,7 @@ export interface DraftCheck {
 
 /** `taken` = names of the OTHER sources in the widget. */
 export function checkDraft(d: SourceDraft, taken: ReadonlySet<string>): DraftCheck {
+  if (d.kind === "tracker") return checkTracker(d, taken);
   const rows: Record<string, string> = {};
   const position: Record<string, number> = {};
   const seen = new Set<string>();
@@ -229,6 +360,7 @@ export function checkDraft(d: SourceDraft, taken: ReadonlySet<string>): DraftChe
   const check: DraftCheck = {
     name: checkName(d.name, taken),
     url: d.kind === "http" ? checkUrl(d.url) : null,
+    days: null,
     transform: d.kind === "http" && d.transform.length > HTTP_LIMITS.transformLength
       ? `Too long (${d.transform.length} of ${HTTP_LIMITS.transformLength} characters).` : null,
     rows,

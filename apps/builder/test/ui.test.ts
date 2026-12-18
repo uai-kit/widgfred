@@ -23,7 +23,7 @@ const html = (el: Parameters<typeof renderToString>[0]) => renderToString(el).re
 describe("node defaults", () => {
   it("covers every node type of the schema", () => {
     expect(PALETTE.map((p) => p.type).sort()).toEqual(
-      ["Capsule", "Chart", "Circle", "Divider", "Gauge", "HStack", "Icon", "Progress", "Rectangle", "RoundedRectangle", "Spacer", "Text", "VStack", "ZStack"],
+      ["Capsule", "Chart", "Circle", "Divider", "Gauge", "HStack", "Heatmap", "Icon", "Progress", "Rectangle", "RoundedRectangle", "Spacer", "Text", "VStack", "ZStack"],
     );
   });
   it.each(PALETTE.map((p) => p.type))("%s default is a valid authored node", (type) => {

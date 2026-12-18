@@ -308,6 +308,22 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .source-intro svg { flex: none; margin-top: 2px; color: #6d3fd1; }
 .source-sample .json-tree { max-height: 220px; }
 
+/* built-in list form */
+.tracker-edit { display: flex; flex-direction: column; gap: 4px; }
+.tracker-table { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.tracker-head, .tracker-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 120px 140px auto; gap: 6px; align-items: center; }
+.tracker-head { font-size: 12px; color: var(--muted); padding: 0 2px; }
+.tracker-error { grid-column: 1 / -1; margin-top: -2px; }
+.tracker-color { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tracker-color .popover-host { flex: 1; min-width: 0; }
+.tracker-actions { display: flex; gap: 2px; }
+@media (max-width: 720px) {
+  .tracker-head { display: none; }
+  .tracker-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .tracker-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+.kind-icon-list { background: #e6f6ec; color: #1f8a4c; }
+
 /* choice cards (radio) */
 .choice-group { border: 0; padding: 0; margin: 0; min-width: 0; }
 .choice-group legend { font-size: 12px; font-weight: 600; color: #4b5563; padding: 0; margin-bottom: 6px; }

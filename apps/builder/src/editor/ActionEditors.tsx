@@ -1,6 +1,7 @@
-// Property-panel sections for "On tap" (open a screen with params) and "Repeat for each" (lists from data).
-import type { OpenAction, Repeat } from "@widgfred/schema";
+// Property-panel sections for "On tap" (open a screen with params, or check today) and "Repeat for each" (lists from data).
+import type { CheckAction, OpenAction, Repeat, TrackerSourceRef } from "@widgfred/schema";
 import { Plus, X } from "lucide-react";
+import { getCheck, switchTap, withCheckList, type TapMode } from "../lib/check.ts";
 import { addParam, getOpen, paramEntries, removeParam, renameParam, setParam, withOpenScreen } from "../lib/screens.ts";
 import type { ScopeField } from "../lib/scope.ts";
 import { BindButton, NumInput, isBinding } from "./controls.tsx";
@@ -8,14 +9,31 @@ import { coerceParam } from "./DefinitionSettings.tsx";
 
 // ------------------------------------------------------------------------------------------ On tap
 
-export function OnTapEditor({ value, screens, scope, onChange }: {
+export function OnTapEditor({ value, check: checkValue, screens, scope, trackers = [], repeatAs = {}, onChange, onCheck }: {
+  /** The node's `open`. */
   value: unknown;
+  /** The node's `check`. */
+  check?: unknown;
   screens: string[];
   scope: ScopeField[];
+  /** The built-in lists of the definition. */
+  trackers?: TrackerSourceRef[];
+  /** List id → what a repeat around the node calls that list's items (see `repeatNamesByList`). */
+  repeatAs?: Record<string, string>;
   onChange: (open: OpenAction | undefined) => void;
+  onCheck?: (check: CheckAction | undefined) => void;
 }) {
   const open = getOpen({ open: value });
+  const check = getCheck({ check: checkValue });
   const known = !open || screens.includes(open.screen);
+  const both = !!open && !!check;
+  const ctx = { screens, trackers, repeatAs };
+  // Choosing a mode sets one action and removes the other: a node can't both open a screen and check today.
+  const setMode = (mode: TapMode) => {
+    const next = switchTap(mode, { open: value, check: checkValue }, ctx);
+    if ("open" in next) onChange(next.open);
+    if ("check" in next) onCheck?.(next.check);
+  };
   return (
     <>
       <div className="field">
@@ -23,16 +41,21 @@ export function OnTapEditor({ value, screens, scope, onChange }: {
         <select
           className="input"
           aria-label="When tapped"
-          value={open ? "open" : "nothing"}
-          onChange={(e) => onChange(e.target.value === "open" ? withOpenScreen(undefined, screens[0] ?? "") : undefined)}
+          value={both ? "both" : check ? "check" : open ? "open" : "nothing"}
+          onChange={(e) => setMode(e.target.value as TapMode)}
         >
           <option value="nothing">Nothing</option>
-          <option value="open" disabled={screens.length === 0 && !open}>Open screen</option>
+          <option value="open" disabled={screens.length === 0 && !open}>Open a screen</option>
+          <option value="check" disabled={trackers.length === 0 && !check}>Check today</option>
+          {both && <option value="both" disabled>Open a screen and check today</option>}
         </select>
-        {!open && screens.length === 0 && <div className="help">Add a screen (next to the size tabs) to make this tappable.</div>}
-        {!open && screens.length > 0 && <div className="help">Tapping it on the phone opens a full screen of this widget’s app.</div>}
+        {!open && !check && screens.length === 0 && <div className="help">Add a screen (next to the size tabs) to make this tappable.</div>}
+        {!open && !check && screens.length > 0 && <div className="help">Tapping it on the phone opens a full screen of this widget’s app.</div>}
+        {!check && trackers.length === 0 && <div className="help">Add a built-in list in Data &amp; settings first.</div>}
+        {both && <div className="help help-error" role="alert">A layer can’t both open a screen and check today. Pick one and the other is removed.</div>}
       </div>
-      {open && (
+      {check && !both && <CheckEditor check={check} trackers={trackers} repeatAs={repeatAs} onChange={(c) => onCheck?.(c)} />}
+      {open && !both && (
         <>
           <div className="field">
             <div className="field-head"><label>Screen</label></div>
@@ -44,6 +67,53 @@ export function OnTapEditor({ value, screens, scope, onChange }: {
           </div>
           <ParamsEditor open={open} scope={scope} onChange={onChange} />
         </>
+      )}
+    </>
+  );
+}
+
+/** Which list to check, and which item: the item of the row when inside a repeat over the list, else one picked by name. */
+function CheckEditor({ check, trackers, repeatAs, onChange }: {
+  check: CheckAction;
+  trackers: TrackerSourceRef[];
+  repeatAs: Record<string, string>;
+  onChange: (check: CheckAction) => void;
+}) {
+  const list = trackers.find((t) => t.id === check.list);
+  const items = list?.tracker.items ?? [];
+  const as = repeatAs[check.list];
+  const ofRow = as ? `{{ ${as}.id }}` : undefined;
+  const itemKnown = check.item === ofRow || items.some((i) => i.id === check.item);
+  const custom = !itemKnown && check.item !== "" && isBinding(check.item);
+  const missing = !itemKnown && check.item !== "" && !custom && !!list;
+  return (
+    <>
+      <div className="field">
+        <div className="field-head"><label>List</label></div>
+        <select className="input" aria-label="List to check" value={check.list} onChange={(e) => onChange(withCheckList(check, e.target.value, { trackers, repeatAs }))}>
+          {!list && <option value={check.list}>{check.list} (missing)</option>}
+          {trackers.map((t) => <option key={t.id} value={t.id}>{t.id}</option>)}
+        </select>
+        {!list && <div className="help help-error">This built-in list no longer exists. Pick another one.</div>}
+      </div>
+      {list && (
+        <div className="field">
+          <div className="field-head"><label>Item</label></div>
+          <select className="input" aria-label="Item to check" value={check.item} onChange={(e) => onChange({ ...check, item: e.target.value })}>
+            {check.item === "" && <option value="" disabled>Choose an item</option>}
+            {ofRow && <option value={ofRow}>The item of this row</option>}
+            {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+            {custom && <option value={check.item}>{check.item} (custom)</option>}
+            {missing && <option value={check.item}>{check.item} (missing)</option>}
+          </select>
+          {missing
+            ? <div className="help help-error">This item is no longer in the list. Pick another one.</div>
+            : ofRow && check.item === ofRow
+              ? <div className="help">Each copy of this row checks its own item.</div>
+              : items.length === 0
+                ? <div className="help">This list has no items yet. Add some in Data &amp; settings.</div>
+                : <div className="help">Tapping it on the phone checks this item off for today, or takes the check off again.</div>}
+        </div>
       )}
     </>
   );

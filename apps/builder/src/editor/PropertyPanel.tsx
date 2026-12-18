@@ -1,7 +1,8 @@
 // Right column "Design" tab: a form generated from the selected node's type.
-import { BINDING_RE, type Color, type Repeat } from "@widgfred/schema";
+import { BINDING_RE, HEATMAP_MAX_VALUES, type Color, type Repeat } from "@widgfred/schema";
 import { Repeat as RepeatIcon, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { repeatNamesByList, trackerSources } from "../lib/check.ts";
 import { repeatSummary } from "../lib/listNode.ts";
 import type { ScopeField } from "../lib/scope.ts";
 import { toPointer, type Path } from "../lib/tree.ts";
@@ -18,15 +19,19 @@ type Props = {
   path: Path;
   /** Fields the bind picker offers for this node (data scope plus repeat item fields / screen params). */
   scope: ScopeField[];
+  /** The whole definition: "Check today" needs its built-in lists and the repeats around the node. */
+  def?: unknown;
   /** Ids of the definition's screens, for "On tap". */
   screens?: string[];
   /** Set (or with undefined remove) a prop of the selected node. */
   onSet: (key: string, value: unknown) => void;
 };
 
-export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props) {
+export function PropertyPanel({ node, path, scope, def, screens = [], onSet }: Props) {
   const type = String(node.type);
   const { content, style } = fieldsFor(type);
+  const trackers = trackerSources(def);
+  const repeatAs = repeatNamesByList(def, path, trackers);
   const field = (spec: FieldSpec) => (
     <PropField key={`${toPointer(path)}:${spec.key}`} spec={spec} value={node[spec.key]} scope={scope} onChange={(v) => onSet(spec.key, v)} />
   );
@@ -49,8 +54,11 @@ export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props)
         </Row>
         {COMMON_NUMBER_FIELDS.map(field)}
       </Section>
-      <Section title="On tap" open={node.open !== undefined}>
-        <OnTapEditor value={node.open} screens={screens} scope={scope} onChange={(v) => onSet("open", v)} />
+      <Section title="On tap" open={node.open !== undefined || node.check !== undefined}>
+        <OnTapEditor
+          value={node.open} check={node.check} screens={screens} scope={scope} trackers={trackers} repeatAs={repeatAs}
+          onChange={(v) => onSet("open", v)} onCheck={(v) => onSet("check", v)}
+        />
       </Section>
       <Section title="Behaviour">{COMMON_FLAGS.map(field)}</Section>
     </div>
@@ -112,10 +120,11 @@ export function PropField({ spec, value, scope, onChange }: {
   onChange: (v: unknown) => void;
 }) {
   const textRef = useRef<HTMLInputElement>(null);
-  const bound = isBinding(value) && spec.kind !== "text" && spec.kind !== "chartData";
+  const bound = isBinding(value) && spec.kind !== "text" && spec.kind !== "chartData" && spec.kind !== "heatmapData";
 
   const onPick = (path: string) => {
-    const token = `{{ ${path} }}`;
+    // Picking `item.days[0].done` for a heatmap means every day, `item.days.done`.
+    const token = `{{ ${spec.kind === "heatmapData" ? path.replace(/\[0\](?=\.[^.[]+$)/, "") : path} }}`;
     if (spec.kind === "text") {
       const el = textRef.current;
       const s = typeof value === "string" ? value : "";
@@ -152,7 +161,7 @@ export function PropField({ spec, value, scope, onChange }: {
         control = <NumInput value={value} min={spec.min} max={spec.max} step={spec.step} onChange={onChange} />;
         break;
       case "select":
-        control = <Select value={value} options={spec.options ?? []} allowEmpty={!spec.required} onChange={onChange} />;
+        control = <Select value={value} options={spec.options ?? []} labels={spec.optionLabels} allowEmpty={!spec.required} onChange={onChange} />;
         break;
       case "boolean":
         control = <Toggle checked={value === true} onChange={(v) => onChange(v ? true : undefined)} label={spec.label} />;
@@ -167,7 +176,21 @@ export function PropField({ spec, value, scope, onChange }: {
         control = <FontControl value={value} onChange={onChange} />;
         break;
       case "chartData":
-        control = <ChartDataControl value={value} onChange={onChange} />;
+        control = (
+          <ListDataControl
+            value={value} onChange={onChange} accepts={() => true}
+            expected={<>a {"{{ binding }}"} or a JSON list like [{"{"}"x": "Mon", "y": 3{"}"}]</>}
+          />
+        );
+        break;
+      case "heatmapData":
+        control = (
+          <ListDataControl
+            value={value} onChange={onChange} compact rows={3}
+            accepts={(list) => list.length <= HEATMAP_MAX_VALUES && list.every((v) => typeof v === "number" || typeof v === "boolean")}
+            expected={<>a {"{{ binding }}"} or a JSON list of 1s and 0s like [1, 0, 1], with at most {HEATMAP_MAX_VALUES} entries</>}
+          />
+        );
         break;
     }
   }
@@ -207,9 +230,18 @@ function FontControl({ value, onChange }: { value: unknown; onChange: (v: unknow
   );
 }
 
-/** Chart data: a {{ binding }} string, or a JSON list of {x, y}. Bad JSON is flagged but not applied. */
-function ChartDataControl({ value, onChange }: { value: unknown; onChange: (v: unknown) => void }) {
-  const text = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 1);
+/** A {{ binding }} string, or a JSON list that `accepts` (Chart data, Heatmap values). Bad input is flagged but not applied. */
+function ListDataControl({ value, onChange, accepts, expected, compact, rows = 5 }: {
+  value: unknown;
+  onChange: (v: unknown) => void;
+  accepts: (list: unknown[]) => boolean;
+  /** Finishes "Not applied yet: expected …". */
+  expected: ReactNode;
+  /** One line of JSON instead of one entry per line. */
+  compact?: boolean;
+  rows?: number;
+}) {
+  const text = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, compact ? undefined : 1);
   const [draft, setDraft] = useState(text);
   const [valid, setValid] = useState(true);
   const emitted = useRef<unknown>(value);
@@ -226,7 +258,7 @@ function ChartDataControl({ value, onChange }: { value: unknown; onChange: (v: u
     if (BINDING_RE.test(raw)) return { ok: true, value: raw };
     try {
       const v = JSON.parse(raw);
-      return Array.isArray(v) ? { ok: true, value: v } : { ok: false };
+      return Array.isArray(v) && accepts(v) ? { ok: true, value: v } : { ok: false };
     } catch {
       return { ok: false };
     }
@@ -235,7 +267,7 @@ function ChartDataControl({ value, onChange }: { value: unknown; onChange: (v: u
     <>
       <textarea
         className={`input textarea mono${valid ? "" : " is-invalid"}`}
-        rows={5}
+        rows={rows}
         value={draft}
         spellCheck={false}
         onChange={(e) => {
@@ -248,7 +280,7 @@ function ChartDataControl({ value, onChange }: { value: unknown; onChange: (v: u
           }
         }}
       />
-      {!valid && <div className="help help-error">Not applied yet: expected a {"{{ binding }}"} or a JSON list like [{"{"}"x": "Mon", "y": 3{"}"}]</div>}
+      {!valid && <div className="help help-error">Not applied yet: expected {expected}</div>}
     </>
   );
 }

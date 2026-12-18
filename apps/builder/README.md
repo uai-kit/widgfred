@@ -73,6 +73,16 @@ npx vitest run apps/builder                      # tests (node environment, no D
 - **JSON.** Monaco (bundled locally, lazy-loaded, works offline) validating against `widget-definition.schema.json`. Valid JSON
   round-trips into the tree; invalid JSON shows an error and never overwrites the tree.
 
+## Built-in lists and Check today
+
+**Add data source** has a third kind, **Built-in list** (a habit list): a name, **Days shown** (7–371, default 168) and a table of items
+(name, note, icon, color; add, remove, move up/down; at most 50). Item ids are made from the names when an item is created and stay the
+same when it is renamed (`src/lib/sourceDraft.ts`, `src/editor/TrackerEditor.tsx`). Contract: [`docs/api.md`](../../docs/api.md#built-in-lists-tracker-sources).
+
+In **On tap**, *When tapped* offers *Nothing*, *Open a screen* and *Check today*. Choosing one removes the other action. *Check today* picks the
+list and the item: inside a repeat over `<list>.items` the item is `{{ <as>.id }}` ("The item of this row"), otherwise one item by name
+(`src/lib/check.ts`).
+
 ## Web API data
 
 In **Data & settings → Data**, **Add data source** opens a modal. Step 1 asks *What kind of data?*: **Web API** (any web address that
@@ -134,8 +144,10 @@ the widget container (16 pt content margin unless `fullBleed`, 22 pt corner radi
 | `Icon` | lucide icons through the mapping in `icons.json` (`src/preview/icons.ts`; a test keeps it in sync) |
 | `Gauge` / `Progress` | circular gauge as a 270° SVG arc, linear gauge and progress as a bar |
 | `Chart` | bar / line / area as stretched SVG; optional x labels |
+| `Heatmap` | one SVG (`viewBox` = cols×(cell+gap)−gap by rows×(cell+gap)−gap, `meet`) with a cell per value, filled column by column, oldest first; `role="img"`, label "41 of 168 days done" |
 | shapes | filled `div`s (`Circle` 50%, `Capsule` pill, `RoundedRectangle` with `radius`) |
 | `ScrollView` (screens only) | flex column that scrolls vertically inside the screen body; `align` and `spacing` like `VStack` |
+| `check` | the node carries `data-check` and `data-check-done` (today's state from the data); preview taps do nothing |
 | `open` | the node carries `data-open`; in Interact mode a click calls the editor, which resolves the screen with those params |
 | `repeat` | never rendered: the API expands it, so resolved trees have no `repeat` (the editor only uses it for bind suggestions) |
 | `hidden` | the node is not rendered (the templates use it for "show only when…") |

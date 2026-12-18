@@ -1,6 +1,6 @@
 // Left column: the layer tree of the selected family plus the add / move / duplicate / delete toolbar.
 import type { NodeType } from "@widgfred/schema";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, EyeOff, MousePointerClick, Plus, Repeat, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleCheck, Copy, EyeOff, MousePointerClick, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { canMove, childrenOf, getAt, isChildPath, isContainerType, nodeSummary, toPointer, type Path } from "../lib/tree.ts";
 import { Popover } from "./controls.tsx";
@@ -70,6 +70,7 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onA
           {isContainerType(node.type) && kids.length === 0 && <span className="layer-summary">(empty)</span>}
           {node.repeat !== undefined && <Repeat size={12} className="layer-flag" aria-label="repeats" />}
           {node.open !== undefined && <MousePointerClick size={12} className="layer-flag" aria-label="opens a screen" />}
+          {node.check !== undefined && <CircleCheck size={12} className="layer-flag" aria-label="checks today" />}
           {(hidden || typeof node.hidden === "string") && <EyeOff size={12} className="layer-flag" aria-label="hidden" />}
         </div>
         {kids.length > 0 && open && <ul role="group">{kids.map((_, i) => row([...path, "children", i], depth + 1))}</ul>}

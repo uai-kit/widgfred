@@ -1,5 +1,5 @@
 import {
-  ChartColumn, Circle, Columns3, Gauge, Layers, Minus, Pill, Rows3, Shapes, SlidersHorizontal, Square, SquareRoundCorner,
+  ChartColumn, Circle, Columns3, Gauge, Grid3x3, Layers, Minus, Pill, Rows3, Shapes, SlidersHorizontal, Square, SquareRoundCorner,
   List, StretchHorizontal, StretchVertical, Type, Star, type LucideIcon,
 } from "lucide-react";
 
@@ -15,6 +15,7 @@ export const NODE_ICONS: Record<string, LucideIcon> = {
   Gauge,
   Progress: SlidersHorizontal,
   Chart: ChartColumn,
+  Heatmap: Grid3x3,
   Rectangle: Square,
   RoundedRectangle: SquareRoundCorner,
   Circle,

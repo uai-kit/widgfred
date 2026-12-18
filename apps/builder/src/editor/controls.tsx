@@ -126,17 +126,19 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
-export function Select({ value, options, onChange, allowEmpty = true, emptyLabel = "Default" }: {
+export function Select({ value, options, onChange, allowEmpty = true, emptyLabel = "Default", labels }: {
   value: unknown;
   options: readonly string[];
   onChange: (v: string | undefined) => void;
   allowEmpty?: boolean;
   emptyLabel?: string;
+  /** Names shown instead of the option values. */
+  labels?: Readonly<Record<string, string>>;
 }) {
   return (
     <select className="input" value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)}>
       {allowEmpty && <option value="">{emptyLabel}</option>}
-      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      {options.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
     </select>
   );
 }
@@ -149,15 +151,22 @@ function isHex(v: string): boolean {
   return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v);
 }
 
-function LiteralPicker({ value, onChange }: { value: ColorLiteral; onChange: (v: ColorLiteral) => void }) {
+/** One solid color: a swatch grid of the named colors, or any hex. With no `value` the button says `placeholder`. */
+export function LiteralPicker({ value, onChange, placeholder = "accent", label }: {
+  value: ColorLiteral | undefined;
+  onChange: (v: ColorLiteral) => void;
+  placeholder?: string;
+  /** Accessible name of the button, e.g. "Item 2 color". */
+  label?: string;
+}) {
   const [hex, setHex] = useState("");
-  const css = colorToCss(value, "light");
+  const css = value === undefined ? "transparent" : colorToCss(value, "light");
   return (
     <Popover
       trigger={(_, toggle) => (
-        <button type="button" className="color-btn" onClick={toggle}>
+        <button type="button" className="color-btn" onClick={toggle} aria-label={label ? `${label}: ${value ?? placeholder}` : undefined}>
           <span className="swatch" style={{ background: css }} />
-          <span>{value}</span>
+          <span>{value ?? placeholder}</span>
         </button>
       )}
     >
@@ -174,7 +183,7 @@ function LiteralPicker({ value, onChange }: { value: ColorLiteral; onChange: (v:
             ))}
           </div>
           <div className="color-custom">
-            <input type="color" value={isHex(value) ? value.slice(0, 7) : "#3b6cf6"} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+            <input type="color" value={value !== undefined && isHex(value) ? value.slice(0, 7) : "#3b6cf6"} onChange={(e) => onChange(e.target.value.toUpperCase())} />
             <input
               className="input" placeholder="#RRGGBB or #RRGGBBAA" value={hex}
               onChange={(e) => { setHex(e.target.value); if (isHex(e.target.value)) onChange(e.target.value.toUpperCase()); }}

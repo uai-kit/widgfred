@@ -264,7 +264,7 @@ describe("editor pieces", () => {
   it("edits On tap: screen select, params with bind buttons", () => {
     const open = { screen: "article", params: { id: "{{ item.id }}" } };
     const out = html(createElement(OnTapEditor, { value: open, screens: ["article", "other"], scope: flattenScope({ x: 1 }), onChange: () => {} }));
-    expect(out).toContain("Open screen");
+    expect(out).toContain("Open a screen");
     expect(out).toContain('value="article"');
     expect(out).toContain("{{ item.id }}");
     expect(out).toContain("Add information");

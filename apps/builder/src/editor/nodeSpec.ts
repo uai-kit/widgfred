@@ -1,13 +1,15 @@
 // What the editor knows about each node type: palette entry, default props, and the property form.
 import type { AuthoredNode, Family, NodeType, WidgetDefinition } from "@widgfred/schema";
 
-export type FieldKind = "text" | "number" | "select" | "boolean" | "color" | "icon" | "font" | "chartData";
+export type FieldKind = "text" | "number" | "select" | "boolean" | "color" | "icon" | "font" | "chartData" | "heatmapData";
 
 export interface FieldSpec {
   key: string;
   label: string;
   kind: FieldKind;
   options?: readonly string[];
+  /** Plain-language names for `options` (what is stored is the option itself). */
+  optionLabels?: Readonly<Record<string, string>>;
   placeholder?: string;
   help?: string;
   min?: number;
@@ -50,6 +52,7 @@ export const PALETTE: PaletteEntry[] = [
   { type: "Gauge", label: "Gauge", group: "Content", hint: "A ring or bar showing a value between a min and a max" },
   { type: "Progress", label: "Progress bar", group: "Content", hint: "A bar from 0 to 1" },
   { type: "Chart", label: "Chart", group: "Content", hint: "Bars, a line, or an area" },
+  { type: "Heatmap", label: "Heatmap", group: "Content", hint: "A grid of squares or dots, one per day, like a habit streak" },
   { type: "Rectangle", label: "Rectangle", group: "Shapes", hint: "A filled rectangle" },
   { type: "RoundedRectangle", label: "Rounded rectangle", group: "Shapes", hint: "A filled rectangle with rounded corners" },
   { type: "Circle", label: "Circle", group: "Shapes", hint: "A filled circle or ellipse" },
@@ -78,6 +81,15 @@ export function paletteFor(inScreen: boolean): PaletteEntry[] {
   return inScreen ? [...PALETTE.slice(0, 3), ...SCREEN_PALETTE, ...PALETTE.slice(3)] : PALETTE;
 }
 
+/** What a new Heatmap shows: five weeks (35 days), done on most of them. */
+const HEATMAP_SAMPLE: number[] = [
+  1, 1, 0, 1, 1, 1, 0,
+  1, 0, 1, 1, 1, 0, 0,
+  1, 1, 1, 0, 1, 1, 1,
+  0, 1, 1, 1, 1, 0, 1,
+  1, 1, 0, 1, 1, 1, 1,
+];
+
 const placeholder = (): AuthoredNode => ({ type: "Text", text: "New text", font: "body" });
 
 /** A fresh node with sensible defaults. Containers start with one child so they are visible. */
@@ -99,6 +111,8 @@ export function defaultNode(type: NodeType): AuthoredNode {
         data: [{ x: "Mon", y: 3 }, { x: "Tue", y: 5 }, { x: "Wed", y: 2 }, { x: "Thu", y: 6 }],
         frame: { maxWidth: "infinity", height: 60 },
       };
+    case "Heatmap":
+      return { type, values: HEATMAP_SAMPLE, rows: 7, color: "green", shape: "square", spacing: 2, frame: { maxWidth: "infinity", height: 60 } };
     case "Rectangle": return { type, fill: "accent", frame: { height: 8 } };
     case "RoundedRectangle": return { type, fill: "accent", radius: 8, frame: { height: 24 } };
     case "Circle": return { type, fill: "accent", frame: { width: 16, height: 16 } };
@@ -179,6 +193,21 @@ const NODE_FIELDS: Record<NodeType, { content: FieldSpec[]; style?: FieldSpec[] 
       { key: "showAxis", label: "Show axis labels", kind: "boolean" },
     ],
     style: [{ key: "color", label: "Color", kind: "color" }],
+  },
+  Heatmap: {
+    content: [
+      {
+        key: "values", label: "Values", kind: "heatmapData", required: true,
+        help: "One entry per day, oldest first: 1 (or true) is done, 0 (or false) is not. Bind a list like {{ item.days.done }}, or type a list like [1, 0, 1].",
+      },
+      { key: "rows", label: "Rows", kind: "number", min: 1, max: 14, step: 1, help: "7 rows gives one column per week." },
+    ],
+    style: [
+      { key: "color", label: "Color", kind: "color" },
+      { key: "emptyColor", label: "Empty color", kind: "color", help: "Days that aren’t done. Default: the color, faded." },
+      { key: "shape", label: "Shape", kind: "select", options: ["square", "circle"], optionLabels: { square: "Squares", circle: "Dots" } },
+      { key: "spacing", label: "Spacing", kind: "number", min: 0, max: 8, step: 1 },
+    ],
   },
   Rectangle: { content: [], style: [{ key: "fill", label: "Fill", kind: "color" }] },
   RoundedRectangle: { content: [], style: [{ key: "fill", label: "Fill", kind: "color" }, { key: "radius", label: "Corner radius", kind: "number", min: 0 }] },
