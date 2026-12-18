@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_bookings_today",
+  "name": "Bookings today",
+  "description": "Today's booking count with check-ins, check-outs and an hourly chart.",
+  "dataSources": [{ "id": "bookings", "ref": "ds_bookings_today", "params": { "hotelId": "{{ user.defaultHotel }}" } }],
+  "refresh": { "mode": "push", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
+  "families": {
+    "systemSmall": {
+      "background": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 2,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "bed", "size": 13, "color": "accent", "accentable": true },
+            { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": "secondary" }
+          ]},
+          { "type": "Text", "text": "{{ $number(bookings.count) }}", "font": 44, "weight": "bold", "design": "rounded",
+            "contentTransition": "numericText", "privacy": true, "minScale": 0.6, "lineLimit": 1 },
+          { "type": "Spacer" },
+          { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": "secondary" },
+          { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+        ]
+      }
+    },
+    "systemMedium": {
+      "background": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+      "root": {
+        "type": "HStack", "spacing": 16,
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 2,
+            "frame": { "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "bed", "size": 13, "color": "accent", "accentable": true },
+                { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": "secondary" }
+              ]},
+              { "type": "Text", "text": "{{ $number(bookings.count) }}", "font": 44, "weight": "bold", "design": "rounded",
+                "contentTransition": "numericText", "privacy": true, "minScale": 0.6, "lineLimit": 1 },
+              { "type": "Spacer" },
+              { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": "secondary" },
+              { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+            ]
+          },
+          { "type": "Chart", "chart": "bar", "color": "accent", "showAxis": true,
+            "data": "{{ [bookings.byHour.{ 'x': label, 'y': n }] }}",
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+        ]
+      }
+    }
+  }
+}

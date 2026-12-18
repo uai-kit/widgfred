@@ -1,0 +1,30 @@
+{
+  "name": "widgfred",
+  "private": true,
+  "description": "Proof of concept: design iOS widgets on the web, bind them to live data, push them to iPhones.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @widgfred/api & npm run dev --workspace @widgfred/builder & wait",
+    "dev:api": "npm run dev --workspace @widgfred/api",
+    "dev:builder": "npm run dev --workspace @widgfred/builder",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "schema:export": "npm run export --workspace @widgfred/schema",
+    "demo:booking": "npm run demo:booking --workspace @widgfred/api"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}
