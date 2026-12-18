@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_habit_tracker",
+  "name": "Habit tracker",
+  "description": "Your first habit on the Home Screen with its last months as dots. Tap to see all habits and check them off for today.",
+  "dataSources": [
+    {
+      "id": "habits",
+      "tracker": {
+        "days": 168,
+        "items": [
+          { "id": "run", "name": "Morning Run", "note": "Start the day with a run", "icon": "run", "color": "#34C759" },
+          { "id": "water", "name": "Drink Water", "note": "Stay hydrated throughout the day", "icon": "drop", "color": "#30B0C7" },
+          { "id": "push-ups", "name": "Push-ups", "note": "Build strength, one rep at a time", "icon": "dumbbell", "color": "#FF453A" },
+          { "id": "read", "name": "Read 20 pages", "note": "Make time for a good book", "icon": "book", "color": "#8E7CFF" },
+          { "id": "meditate", "name": "Meditate", "note": "Ten quiet minutes", "icon": "leaf", "color": "#32D7A0" },
+          { "id": "journal", "name": "Journal", "note": "Write down three good things", "icon": "pencil", "color": "#FF5FA2" }
+        ]
+      }
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
+  "families": {
+    "systemSmall": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 8,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "habits" },
+        "children": [
+          { "type": "HStack", "spacing": 7, "children": [
+            { "type": "ZStack", "frame": { "width": 26, "height": 26 }, "children": [
+              { "type": "RoundedRectangle", "radius": 7, "fill": "{{ habits.items[0].color }}", "opacity": 0.25 },
+              { "type": "Icon", "name": "{{ habits.items[0].icon }}", "size": 13, "weight": "semibold", "color": "{{ habits.items[0].color }}" }
+            ]},
+            { "type": "Text", "text": "{{ habits.items[0].name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+          ]},
+          { "type": "Heatmap",
+            "values": "{{ ( $d := habits.items[0].days.done; $s := $floor(($count($d) - 1) / 7) * 7 - 77; $filter($d, function($v, $i) { $i >= $s }) ) }}",
+            "color": "{{ habits.items[0].color }}", "emptyColor": "#2C2C2E", "shape": "circle", "spacing": 2,
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+        ]
+      }
+    },
+    "systemMedium": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 10,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "habits" },
+        "children": [
+          { "type": "HStack", "spacing": 10, "children": [
+            { "type": "ZStack", "frame": { "width": 34, "height": 34 }, "children": [
+              { "type": "RoundedRectangle", "radius": 9, "fill": "{{ habits.items[0].color }}", "opacity": 0.25 },
+              { "type": "Icon", "name": "{{ habits.items[0].icon }}", "size": 16, "weight": "semibold", "color": "{{ habits.items[0].color }}" }
+            ]},
+            { "type": "VStack", "align": "leading", "spacing": 1, "children": [
+              { "type": "Text", "text": "{{ habits.items[0].name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 },
+              { "type": "Text", "text": "{{ habits.items[0].note }}", "font": "caption", "color": "#8E8E93", "lineLimit": 1 }
+            ]},
+            { "type": "Spacer", "minLength": 4 },
+            { "type": "ZStack", "frame": { "width": 34, "height": 34 },
+              "check": { "list": "habits", "item": "{{ habits.items[0].id }}" },
+              "children": [
+                { "type": "RoundedRectangle", "radius": 9, "fill": "{{ habits.items[0].doneToday ? habits.items[0].color : '#2C2C2E' }}" },
+                { "type": "Icon", "name": "checkmark", "size": 15, "weight": "bold", "color": "{{ habits.items[0].doneToday ? '#0B0B0D' : habits.items[0].color }}" }
+              ]
+            }
+          ]},
+          { "type": "Heatmap", "values": "{{ habits.items[0].days.done }}",
+            "color": "{{ habits.items[0].color }}", "emptyColor": "#2C2C2E", "shape": "square", "spacing": 2,
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "habits": {
+      "title": "Habits",
+      "background": "#0B0B0D",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 12,
+        "padding": { "horizontal": 16, "vertical": 12 },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 12,
+            "repeat": { "items": "{{ habits.items }}", "as": "habit" },
+            "children": [
+              { "type": "VStack", "align": "leading", "spacing": 12,
+                "padding": 14, "background": "#1C1C1E", "cornerRadius": 18,
+                "frame": { "maxWidth": "infinity", "alignment": "leading" },
+                "children": [
+                  { "type": "HStack", "spacing": 12, "children": [
+                    { "type": "ZStack", "frame": { "width": 40, "height": 40 }, "children": [
+                      { "type": "RoundedRectangle", "radius": 10, "fill": "{{ habit.color }}", "opacity": 0.25 },
+                      { "type": "Icon", "name": "{{ habit.icon }}", "size": 18, "weight": "semibold", "color": "{{ habit.color }}" }
+                    ]},
+                    { "type": "VStack", "align": "leading", "spacing": 2, "children": [
+                      { "type": "Text", "text": "{{ habit.name }}", "font": "headline", "color": "#FFFFFF", "lineLimit": 1 },
+                      { "type": "Text", "text": "{{ habit.note }}", "font": "footnote", "color": "#8E8E93", "lineLimit": 1 }
+                    ]},
+                    { "type": "Spacer", "minLength": 4 },
+                    { "type": "ZStack", "frame": { "width": 40, "height": 40 },
+                      "check": { "list": "habits", "item": "{{ habit.id }}" },
+                      "children": [
+                        { "type": "RoundedRectangle", "radius": 10, "fill": "{{ habit.doneToday ? habit.color : '#2C2C2E' }}" },
+                        { "type": "Icon", "name": "checkmark", "size": 17, "weight": "bold", "color": "{{ habit.doneToday ? '#0B0B0D' : habit.color }}" }
+                      ]
+                    }
+                  ]},
+                  { "type": "Heatmap", "values": "{{ habit.days.done }}",
+                    "color": "{{ habit.color }}", "emptyColor": "#2C2C2E", "shape": "square", "spacing": 2,
+                    "frame": { "maxWidth": "infinity", "height": 84 } },
+                  { "type": "HStack", "spacing": 4, "children": [
+                    { "type": "Icon", "name": "flame", "size": 11, "color": "{{ habit.color }}" },
+                    { "type": "Text", "text": "{{ $string(habit.streak) }}", "font": "caption", "weight": "semibold", "color": "#8E8E93", "monospacedDigit": true },
+                    { "type": "Spacer" },
+                    { "type": "Text", "text": "{{ $string(habit.total) & ' days done' }}", "font": "caption", "color": "#8E8E93", "monospacedDigit": true }
+                  ]}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

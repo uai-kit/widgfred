@@ -11,6 +11,7 @@ public struct NodeView: View {
             NodeContent(node: node)
                 .modifier(CommonModifier(props: common))
                 .modifier(OpenModifier(open: common.open))
+                .modifier(CheckModifier(check: common.check))
         }
     }
 }
@@ -62,6 +63,8 @@ private struct NodeContent: View {
             ChartNodeView(node: n)
         case .shape(let n):
             ShapeNodeView(node: n)
+        case .heatmap(let n):
+            HeatmapNodeView(node: n)
         case .unsupported:
             EmptyView()
         }

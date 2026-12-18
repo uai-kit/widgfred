@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS events (
   device_id TEXT, definition_id TEXT, family TEXT, detail_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_by_device ON events (device_id, id);
+CREATE TABLE IF NOT EXISTS checkins (
+  user_id TEXT NOT NULL, definition_id TEXT NOT NULL, list TEXT NOT NULL, item TEXT NOT NULL, day TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, definition_id, list, item, day)
+);
 `;
 
 export type PushKind = "widget" | "apns";
@@ -125,6 +130,9 @@ export function openDb(path: string) {
       return r && toUser(r);
     },
     listUsers: (): User[] => all("SELECT * FROM users").map(toUser),
+    insertUser(u: User): void {
+      run("INSERT OR IGNORE INTO users VALUES (?, ?, ?, ?, ?)", u.id, u.name, u.locale, u.timeZone, u.defaultHotel);
+    },
 
     // --- definitions (drafts)
     insertDefinition(userId: string, draft: WidgetDefinition, at: string): void {
@@ -140,7 +148,7 @@ export function openDb(path: string) {
     listDefinitions: (userId: string): DefinitionRow[] =>
       all("SELECT * FROM definitions WHERE user_id = ? ORDER BY draft_updated_at DESC", userId).map(toDefinition),
     deleteDefinition(id: string): void {
-      for (const table of ["definition_versions", "snapshots", "instances"]) {
+      for (const table of ["definition_versions", "snapshots", "instances", "checkins"]) {
         run(`DELETE FROM ${table} WHERE definition_id = ?`, id);
       }
       run("DELETE FROM definitions WHERE id = ?", id);
@@ -249,6 +257,28 @@ export function openDb(path: string) {
     deleteSnapshot(userId: string, definitionId: string, family: Family): void {
       run("DELETE FROM snapshots WHERE user_id = ? AND definition_id = ? AND family = ?", userId, definitionId, family);
     },
+
+    // --- check-ins: one row per (user, definition, list, item, day) that is done; `day` is the user's local date
+    /** Idempotent: a second call for the same day keeps the first row. True when a row was added. */
+    setCheckin(userId: string, definitionId: string, list: string, item: string, day: string, at: string): boolean {
+      return Number(run(
+        "INSERT OR IGNORE INTO checkins (user_id, definition_id, list, item, day, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        userId, definitionId, list, item, day, at,
+      ).changes) > 0;
+    },
+    /** True when a row was removed. */
+    clearCheckin(userId: string, definitionId: string, list: string, item: string, day: string): boolean {
+      return Number(run("DELETE FROM checkins WHERE user_id = ? AND definition_id = ? AND list = ? AND item = ? AND day = ?", userId, definitionId, list, item, day).changes) > 0;
+    },
+    /** Done days of a list, oldest first per item. `from`/`to` (inclusive `YYYY-MM-DD`) bound the range; none gives the full history (streaks). */
+    listCheckins: (
+      userId: string, definitionId: string, list: string, range: { from?: string; to?: string } = {},
+    ): { item: string; day: string }[] =>
+      all(
+        `SELECT item, day FROM checkins WHERE user_id = ? AND definition_id = ? AND list = ?
+           AND (? IS NULL OR day >= ?) AND (? IS NULL OR day <= ?) ORDER BY item, day`,
+        userId, definitionId, list, range.from ?? null, range.from ?? null, range.to ?? null, range.to ?? null,
+      ).map((r) => ({ item: r.item, day: r.day })),
 
     // --- event log
     insertEvent(e: NewEvent): void {

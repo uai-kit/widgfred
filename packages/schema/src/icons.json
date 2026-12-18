@@ -34,5 +34,13 @@
   { "name": "info", "sfSymbol": "info.circle", "lucide": "Info" },
   { "name": "sparkles", "sfSymbol": "sparkles", "lucide": "Sparkles" },
   { "name": "newspaper", "sfSymbol": "newspaper", "lucide": "Newspaper" },
-  { "name": "chevron-right", "sfSymbol": "chevron.right", "lucide": "ChevronRight" }
+  { "name": "chevron-right", "sfSymbol": "chevron.right", "lucide": "ChevronRight" },
+  { "name": "checkmark", "sfSymbol": "checkmark", "lucide": "Check" },
+  { "name": "run", "sfSymbol": "figure.run", "lucide": "Footprints" },
+  { "name": "drop", "sfSymbol": "drop.fill", "lucide": "Droplet" },
+  { "name": "dumbbell", "sfSymbol": "dumbbell.fill", "lucide": "Dumbbell" },
+  { "name": "book", "sfSymbol": "book.fill", "lucide": "BookOpen" },
+  { "name": "leaf", "sfSymbol": "leaf.fill", "lucide": "Leaf" },
+  { "name": "pencil", "sfSymbol": "pencil", "lucide": "Pencil" },
+  { "name": "flame", "sfSymbol": "flame.fill", "lucide": "Flame" }
 ]

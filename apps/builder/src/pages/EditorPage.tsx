@@ -510,7 +510,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                 </details>
                 )}
                 {selectedNode ? (
-                  <PropertyPanel key={selectedPointer} node={selectedNode} path={selectedPath} scope={nodeScope} screens={screenIds(def)} onSet={setProp} />
+                  <PropertyPanel key={selectedPointer} node={selectedNode} path={selectedPath} scope={nodeScope} def={def} screens={screenIds(def)} onSet={setProp} />
                 ) : (
                   <div className="muted pad">Select a layer to edit it.</div>
                 )}

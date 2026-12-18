@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetCore
+import WidgetKit
 
 /// One screen to show: which definition, which screen, with which params. `id` is unique per presentation so
 /// opening the same screen twice still presents (or pushes) again.
@@ -53,27 +54,63 @@ final class ScreenModel {
     }
 
     private(set) var state: State = .loading
+    /// True while a check-in request (and the reload after it) is in flight: further taps are ignored.
+    private(set) var isChecking = false
+    /// Shows the "Couldn't save your check-in" alert.
+    var checkFailed = false
     var title: String? {
         if case .loaded(let s) = state { s.title } else { nil }
     }
 
-    func load(route: ScreenRoute, app: AppModel) async {
+    /// `refreshing`: reload in place (no spinner, keeps the current screen if the reload fails), used after a check-in.
+    /// Returns whether the screen loaded.
+    @discardableResult
+    func load(route: ScreenRoute, app: AppModel, refreshing: Bool = false) async -> Bool {
         guard let client = app.client() else {
             state = .failed(APIError.notPaired.localizedDescription)
-            return
+            return false
         }
-        state = .loading
+        if !refreshing { state = .loading }
         do {
             let screen = try await client.screen(definitionId: route.definitionId, screen: route.screen, params: route.params)
             state = .loaded(screen)
+            return true
         } catch APIError.revoked {
             app.handleRevoked()
         } catch APIError.notFound {
-            state = .failed("This screen no longer exists (the widget was unpublished or changed).")
+            if !refreshing { state = .failed("This screen no longer exists (the widget was unpublished or changed).") }
         } catch is CancellationError {
             // The view went away; keep the previous state.
         } catch {
-            state = .failed(error.localizedDescription)
+            if !refreshing { state = .failed(error.localizedDescription) }
+        }
+        return false
+    }
+
+    /// Tap on a node with `check`: sets the opposite of today's state, then reloads this screen and the widgets.
+    /// A failure leaves the screen as it was and raises the alert; a 401 goes through the app's revoke handling.
+    func check(_ action: CheckAction, route: ScreenRoute, app: AppModel) async {
+        guard !isChecking else { return }
+        guard let client = app.client() else {
+            checkFailed = true
+            return
+        }
+        isChecking = true
+        defer { isChecking = false }
+        do {
+            _ = try await client.check(definitionId: route.definitionId, list: action.list, item: action.item, done: !action.done)
+        } catch APIError.revoked {
+            app.handleRevoked()
+            return
+        } catch {
+            checkFailed = true
+            return
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        // The check-in is saved. If the quiet reload fails, load normally so the screen shows the error and Retry
+        // instead of the old state (a second tap on a stale button would send the same state again).
+        if !(await load(route: route, app: app, refreshing: true)) {
+            await load(route: route, app: app)
         }
     }
 }
@@ -97,7 +134,26 @@ struct ScreenPage: View {
                 }
             }
             .environment(\.openScreen, OpenScreenAction { push($0) })
+            .environment(\.checkStrategy, checkStrategy)
+            .alert("Couldn't save your check-in. Try again.", isPresented: $model.checkFailed) {
+                Button("OK", role: .cancel) {}
+            }
             .task(id: route.id) { await model.load(route: route, app: app) }
+    }
+
+    /// A node with `check` becomes a plain `Button`; double taps are ignored while the request is in flight.
+    private var checkStrategy: CheckStrategy {
+        let model = model, route = route, app = app
+        return CheckStrategy { action, content in
+            AnyView(
+                Button {
+                    Task { await model.check(action, route: route, app: app) }
+                } label: {
+                    content.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            )
+        }
     }
 
     @ViewBuilder

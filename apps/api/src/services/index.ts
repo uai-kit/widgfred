@@ -7,6 +7,7 @@ import { createHttpSources } from "../sources/http.ts";
 import { createSources } from "../sources/index.ts";
 import type { Resolve, Transport } from "../sources/safeFetch.ts";
 import type { Clock } from "../types.ts";
+import { createCheckService } from "./checks.ts";
 import { createDefinitionService } from "./definitions.ts";
 import { createDeviceService } from "./devices.ts";
 import { createPipeline } from "./pipeline.ts";
@@ -33,7 +34,10 @@ export function createServices(deps: ServiceDeps) {
     webAppUrl: config.webAppUrl, serviceToken: config.serviceToken, fetch: deps.fetch, timeoutMs: config.sourceTimeoutMs, clock,
   });
   const httpSources = createHttpSources({ config, clock, resolve: deps.httpResolve, transport: deps.httpTransport });
-  const resolver = createResolver({ sources, clock, httpSources });
+  const resolver = createResolver({
+    sources, clock, httpSources,
+    checkins: { list: (userId, definitionId, list) => db.listCheckins(userId, definitionId, list) },
+  });
   const dispatcher = createPushDispatcher({
     db, events, clock,
     transport: deps.transport ?? createPushTransport(config, clock),
@@ -43,7 +47,8 @@ export function createServices(deps: ServiceDeps) {
   const pipeline = createPipeline({ db, events, resolver, sources, snapshots, dispatcher });
   const definitions = createDefinitionService({ db, events, clock, resolver, snapshots, pipeline });
   const devices = createDeviceService({ db, events, clock, config });
-  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices };
+  const checks = createCheckService({ db, events, clock, snapshots, pipeline });
+  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks };
 }
 
 export type Services = ReturnType<typeof createServices>;

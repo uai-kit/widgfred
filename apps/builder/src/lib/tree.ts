@@ -155,6 +155,11 @@ export function bareExpression(binding: string): string {
   return binding.trim().replace(/^\{\{\s*/, "").replace(/\s*\}\}$/, "").trim();
 }
 
+/** "Checks today · habits" */
+export function checkSummary(check: { list?: unknown; item?: unknown }): string {
+  return typeof check.list === "string" && check.list ? `Checks today · ${check.list}` : "Checks today";
+}
+
 /** Short human label for a node row in the layer tree. */
 export function nodeSummary(node: unknown): string {
   if (!node || typeof node !== "object") return "";
@@ -165,6 +170,7 @@ export function nodeSummary(node: unknown): string {
     const items = bareExpression((rep as { items: string }).items);
     return items ? `List · ${items}` : "List";
   }
+  if (n.check && typeof n.check === "object") return checkSummary(n.check);
   switch (n.type) {
     case "Text":
       if (typeof n.text === "string") return clip(n.text);

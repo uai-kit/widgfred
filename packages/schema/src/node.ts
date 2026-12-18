@@ -52,6 +52,9 @@ const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Screen ids: identifiers of at most 64 characters, the limit deep links accept (links.ts). */
 const SCREEN_ID = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 
+/** Cells a Heatmap can carry (371 days of a built-in list fit). */
+export const HEATMAP_MAX_VALUES = 400;
+
 type Bind = (s: z.ZodType) => z.ZodType;
 
 /**
@@ -87,6 +90,13 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
     params: z.record(z.string(), bind(z.union([z.string(), z.number(), z.boolean()]))).optional(),
   }).strict();
 
+  // `done` is filled by the server (today's state), so it only exists in resolved nodes.
+  const check = z.object({
+    list: z.string().min(1),
+    item: str,
+    ...(authored ? {} : { done: z.boolean().optional() }),
+  }).strict();
+
   // Authored-only: the server expands it, so devices never see it.
   const repeat = authored
     ? { repeat: z.object({ items: Binding, as: z.string().regex(IDENTIFIER).optional(), limit: z.number().int().min(1).optional() }).strict().optional() }
@@ -94,6 +104,7 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
 
   const common = {
     open: open.optional(),
+    check: check.optional(),
     padding: padding.optional(),
     background: color.optional(),
     frame: frame.optional(),
@@ -144,6 +155,16 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
         showAxis: bool.optional(),
         ...common,
       }).strict(),
+      z.object({
+        type: z.literal("Heatmap"),
+        values: bind(z.array(z.union([z.number(), z.boolean()])).max(HEATMAP_MAX_VALUES)),
+        rows: bind(z.number().int().min(1).max(14)).optional(),
+        color: color.optional(),
+        emptyColor: color.optional(),
+        shape: bind(z.enum(["circle", "square"])).optional(),
+        spacing: bind(z.number().min(0).max(8)).optional(),
+        ...common,
+      }).strict(),
       ...(["Rectangle", "RoundedRectangle", "Circle", "Capsule"] as const).map((t) =>
         z.object({ type: z.literal(t), fill: color.optional(), radius: num.optional(), ...common }).strict(),
       ),
@@ -186,7 +207,33 @@ export const HttpRequest = z.object({
 
 export const HttpSourceRef = z.object({ id: SOURCE_ID, http: HttpRequest, sample: z.unknown().optional() }).strict();
 
-export const DataSourceRef = z.union([RegisteredSourceRef, HttpSourceRef]);
+/** Limits of a built-in list. */
+export const TRACKER_LIMITS = { items: 50, nameLength: 80, noteLength: 200, minDays: 7, maxDays: 371, defaultDays: 168 } as const;
+export const TRACKER_ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export const TrackerItem = z.object({
+  id: z.string().regex(TRACKER_ITEM_ID, "must be 1-64 letters, digits, `_` or `-`"),
+  name: z.string().min(1).max(TRACKER_LIMITS.nameLength),
+  note: z.string().max(TRACKER_LIMITS.noteLength).optional(),
+  icon: z.enum(ICON_NAMES).optional(),
+  color: ColorLiteral.optional(),
+}).strict();
+
+export const TrackerSourceRef = z.object({
+  id: SOURCE_ID,
+  tracker: z.object({
+    items: z.array(TrackerItem).max(TRACKER_LIMITS.items, `at most ${TRACKER_LIMITS.items} items`).superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((it, i) => {
+        if (seen.has(it.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate item id "${it.id}"` });
+        seen.add(it.id);
+      });
+    }),
+    days: z.number().int().min(TRACKER_LIMITS.minDays).max(TRACKER_LIMITS.maxDays).optional(),
+  }).strict(),
+}).strict();
+
+export const DataSourceRef = z.union([RegisteredSourceRef, HttpSourceRef, TrackerSourceRef]);
 
 export const RefreshPolicy = z.object({
   mode: z.enum(["push", "interval", "both"]),

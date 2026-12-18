@@ -1,6 +1,6 @@
 // "Data & settings" tab: name, description, a compact list of data sources (add/edit happen in a modal) and refresh policy.
-import { isHttpSource, MAX_DATA_SOURCES, type RefreshPolicy, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
-import { ChevronRight, Database, Globe, Plus } from "lucide-react";
+import { isHttpSource, isTrackerSource, MAX_DATA_SOURCES, type RefreshPolicy, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
+import { ChevronRight, Database, Globe, ListChecks, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SecretInfo, SourceInfo } from "../api.ts";
 import { addSourceBlockedReason, issuesForSource, problemSummary, sourceHost } from "../lib/sourceDraft.ts";
@@ -9,6 +9,9 @@ import { NumInput, Select } from "./controls.tsx";
 import { SourceModal, type SourceModalMode } from "./SourceModal.tsx";
 
 export { coerceParam } from "../lib/sourceDraft.ts";
+
+/** "Built-in list · 6 items" */
+const trackerSummary = (count: number) => `Built-in list · ${count === 0 ? "no items" : count === 1 ? "1 item" : `${count} items`}`;
 
 interface Props {
   def: WidgetDefinition;
@@ -89,15 +92,18 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
             <ul className="ds-list" ref={list}>
               {def.dataSources.map((ds, i) => {
                 const http = isHttpSource(ds);
-                const info = http ? undefined : sources?.find((s) => s.ref === ds.ref);
-                const secondary = http ? sourceHost(ds) ?? "Web API" : info?.title ?? (sources ? `${ds.ref} (not found)` : ds.ref);
+                const tracker = isTrackerSource(ds);
+                const info = isHttpSource(ds) || isTrackerSource(ds) ? undefined : sources?.find((s) => s.ref === ds.ref);
+                const secondary = isTrackerSource(ds) ? trackerSummary(ds.tracker.items.length)
+                  : isHttpSource(ds) ? sourceHost(ds) ?? "Web API"
+                  : info?.title ?? (sources ? `${ds.ref} (not found)` : ds.ref);
                 const problems = issuesForSource(issues, i);
                 const hasError = problems.some((p) => p.level === "error");
                 const summary = problemSummary(problems);
                 return (
                   <li key={i}>
                     <button type="button" className="ds-row" onClick={() => open({ type: "edit", index: i })}>
-                      <span className={`ds-icon${http ? "" : " ds-icon-alt"}`}>{http ? <Globe size={16} /> : <Database size={16} />}</span>
+                      <span className={`ds-icon${http ? "" : " ds-icon-alt"}`}>{http ? <Globe size={16} /> : tracker ? <ListChecks size={16} /> : <Database size={16} />}</span>
                       <span className="ds-main">
                         <span className="ds-name mono"><span className="sr-only">Edit data source </span>{ds.id}</span>
                         <span className="ds-sub">{secondary}</span>

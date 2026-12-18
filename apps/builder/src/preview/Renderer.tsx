@@ -41,7 +41,7 @@ export interface PreviewContextValue {
 
 export const PreviewContext = createContext<PreviewContextValue>({ appearance: "light" });
 
-const FLEXIBLE = new Set(["Spacer", "Chart", "Rectangle", "RoundedRectangle", "Circle", "Capsule"]);
+const FLEXIBLE = new Set(["Spacer", "Chart", "Heatmap", "Rectangle", "RoundedRectangle", "Circle", "Capsule"]);
 const SHAPES = new Set(["Rectangle", "RoundedRectangle", "Circle", "Capsule"]);
 const ACCENT = "#3b6cf6";
 
@@ -115,6 +115,9 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
     "data-path": path,
     "data-type": type,
     "data-open": node.open ? JSON.stringify(node.open) : undefined,
+    // A check button does nothing in the preview, but shows what the data says: checked or not.
+    "data-check": node.check ? JSON.stringify({ list: node.check.list, item: node.check.item }) : undefined,
+    "data-check-done": node.check ? String(node.check.done === true) : undefined,
     "data-privacy": node.privacy === true ? "true" : undefined,
     title: ctx.debug && node.privacy === true ? "privacy: redacted on the Lock Screen" : undefined,
   };
@@ -165,13 +168,26 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
   );
 }
 
-/** A stack that grows along `axis` because a visible Spacer pushes along it, here or in a nested stack. */
+/**
+ * A stack that grows along `axis` because a visible child does, as in SwiftUI: a Spacer along the stack's own axis, a
+ * shape/chart/heatmap without a fixed size on that axis, a child framed to `infinity` on it, or a nested stack that does.
+ */
 function flexibleAlong(node: Node, axis: "row" | "column", depth = 0): boolean {
   if (depth > 8 || !node || node.hidden === true) return false;
   if (node.type !== "HStack" && node.type !== "VStack" && node.type !== "ZStack") return false;
   const own = (node.type === "HStack" && axis === "row") || (node.type === "VStack" && axis === "column");
   if (!Array.isArray(node.children)) return false;
-  return node.children.some((c) => c && c.hidden !== true && ((own && c.type === "Spacer") || flexibleAlong(c, axis, depth + 1)));
+  return node.children.some((c) => c && c.hidden !== true && childFlexible(c, axis, own, depth));
+}
+
+function childFlexible(c: Node, axis: "row" | "column", own: boolean, depth: number): boolean {
+  const f = hasFrame(c.frame) ? c.frame : undefined;
+  const fixed = axis === "row" ? f?.width !== undefined : f?.height !== undefined;
+  if (fixed) return false;
+  if ((axis === "row" ? f?.maxWidth : f?.maxHeight) === "infinity") return true;
+  if (c.type === "Spacer") return own;
+  if (FLEXIBLE.has(c.type)) return true;
+  return flexibleAlong(c, axis, depth + 1);
 }
 
 /** A shape's own fill wins over the common `background` modifier. */
@@ -249,6 +265,8 @@ function renderContent(node: Node, path: string, axis: Axis, ctx: PreviewContext
       return [<ProgressContent node={node} />, { minWidth: 48 }];
     case "Chart":
       return [<ChartContent node={node} />, { display: "flex", flexDirection: "column", minWidth: 40, minHeight: 24 }];
+    case "Heatmap":
+      return [<HeatmapContent node={node} />, { display: "flex", flexDirection: "column", minWidth: 24, minHeight: 16 }];
     case "Rectangle":
     case "RoundedRectangle":
     case "Circle":
@@ -508,6 +526,69 @@ function ChartContent({ node }: { node: Extract<Node, { type: "Chart" }> }): Rea
         </div>
       )}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- Heatmap
+
+/** A cell is this many units wide in the svg; the gap is `spacing` units. The svg then scales to fit its box. */
+export const HEATMAP_CELL = 10;
+
+export interface HeatmapGeometry {
+  rows: number;
+  cols: number;
+  /** viewBox size: cols*(cell+gap)-gap by rows*(cell+gap)-gap. */
+  width: number;
+  height: number;
+  /** In value order (oldest first): the grid is filled column by column. */
+  cells: { x: number; y: number; col: number; row: number; done: boolean }[];
+}
+
+/** The grid of a heatmap. `rows` is 1…14 (default 7) and `gap` 0…8, so odd input is clamped rather than trusted. */
+export function heatmapGeometry(values: readonly unknown[], rows: unknown, gap: unknown): HeatmapGeometry {
+  const r = Math.min(14, Math.max(1, Math.round(num(rows) ?? 7)));
+  const g = Math.min(8, Math.max(0, num(gap) ?? 2));
+  const cols = Math.ceil(values.length / r);
+  const step = HEATMAP_CELL + g;
+  return {
+    rows: r, cols,
+    width: cols * step - g, height: r * step - g,
+    cells: values.map((v, i) => {
+      const col = Math.floor(i / r);
+      const row = i % r;
+      return { x: col * step, y: row * step, col, row, done: Boolean(v) };
+    }),
+  };
+}
+
+function HeatmapContent({ node }: { node: Extract<Node, { type: "Heatmap" }> }): ReactNode {
+  const { appearance: mode } = useContext(PreviewContext);
+  // A single value counts as a list of one (the server does the same); anything that isn't a number or yes/no is skipped.
+  const raw: unknown[] = Array.isArray(node.values) ? node.values : typeof node.values === "number" || typeof node.values === "boolean" ? [node.values] : [];
+  const values = raw.filter((v) => typeof v === "number" || typeof v === "boolean");
+  if (values.length === 0) {
+    return <div style={{ margin: "auto", fontSize: 10, color: solidCss(undefined, mode, "secondary") }}>No data</div>;
+  }
+  const g = heatmapGeometry(values, node.rows, node.spacing);
+  const done = svgPaint(node.color, mode, "accent");
+  // Empty cells: their own color, else the done color at 15% opacity.
+  const empty = node.emptyColor !== undefined
+    ? svgPaint(node.emptyColor, mode, "accent")
+    : { fill: done.fill, opacity: 0.15 * done.opacity };
+  const count = g.cells.filter((c) => c.done).length;
+  const label = `${count} of ${values.length} ${values.length === 1 ? "day" : "days"} done`;
+  return (
+    <svg
+      viewBox={`0 0 ${g.width} ${g.height}`} preserveAspectRatio="xMidYMid meet" width="100%" height="100%"
+      role="img" aria-label={label} style={{ flex: "1 1 0px", minHeight: 0 }}
+    >
+      {g.cells.map((c, i) => {
+        const paint = c.done ? done : empty;
+        return node.shape === "circle"
+          ? <circle key={i} cx={c.x + HEATMAP_CELL / 2} cy={c.y + HEATMAP_CELL / 2} r={HEATMAP_CELL / 2} fill={paint.fill} fillOpacity={paint.opacity} />
+          : <rect key={i} x={c.x} y={c.y} width={HEATMAP_CELL} height={HEATMAP_CELL} rx={1.5} fill={paint.fill} fillOpacity={paint.opacity} />;
+      })}
+    </svg>
   );
 }
 

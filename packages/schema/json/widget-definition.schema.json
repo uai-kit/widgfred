@@ -224,6 +224,143 @@
               "http"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+              },
+              "tracker": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "note": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "icon": {
+                          "type": "string",
+                          "enum": [
+                            "calendar",
+                            "clock",
+                            "bed",
+                            "person",
+                            "people",
+                            "check",
+                            "alert",
+                            "bell",
+                            "star",
+                            "heart",
+                            "chart",
+                            "trend-up",
+                            "trend-down",
+                            "arrow-up",
+                            "arrow-down",
+                            "dollar",
+                            "euro",
+                            "cart",
+                            "box",
+                            "truck",
+                            "house",
+                            "building",
+                            "key",
+                            "mail",
+                            "message",
+                            "phone",
+                            "pin",
+                            "sun",
+                            "moon",
+                            "cloud",
+                            "bolt",
+                            "flag",
+                            "info",
+                            "sparkles",
+                            "newspaper",
+                            "chevron-right",
+                            "checkmark",
+                            "run",
+                            "drop",
+                            "dumbbell",
+                            "book",
+                            "leaf",
+                            "pencil",
+                            "flame"
+                          ]
+                        },
+                        "color": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "accent",
+                                "white",
+                                "black",
+                                "clear",
+                                "red",
+                                "orange",
+                                "yellow",
+                                "green",
+                                "mint",
+                                "teal",
+                                "cyan",
+                                "blue",
+                                "indigo",
+                                "purple",
+                                "pink",
+                                "brown",
+                                "gray"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "days": {
+                    "type": "integer",
+                    "minimum": 7,
+                    "maximum": 371
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "tracker"
+            ],
+            "additionalProperties": false
           }
         ]
       }
@@ -367,6 +504,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },
@@ -706,6 +869,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -1042,6 +1231,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -1349,6 +1564,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -1639,6 +1880,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -1925,6 +2192,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },
@@ -2402,6 +2695,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -2684,7 +3003,15 @@
                     "info",
                     "sparkles",
                     "newspaper",
-                    "chevron-right"
+                    "chevron-right",
+                    "checkmark",
+                    "run",
+                    "drop",
+                    "dumbbell",
+                    "book",
+                    "leaf",
+                    "pencil",
+                    "flame"
                   ]
                 },
                 {
@@ -2773,6 +3100,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },
@@ -3142,6 +3495,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -3453,6 +3832,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },
@@ -3803,6 +4208,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -4045,6 +4476,397 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "Heatmap"
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "maxItems": 400,
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "rows": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 14
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "emptyColor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "shape": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "circle",
+                    "square"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "spacing": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                        "description": "A {{ JSONata expression }} resolved on the server"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "top": {
+                          "type": "number"
+                        },
+                        "bottom": {
+                          "type": "number"
+                        },
+                        "leading": {
+                          "type": "number"
+                        },
+                        "trailing": {
+                          "type": "number"
+                        },
+                        "horizontal": {
+                          "type": "number"
+                        },
+                        "vertical": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "height": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "minWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "const": "infinity"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "const": "infinity"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "center",
+                        "leading",
+                        "trailing",
+                        "top",
+                        "bottom",
+                        "topLeading",
+                        "topTrailing",
+                        "bottomLeading",
+                        "bottomTrailing"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "opacity": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "hidden": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "privacy": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "accentable": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "Rectangle"
             },
             "fill": {
@@ -4103,6 +4925,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },
@@ -4407,6 +5255,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -4708,6 +5582,32 @@
               ],
               "additionalProperties": false
             },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
+              ],
+              "additionalProperties": false
+            },
             "padding": {
               "anyOf": [
                 {
@@ -5006,6 +5906,32 @@
               },
               "required": [
                 "screen"
+              ],
+              "additionalProperties": false
+            },
+            "check": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "item": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                      "description": "A {{ JSONata expression }} resolved on the server"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "list",
+                "item"
               ],
               "additionalProperties": false
             },

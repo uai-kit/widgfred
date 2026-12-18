@@ -59,6 +59,35 @@ describe("every starter template resolves in sample mode (families and screens)"
     expect(story).toContain("Long time lurker here.");
   });
 
+  it("habit tracker: first habit in the widgets, every habit as a checkable card in the habits screen", async () => {
+    const def = TEMPLATES.find((t) => t.id === "tpl_habit_tracker")!;
+    expect(def).toBeDefined();
+    const out = await preview(def);
+    const names = ["Morning Run", "Drink Water", "Push-ups", "Read 20 pages", "Meditate", "Journal"];
+    expect((out.scope.habits.items as { name: string }[]).map((i) => i.name)).toEqual(names);
+    const find = (n: any, pred: (x: any) => boolean, acc: any[] = []): any[] => {
+      if (!n || typeof n !== "object") return acc;
+      if (pred(n)) acc.push(n);
+      for (const c of n.children ?? []) find(c, pred, acc);
+      return acc;
+    };
+    const medium = out.snapshots.systemMedium.root;
+    expect(medium.open).toMatchObject({ screen: "habits" });
+    expect(find(medium, (n) => n.check)).toHaveLength(1);
+    expect(find(medium, (n) => n.check)[0].check).toMatchObject({ list: "habits", item: "run" });
+    expect(typeof find(medium, (n) => n.check)[0].check.done).toBe("boolean");
+    expect(find(medium, (n) => n.type === "Heatmap")[0].values.length).toBeGreaterThanOrEqual(168);
+    expect(JSON.stringify(medium)).toContain("Morning Run");
+    const small = out.snapshots.systemSmall.root;
+    expect(small.open).toMatchObject({ screen: "habits" });
+    expect(find(small, (n) => n.type === "Heatmap")).toHaveLength(1);
+    const screen = out.screens.habits.root;
+    const checks = find(screen, (n) => n.check).map((n) => n.check.item);
+    expect(checks).toEqual(["run", "water", "push-ups", "read", "meditate", "journal"]);
+    expect(find(screen, (n) => n.type === "Heatmap")).toHaveLength(6);
+    for (const n of names) expect(JSON.stringify(screen)).toContain(n);
+  });
+
   it("bitcoin: ~24 hourly points, change from first to last", async () => {
     const out = await preview(TEMPLATES.find((t) => t.id === "tpl_crypto")!);
     const { price, change, points } = out.scope.crypto as { price: number; change: number; points: { x: string; y: number }[] };

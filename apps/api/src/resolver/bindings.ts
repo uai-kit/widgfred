@@ -91,7 +91,7 @@ export function stringify(v: unknown): string {
  * - a string that is exactly one `{{ expr }}` keeps the raw value (number, boolean, array…)
  * - otherwise every `{{ expr }}` is stringified and spliced into the text
  * - `undefined` drops the prop; a failing expression becomes an issue and also drops the prop
- * - Chart `data` that resolves to a single object is wrapped in an array
+ * - Chart `data` that resolves to a single object, and Heatmap `values` that resolve to a single value, are wrapped in an array
  */
 export function createBindingResolver(evaluate: Evaluate, rootScope: object, issues: ValidationIssue[]) {
   async function resolveString(value: string, path: string, scope: object): Promise<unknown> {
@@ -172,6 +172,10 @@ export function createBindingResolver(evaluate: Evaluate, rootScope: object, iss
       }
       if (out.type === "Chart" && out.data && typeof out.data === "object" && !Array.isArray(out.data)) {
         out.data = [out.data];
+      }
+      // JSONata collapses a one-element array into its value: a Heatmap with a single cell still gets an array.
+      if (out.type === "Heatmap" && (typeof out.values === "number" || typeof out.values === "boolean")) {
+        out.values = [out.values];
       }
       return out;
     }

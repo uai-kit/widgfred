@@ -3,6 +3,7 @@ import {
   canonicalJson,
   FAMILIES,
   isHttpSource,
+  isTrackerSource,
   SCHEMA_VERSION,
   validateResolvedLayout,
   validateResolvedScreen,
@@ -18,6 +19,14 @@ import type { Sources, SourceParams } from "../sources/index.ts";
 import { loadConfig } from "../config.ts";
 import { iso, type Clock, type User } from "../types.ts";
 import { createBindingResolver, createEvaluator } from "./bindings.ts";
+import { buildTrackerData, nextMidnight, type Checkin, type TrackerData } from "./tracker.ts";
+
+export type { Checkin, TrackerData } from "./tracker.ts";
+
+/** Reads the stored check-ins of one built-in list of a definition (all days; the resolver bounds them itself). */
+export interface CheckinReader {
+  list(userId: string, definitionId: string, list: string): Checkin[];
+}
 
 export type DataMode = "sample" | "live";
 
@@ -57,9 +66,32 @@ function firstOpens(roots: (Node | undefined)[]): Map<string, ScreenParams> {
   return found;
 }
 
-export function createResolver({ sources, clock, httpSources = createHttpSources({ config: loadConfig({}), clock }) }: {
+/**
+ * Fills `check.done` of every visible node with today's state of its item, from the data of the list it names.
+ * Lists that aren't built-in lists are left for the validator; an item the list doesn't have is an error here.
+ */
+function fillChecks(node: Node, path: string, data: Record<string, unknown>, trackerIds: string[], issues: ValidationIssue[]): void {
+  if (!node || typeof node !== "object" || node.hidden) return;
+  const check = node.check;
+  if (check && trackerIds.includes(check.list)) {
+    const item = (data[check.list] as TrackerData | undefined)?.items.find((i) => i.id === check.item);
+    if (item) node.check = { ...check, done: item.doneToday };
+    else issues.push({ level: "error", path: `${path}/check`, message: `checks item "${check.item}", which list "${check.list}" doesn't have` });
+  }
+  if ("children" in node && Array.isArray(node.children)) {
+    node.children.forEach((child, i) => fillChecks(child, `${path}/children/${i}`, data, trackerIds, issues));
+  }
+}
+
+const trackerIdsOf = (definition: WidgetDefinition): string[] => definition.dataSources.filter(isTrackerSource).map((ds) => ds.id);
+
+export function createResolver({
+  sources, clock, httpSources = createHttpSources({ config: loadConfig({}), clock }), checkins = { list: () => [] },
+}: {
   sources: Sources;
   clock: Clock;
+  /** Stored check-ins for built-in lists. Defaults to none. */
+  checkins?: CheckinReader;
   /** Runs web API sources. Defaults to the default configuration (no secrets, public https only). */
   httpSources?: HttpSources;
 }) {
@@ -72,7 +104,8 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
     for (const [i, ds] of definition.dataSources.entries()) {
       const params: SourceParams = {};
       // Web API sources have no params: their `{{ }}` live in the request and are resolved with it.
-      if (isHttpSource(ds)) {
+      // Built-in lists have none either: their items are literals.
+      if (isHttpSource(ds) || isTrackerSource(ds)) {
         all.push(params);
         continue;
       }
@@ -99,6 +132,14 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
       if (ds.id === "user" || ds.id === "now") {
         found.push({ level: "error", path: `/dataSources/${i}/id`, message: `"${ds.id}" is reserved in bindings` });
         return { issues: found };
+      }
+      if (isTrackerSource(ds)) {
+        // Not a registered source: the items are in the definition, the check-ins in our own database.
+        const data = buildTrackerData(ds.tracker, {
+          nowMs: Date.parse(now), timeZone: user.timeZone,
+          ...(mode === "live" && { checkins: checkins.list(user.id, definition.id, ds.id) }),
+        });
+        return { issues: found, value: { v: data } };
       }
       if (isHttpSource(ds)) {
         const run = await httpSources.execute({
@@ -146,7 +187,8 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
     // `params` sits at the scope root, so both `params.id` and `$$.params.id` work.
     const resolve = createBindingResolver(createEvaluator(user.locale, user.timeZone), { ...scope, params }, found);
     const layout = (await resolve(authored, base)) as { title?: string; root: ScreenSnapshot["root"]; background?: ScreenSnapshot["background"] };
-    found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition)));
+    fillChecks(layout.root, `${base}/root`, scope, trackerIdsOf(definition), found);
+    found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition), trackerIdsOf(definition)));
     const issues = found.map((i) => ({ ...i, screen: screenId }));
     if (hasError(issues)) return { issues };
     const { title, root, background } = layout;
@@ -185,6 +227,9 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
       if (hasError(issues)) return result;
 
       const screenIds = screenIdsOf(definition);
+      const trackerIds = trackerIdsOf(definition);
+      // `doneToday` and `check.done` change at the user's midnight: a snapshot never outlives its day.
+      const dayEndMs = trackerIds.length > 0 ? nextMidnight(nowMs, user.timeZone) : Infinity;
       const evaluate = createEvaluator(user.locale, user.timeZone);
       for (const family of FAMILIES) {
         const authored = definition.families[family];
@@ -194,7 +239,8 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
         const resolve = createBindingResolver(evaluate, scope, familyIssues);
         const layout = (await resolve(authored, base)) as { root: Snapshot["root"]; background?: Snapshot["background"]; fullBleed?: boolean };
         // Expression failures drop props, which would also trip the schema; the binding issue comes first.
-        familyIssues.push(...validateResolvedLayout(family, layout, screenIds));
+        fillChecks(layout.root, `${base}/root`, scope, trackerIds, familyIssues);
+        familyIssues.push(...validateResolvedLayout(family, layout, screenIds, trackerIds));
         const tagged = familyIssues.map((i) => ({ ...i, family }));
         issues.push(...tagged);
         if (hasError(tagged)) continue;
@@ -210,7 +256,7 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
           root,
           ...(background !== undefined && { background }),
           ...(fullBleed !== undefined && { fullBleed }),
-          nextRefresh: iso(nowMs + definition.refresh.fallbackIntervalMinutes * 60_000),
+          nextRefresh: iso(Math.min(nowMs + definition.refresh.fallbackIntervalMinutes * 60_000, dayEndMs)),
         };
       }
 
@@ -245,9 +291,9 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
     /** Subscription keys this definition listens to for `user` (the index behind webhook fan-out). */
     async subscriptionKeys(definition: WidgetDefinition, user: User): Promise<string[]> {
       const params = await resolveParams(definition, user, iso(clock.now()), []);
-      // Web API sources send no change signals: they contribute no keys.
+      // Web API sources and built-in lists send no change signals: they contribute no keys.
       return definition.dataSources.flatMap((ds, i) =>
-        isHttpSource(ds) ? [] : sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? [],
+        isHttpSource(ds) || isTrackerSource(ds) ? [] : sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? [],
       );
     },
   };
