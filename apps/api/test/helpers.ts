@@ -20,7 +20,9 @@ export interface Harness {
  * The whole API in-process on an in-memory database. Both directions to the "web app" stay in-process:
  * data sources fetch through `app.request`, and the mock web app's webhooks are delivered the same way.
  */
-export function makeHarness(opts: { clock?: Clock; transport?: PushTransport; config?: Partial<Config> } = {}): Harness {
+export function makeHarness(
+  opts: { clock?: Clock; transport?: PushTransport; config?: Partial<Config>; fetch?: typeof fetch } = {},
+): Harness {
   const config: Config = { ...loadConfig({}), dbPath: ":memory:", ...opts.config };
   const db = openDb(":memory:");
   const pushes: PushRequest[] = [];
@@ -35,7 +37,7 @@ export function makeHarness(opts: { clock?: Clock; transport?: PushTransport; co
 
   const app: Hono = createApp({
     config, db, clock: opts.clock, transport,
-    fetch: async (input, init) => app.request(input as string, init),
+    fetch: opts.fetch ?? (async (input, init) => app.request(input as string, init)),
     sendWebhook: async ({ body, signature }) => {
       const res = await app.request("/v1/events", { method: "POST", headers: { "x-widgfred-signature": signature }, body });
       if (!res.ok) throw new Error(`webhook rejected: ${res.status}`);

@@ -59,7 +59,13 @@ export function createApnsTransport(
   async function providerToken(): Promise<string> {
     const now = clock.now();
     if (cached && now - cached.issuedAt < JWT_TTL_MS) return cached.jwt;
-    key ??= readFile(config.keyPath, "utf8").then((pem) => importPKCS8(pem, "ES256"));
+    // Forget a failed load so a fixed key file (path, permissions) works without a restart.
+    key ??= readFile(config.keyPath, "utf8")
+      .then((pem) => importPKCS8(pem, "ES256"))
+      .catch((err: unknown) => {
+        key = undefined;
+        throw err;
+      });
     const jwt = await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: config.keyId })
       .setIssuer(config.teamId)

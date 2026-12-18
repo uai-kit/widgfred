@@ -29,8 +29,9 @@ final class OpenLinkTests: XCTestCase {
         let cases: [(String, OpenAction)] = [
             ("wd_1", OpenAction(screen: "article", params: ["id": .string("n1")])),
             ("wd_1", OpenAction(screen: "s")),
-            ("wd 2&x", OpenAction(screen: "a/b c", params: ["q": .string("a b+c&d=e%f"), "n": .number(1.5), "i": .number(7), "t": .bool(true)])),
-            ("wd_ü", OpenAction(screen: "días", params: ["título": .string("héllo wörld ✓ 日本語"), "s": .string("1")])),
+            // ids are plain identifiers (parse rejects anything else); arbitrary text lives in params
+            ("wd_2-x", OpenAction(screen: "a_b", params: ["q": .string("a b+c&d=e%f/../x"), "n": .number(1.5), "i": .number(7), "t": .bool(true)])),
+            ("wd_u", OpenAction(screen: "dias", params: ["título": .string("héllo wörld ✓ 日本語"), "s": .string("1")])),
         ]
         for (definitionId, open) in cases {
             let url = OpenLink.url(definitionId, open)
@@ -48,6 +49,20 @@ final class OpenLinkTests: XCTestCase {
         // A literal '+' arrives as %2B and must stay a plus.
         let plus = try XCTUnwrap(URL(string: "widgfred://open?definition=d&screen=s&params=%7B%22t%22%3A%22a%2Bb%22%7D"))
         XCTAssertEqual(OpenLink.parse(plus)?.params, ["t": .string("a+b")])
+    }
+
+    /// Deep links can be fired by any web page or app, so their ids must not be able to pick another API route.
+    func testParseRejectsIdsThatAreNotPlainIdentifiers() {
+        let hostile = [
+            "widgfred://open?definition=..%2F..%2Fdevice&screen=article",
+            "widgfred://open?definition=wd_1&screen=a%2Fb",
+            "widgfred://open?definition=wd_1%3Fx%3D1&screen=article",
+            "widgfred://open?definition=wd_1&screen=..",
+        ]
+        for link in hostile {
+            XCTAssertNil(OpenLink.parse(link), link)
+        }
+        XCTAssertNotNil(OpenLink.parse("widgfred://open?definition=wd_3f2a-1&screen=article_2"))
     }
 
     func testParseIsTolerant() throws {

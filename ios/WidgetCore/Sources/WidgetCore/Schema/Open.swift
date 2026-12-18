@@ -139,14 +139,22 @@ public enum OpenLink {
             let value = parts.count > 1 ? formDecode(String(parts[1])) : ""
             if values[name] == nil, let value { values[name] = value } // first occurrence wins, like get()
         }
-        guard let definitionId = values["definition"], !definitionId.isEmpty,
-              let screen = values["screen"], !screen.isEmpty
+        // Any web page or app can fire this link, and both ids become API path segments: accept plain ids only.
+        guard let definitionId = values["definition"], isPlainId(definitionId),
+              let screen = values["screen"], isPlainId(screen)
         else { return nil }
         var params: [String: ScalarValue] = [:]
         if let raw = values["params"], let decoded = try? JSONDecoder().decode([String: ScalarValue].self, from: Data(raw.utf8)) {
             params = decoded
         }
         return OpenTarget(definitionId: definitionId, screen: screen, params: params)
+    }
+
+    /// Letters, digits, `_` and `-`, 1–64 characters (definition ids are `wd_<hex>`, screen ids are identifiers).
+    static func isPlainId(_ s: String) -> Bool {
+        (1...64).contains(s.count) && s.unicodeScalars.allSatisfy { c in
+            ("a"..."z").contains(c) || ("A"..."Z").contains(c) || ("0"..."9").contains(c) || c == "_" || c == "-"
+        }
     }
 
     public static func parse(_ string: String) -> OpenTarget? {

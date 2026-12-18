@@ -84,9 +84,12 @@ describe("event ingest", () => {
     expect(Number(countText())).toBe(Number(first) + 1);
   });
 
-  it("pushes devices when a definition is published again", async () => {
+  it("pushes devices when a definition is published again with a changed layout", async () => {
     const h = makeHarness();
     const { def, device } = await setupPlacedWidget(h);
+    const { draft } = (await (await h.req("GET", `/v1/builder/definitions/${def.id}`)).json()) as { draft: any };
+    draft.families.systemSmall.root.children[1].weight = "heavy";
+    expect((await h.req("PUT", `/v1/builder/definitions/${def.id}`, { body: draft })).status).toBe(200);
     await publish(h, def.id);
     const scheduled = (await events(h)).filter((e) => e.type === "push.scheduled");
     expect(scheduled).toHaveLength(1);

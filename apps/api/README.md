@@ -64,7 +64,10 @@ user's access to the hotel. Devices never hold upstream credentials.
 
 **Bindings** (`resolver/bindings.ts`). A string that is exactly one `{{ expr }}` keeps the raw value; otherwise
 expressions are spliced into the text. `undefined` drops the prop. A failing expression becomes a `ValidationIssue`
-with a path and never fails the request. Limits use JSONata's own `timeout: 50` and `stack: 100` options: JSONata
+with a path and never fails the request. Limits use JSONata's own `timeout: 1000` and `stack: 100` options; the
+timebox is wall-clock, so evaluations run one at a time process-wide (otherwise interleaved awaits spend each other's
+budget) and the limit is a runaway guard, not a latency target. Known PoC gap: one slow built-in call (e.g. a huge
+`$sort`) isn't interrupted and blocks other requests while it runs. JSONata
 checks them each time it enters an AST node, so a runaway loop is stopped even though evaluation is async (a
 `Promise.race` timer could never fire while the loop starves the event loop). JSONata trampolines tail calls, so
 only non-tail recursion reaches the depth limit; endless tail loops end at the timeout instead.

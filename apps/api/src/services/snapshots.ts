@@ -75,7 +75,7 @@ export function createSnapshotService(deps: { db: Db; resolver: Resolver; events
       device: DeviceRow, definitionId: string, screen: string, params: ScreenParams,
     ): Promise<ScreenSnapshot | undefined> {
       const published = db.getPublished(definitionId);
-      if (!published || published.userId !== device.userId || !published.content.screens?.[screen]) return undefined;
+      if (!published || published.userId !== device.userId || !Object.hasOwn(published.content.screens ?? {}, screen)) return undefined;
       const user = db.getUser(device.userId)!;
       const { snapshot, issues } = await resolver.resolveScreen({
         definition: published.content, version: published.version, user, data: "live", screen, params,

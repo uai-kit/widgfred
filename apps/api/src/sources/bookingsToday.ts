@@ -66,9 +66,14 @@ export interface BookingsSourceDeps {
   webAppUrl: string;
   serviceToken: string;
   fetch: typeof fetch;
+  /**
+   * Upper bound for one upstream call. A hung web app must fail the resolve, not hang it: the source cache
+   * shares in-flight promises, so one stuck call would otherwise stall every resolve and webhook for that key.
+   */
+  timeoutMs: number;
 }
 
-export function createBookingsTodaySource({ webAppUrl, serviceToken, fetch }: BookingsSourceDeps): DataSource {
+export function createBookingsTodaySource({ webAppUrl, serviceToken, fetch, timeoutMs }: BookingsSourceDeps): DataSource {
   return {
     ref: "ds_bookings_today",
     title: "Bookings today",
@@ -84,6 +89,7 @@ export function createBookingsTodaySource({ webAppUrl, serviceToken, fetch }: Bo
       // *on whose behalf*, so the web app applies that user's permissions (never a global view).
       const res = await fetch(`${webAppUrl}/api/hotels/${encodeURIComponent(hotelId)}/bookings/today`, {
         headers: { Authorization: `Bearer ${serviceToken}`, "X-Acting-User": user.id },
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`web app answered ${res.status}`);
       return res.json();

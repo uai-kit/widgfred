@@ -23,7 +23,9 @@ export interface ServiceDeps {
 export function createServices(deps: ServiceDeps) {
   const { config, db, clock } = deps;
   const events = createEventLog(db, clock);
-  const sources = createSources({ webAppUrl: config.webAppUrl, serviceToken: config.serviceToken, fetch: deps.fetch, clock });
+  const sources = createSources({
+    webAppUrl: config.webAppUrl, serviceToken: config.serviceToken, fetch: deps.fetch, timeoutMs: config.sourceTimeoutMs, clock,
+  });
   const resolver = createResolver({ sources, clock });
   const dispatcher = createPushDispatcher({
     db, events, clock,

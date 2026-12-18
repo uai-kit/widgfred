@@ -15,6 +15,8 @@ export interface Config {
   serviceToken: string;
   webAppUrl: string;
   pushMinIntervalSeconds: number;
+  /** Upper bound for one data-source call to the web app. */
+  sourceTimeoutMs: number;
   /** Present only when all four APNS_* variables are set; otherwise the log transport is used. */
   apns?: ApnsConfig;
 }
@@ -32,6 +34,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     serviceToken: env.SERVICE_TOKEN ?? "dev-service-token",
     webAppUrl: (env.WEB_APP_URL ?? `${publicApiUrl}/mock-webapp`).replace(/\/+$/, ""),
     pushMinIntervalSeconds: Number(env.PUSH_MIN_INTERVAL_SECONDS ?? 10),
+    sourceTimeoutMs: Number(env.SOURCE_TIMEOUT_MS ?? 5000),
     apns: keyPath && keyId && teamId && bundleId ? { keyPath, keyId, teamId, bundleId } : undefined,
   };
 }

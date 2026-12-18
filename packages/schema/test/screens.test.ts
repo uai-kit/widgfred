@@ -42,6 +42,12 @@ describe("open (tap → full screen)", () => {
     expect(parseOpenUrl(url)).toEqual({ definitionId: "wd_1", screen: "article", params: { id: "a 1/ü", n: 3 } });
     expect(parseOpenUrl("widgfred://pair?code=X")).toBeUndefined();
   });
+
+  it("rejects ids that are not plain identifiers (deep links can come from any page)", () => {
+    expect(parseOpenUrl("widgfred://open?definition=..%2F..%2Fdevice&screen=article")).toBeUndefined();
+    expect(parseOpenUrl("widgfred://open?definition=wd_1&screen=a%2Fb")).toBeUndefined();
+    expect(parseOpenUrl("widgfred://open?definition=wd_3f2a-1&screen=article_2")).toBeDefined();
+  });
 });
 
 describe("repeat (lists from data)", () => {

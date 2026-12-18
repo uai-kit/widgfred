@@ -110,7 +110,7 @@ export function deviceRoutes(s: Services) {
     const definitionId = c.req.param("definitionId");
     const screen = c.req.param("screen");
     const published = s.db.getPublished(definitionId);
-    if (!published || published.userId !== device.userId || !published.content.screens?.[screen]) throw notFound("screen");
+    if (!published || published.userId !== device.userId || !Object.hasOwn(published.content.screens ?? {}, screen)) throw notFound("screen");
 
     let params: unknown = {};
     const raw = c.req.query("params");

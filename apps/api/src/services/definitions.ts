@@ -60,8 +60,9 @@ export function createDefinitionService(deps: {
     events.record("definition.published", { definitionId: content.id, detail: { version } });
 
     // A failing live resolve is logged by the snapshot service and keeps the previous snapshot; it doesn't undo the publish.
-    await snapshots.refresh(user, { definitionId: content.id, userId: user.id, version, content: published });
-    pipeline.notifyDevices(user, content.id, "definition.published");
+    const { changed } = await snapshots.refresh(user, { definitionId: content.id, userId: user.id, version, content: published });
+    // Push only when a render tree changed: an identical republish would cost iOS push budget for a 304.
+    if (changed.length > 0) pipeline.notifyDevices(user, content.id, "definition.published");
     return version;
   }
 

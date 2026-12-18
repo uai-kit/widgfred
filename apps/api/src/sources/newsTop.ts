@@ -113,7 +113,7 @@ function sample(): NewsTop {
   return { source: NEWS_SOURCE_NAME, items };
 }
 
-export function createNewsTopSource({ webAppUrl, serviceToken, fetch }: BookingsSourceDeps): DataSource {
+export function createNewsTopSource({ webAppUrl, serviceToken, fetch, timeoutMs }: BookingsSourceDeps): DataSource {
   return {
     ref: "ds_news_top",
     title: "News: top stories",
@@ -128,6 +128,7 @@ export function createNewsTopSource({ webAppUrl, serviceToken, fetch }: Bookings
       // Same acting-user pattern as bookings: service credential + who we act for.
       const res = await fetch(`${webAppUrl}/api/news/${encodeURIComponent(section)}`, {
         headers: { Authorization: `Bearer ${serviceToken}`, "X-Acting-User": user.id },
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`web app answered ${res.status}`);
       const body = (await res.json()) as { items?: Story[] };
