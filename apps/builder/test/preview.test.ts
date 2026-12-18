@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import * as lucide from "lucide-react";
 import { ICONS, REFERENCE_DEVICES, SnapshotSchema, TEMPLATES, type Node, type Snapshot } from "@widgfred/schema";
 import { describe, expect, it } from "vitest";
-import { ICON_COMPONENTS, WidgetPreview, arcPath, chartGeometry } from "../src/preview/index.ts";
+import { ICON_COMPONENTS, NodeView, WidgetPreview, arcPath, chartGeometry } from "../src/preview/index.ts";
 import { flexItemStyle, gaugeFraction, paddingCss } from "../src/preview/style.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "..", "packages", "schema", "fixtures", "snapshots");
@@ -123,5 +123,50 @@ describe("style helpers", () => {
     expect(g.line.startsWith("M")).toBe(true);
     expect(arcPath(0.5)).toMatch(/^M [\d.]+ [\d.]+ A 40 40 0 0 1/);
     expect(arcPath(1)).toContain(" 1 1 ");
+  });
+});
+
+describe("a framed stack with a Spacer fills its frame (as in SwiftUI)", () => {
+  const render = (node: Node) => renderToString(createElement(NodeView, { node, path: "/r", axis: "column" }));
+  const innerOf = (html: string) => html.match(/<div data-path="\/r"[^>]*>(<div style="[^"]*")/)?.[1] ?? "";
+  it("HStack with a Spacer grows across its frame", () => {
+    const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer" }, { type: "Text", text: "1" }] } as unknown as Node;
+    expect(innerOf(render(row))).toMatch(/flex:1 1 auto/);
+  });
+  it("VStack with a Spacer grows down its frame", () => {
+    const col = { type: "VStack", frame: { maxHeight: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer" }] } as unknown as Node;
+    expect(innerOf(render(col))).toMatch(/align-self:stretch/);
+  });
+  it("flexibility comes up from a nested stack holding a Spacer", () => {
+    const col = { type: "VStack", frame: { maxWidth: "infinity" }, children: [{ type: "HStack", children: [{ type: "Text", text: "a" }, { type: "Spacer" }] }] } as unknown as Node;
+    expect(innerOf(render(col))).toMatch(/flex:1 1 auto/);
+  });
+  it("a hidden Spacer doesn't count", () => {
+    const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer", hidden: true }] } as unknown as Node;
+    expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
+  });
+  it("an unframed stack holding a Spacer also grows in its parent, so the Spacer pushes", () => {
+    const row = { type: "HStack", children: [{ type: "Text", text: "a" }, { type: "Spacer" }, { type: "Text", text: "1" }] } as unknown as Node;
+    expect(render(row)).toMatch(/^<div data-path="\/r"[^>]*style="[^"]*align-self:stretch/); // column parent: stretch across
+  });
+  it("a stack with missing children doesn't crash the preview", () => {
+    expect(() => render({ type: "VStack", frame: { maxWidth: "infinity" } } as unknown as Node)).not.toThrow();
+    expect(() => render({ type: "HStack" } as unknown as Node)).not.toThrow();
+  });
+  it("a stack without a Spacer keeps its content size", () => {
+    const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }] } as unknown as Node;
+    expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
+  });
+});
+
+describe("in a row, short text keeps its width and long text truncates first (as in SwiftUI)", () => {
+  const render = (node: Node) => renderToString(createElement(NodeView, { node, path: "/r", axis: "row" }));
+  const shrinkOf = (text: string) => Number(render({ type: "Text", text, lineLimit: 1 } as unknown as Node).match(/flex-shrink:(\d+(?:\.\d+)?)/)?.[1] ?? 1);
+  it("a short value barely shrinks next to a long title, but short labels alone can still compress", () => {
+    expect(shrinkOf("1525")).toBeGreaterThan(0); // never 0: a row of short labels must still fit, as in SwiftUI
+    expect(shrinkOf("1525")).toBeLessThanOrEqual(0.05);
+    expect(shrinkOf("123456789012")).toBeLessThanOrEqual(0.05);
+    expect(shrinkOf("1234567890123")).toBe(1);
+    expect(shrinkOf("Bill C-22's passage is a generational mistake")).toBe(1);
   });
 });

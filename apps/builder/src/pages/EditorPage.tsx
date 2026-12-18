@@ -1,10 +1,11 @@
-import { DEFAULT_DEVICE_ID, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
+import { DEFAULT_DEVICE_ID, type AuthoredNode, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
 import { ArrowLeft, Check, CircleAlert, Cloud, History, Loader2, Rocket } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type DefinitionVersion, type ScreenParams, type SecretInfo, type SourceInfo } from "../api.ts";
 import { ColorField, Popover, Toggle } from "../editor/controls.tsx";
 import { DefinitionSettings } from "../editor/DefinitionSettings.tsx";
 import { LayerTree } from "../editor/LayerTree.tsx";
+import { ListModal } from "../editor/ListModal.tsx";
 import { defaultNode, FAMILY_NAMES } from "../editor/nodeSpec.ts";
 import { PreviewPane, type PreviewPrefs } from "../editor/PreviewPane.tsx";
 import { PropertyPanel, PropField } from "../editor/PropertyPanel.tsx";
@@ -14,6 +15,7 @@ import {
 } from "../lib/definition.ts";
 import { addScreen, deleteScreen, renameScreen, screenIds, type ScreenStarter } from "../lib/screens.ts";
 import { timeAgo } from "../lib/format.ts";
+import { listAnchor } from "../lib/listNode.ts";
 import { flattenScope, scopeForNode } from "../lib/scope.ts";
 import { duplicateNode, insertNear, moveNode, parsePointer, removeNode, setAt, toPointer, type Path } from "../lib/tree.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
@@ -59,6 +61,9 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   const [save, setSave] = useState<SaveState>({ state: "saved" });
   const [publishing, setPublishing] = useState(false);
   const [publishIssues, setPublishIssues] = useState<ValidationIssue[] | null>(null);
+  /** The "Add a list" window: where the list goes, and the list to start with (from "Show as list"). */
+  const [listModal, setListModal] = useState<{ anchor: Path; items?: string; uid: number }>();
+  const listUid = useRef(0);
 
   // ---------------------------------------------------------------------------------------- loading
   const loadDefinition = useCallback(async () => {
@@ -252,6 +257,31 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
     update(() => r.root);
     select(r.path);
   };
+  // ---------------------------------------------------------------------------------------- lists
+  const openList = (anchor: Path, items?: string) => setListModal({ anchor, items, uid: ++listUid.current });
+  /** "Show as list" in a data tree: into the selected container, else the root of what is being edited. */
+  const showListFrom = (items: string) => {
+    if (!def) return;
+    const anchor = listAnchor(def, selectedPath, rootPath);
+    if (!anchor) {
+      toast.push("info", "There is nowhere to put a list here. Select a Column, Row or Layers layer first, then press Add → List.");
+      return;
+    }
+    openList(anchor, items);
+  };
+  const addList = (node: AuthoredNode) => {
+    if (!def || !listModal) return;
+    const r = insertNear(def, listModal.anchor, node);
+    if (!r) {
+      toast.push("info", "Select a Column, Row or Layers layer first, then add the list into it.");
+      return;
+    }
+    update(() => r.root);
+    select(r.path);
+    setRightTab("design");
+    setListModal(undefined);
+  };
+
   const remove = () => {
     if (!def) return;
     const r = removeNode(def, selectedPath);
@@ -377,6 +407,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             selected={selectedPath}
             onSelect={select}
             onAdd={add}
+            onAddList={() => openList(selectedPath)}
             onDelete={remove}
             onMove={move}
             onDuplicate={duplicate}
@@ -485,7 +516,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                 )}
               </>
             )}
-            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} secrets={secrets} secretsError={secretsError} issues={preview.issues} onChange={(d) => update(() => d)} />}
+            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} secrets={secrets} secretsError={secretsError} issues={preview.issues} onChange={(d) => update(() => d)} onShowList={showListFrom} />}
             {rightTab === "json" && (
               <Suspense fallback={<div className="pad"><Spinner label="Loading editor…" /></div>}>
                 <JsonView value={def} onApply={applyJson} />
@@ -507,6 +538,13 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             }}
           />
         </Modal>
+      )}
+      {listModal && (
+        <ListModal
+          key={listModal.uid} def={def} anchor={listModal.anchor} scope={preview.scope} baseFields={scopeFields} initialItems={listModal.items}
+          onAdd={addList} onClose={() => setListModal(undefined)}
+          onOpenData={() => { setListModal(undefined); setRightTab("settings"); }}
+        />
       )}
       {confirmDialog}
     </div>

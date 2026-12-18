@@ -6,6 +6,16 @@ export const MAX_KEYS = 100;
 
 export const isContainer = (v: unknown): v is object => v !== null && typeof v === "object";
 
+/** A list whose items are objects (so each can be a row): the only rows that offer "Show as list". */
+export function isObjectList(v: unknown): boolean {
+  return Array.isArray(v) && v.length > 0 && v[0] !== null && typeof v[0] === "object" && !Array.isArray(v[0]);
+}
+
+/** A list that can become a list in the layout: a list of objects, not one inside a single item (`items[0].parts`). */
+export function isListablePath(path: string, v: unknown): boolean {
+  return isObjectList(v) && !path.includes("[");
+}
+
 export const childrenOf = (v: object): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : Object.values(v).slice(0, MAX_KEYS));
 
 export interface Entry {
@@ -64,13 +74,16 @@ export interface NavResult {
   setOpen?: boolean;
   /** Copy the current row's binding. */
   copy?: boolean;
+  /** Show the current row's list in the layout. */
+  showList?: boolean;
 }
 
 /**
  * What a key does on the row `current` (WAI-ARIA tree pattern). Enter/Space copy the binding when the tree is
- * copyable, and otherwise open or close an expandable row.
+ * copyable, and otherwise open or close an expandable row. `L` shows a list of objects as a list in the layout, when
+ * `canShowList` (the tree was given that action).
  */
-export function navigate(rows: readonly TreeRow[], current: string, key: string, copyable: boolean): NavResult {
+export function navigate(rows: readonly TreeRow[], current: string, key: string, copyable: boolean, canShowList = false): NavResult {
   const index = rows.findIndex((r) => r.path === current);
   const row = rows[index];
   if (!row) return {};
@@ -90,6 +103,9 @@ export function navigate(rows: readonly TreeRow[], current: string, key: string,
     case " ":
       if (copyable) return { copy: true };
       return row.expandable ? { setOpen: !row.open } : {};
+    case "l":
+    case "L":
+      return canShowList && isListablePath(row.path, row.value) ? { showList: true } : {};
     default: return {};
   }
 }

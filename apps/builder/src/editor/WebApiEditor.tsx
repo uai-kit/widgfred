@@ -37,6 +37,10 @@ interface Props {
   issues?: readonly ValidationIssue[];
   /** Goes up each time the user presses a blocked Save: the first field with a problem gets focus. */
   attempt?: number;
+  /** "Show as list" on a list in the result. Only given when the source is saved and unchanged. */
+  onShowList?: (path: string) => void;
+  /** Why "Show as list" isn't available (shown under the result when `onShowList` is missing). */
+  listHint?: string;
 }
 
 /** A disclosure that can't be closed while `forceOpen` (it holds a problem the user has to see). */
@@ -63,7 +67,7 @@ const Counter = ({ n, max }: { n: number; max: number }) => (
   <span className={n > max ? "help-error" : undefined}>{n} / {max} characters</span>
 );
 
-export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef, issues, attempt = 0 }: Props) {
+export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef, issues, attempt = 0, onShowList, listHint }: Props) {
   const [urlTouched, setUrlTouched] = useState(false);
   // A blocked Save (from the modal) or a blocked Test request (from the panel) leads to the first problem.
   const [testAttempts, setTestAttempts] = useState(0);
@@ -165,7 +169,7 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
         </Disclosure>
       </div>
 
-      <ResponsePanel draft={draft} check={check} onChange={onChange} onBlocked={() => setTestAttempts((n) => n + 1)} />
+      <ResponsePanel draft={draft} check={check} onChange={onChange} onBlocked={() => setTestAttempts((n) => n + 1)} onShowList={onShowList} listHint={listHint} />
     </>
   );
 }
@@ -174,8 +178,9 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
 
 const ID_OK = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-function ResponsePanel({ draft, check, onChange, onBlocked }: {
+function ResponsePanel({ draft, check, onChange, onBlocked, onShowList, listHint }: {
   draft: HttpDraft; check: DraftCheck; onChange: (d: HttpDraft) => void; onBlocked: () => void;
+  onShowList?: (path: string) => void; listHint?: string;
 }) {
   const headingId = useId();
   const [test, setTest] = useState<TestState>({ state: "idle" });
@@ -261,7 +266,13 @@ function ResponsePanel({ draft, check, onChange, onBlocked }: {
               {tab === "result" ? (
                 result.output === undefined
                   ? <div className="help">Your reshape returned nothing.</div>
-                  : <JsonTree value={result.output} rootPath={draft.name.trim() || "data"} copyable={!stale} />
+                  : (
+                    <>
+                      {/* A stale result describes an older request, so it can't be turned into a list either. */}
+                      <JsonTree value={result.output} rootPath={draft.name.trim() || "data"} copyable={!stale} onShowList={stale ? undefined : onShowList} />
+                      {!stale && !onShowList && listHint && <div className="help" data-hint="show-list">{listHint}</div>}
+                    </>
+                  )
               ) : (
                 <>
                   {draft.transform.trim() !== "" && <div className="help">This is the data before your reshape, so these names can’t be used in bindings.</div>}

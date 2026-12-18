@@ -36,7 +36,10 @@ npx vitest run apps/builder                      # tests (node environment, no D
 ### The editor
 
 - **Layers (left).** Select a node, **Add** from a palette (a node is added inside a selected Column/Row/Layers, or after any other
-  node), move up/down, duplicate, delete. Containers start with one child so they are visible.
+  node), move up/down, duplicate, delete. Containers start with one child so they are visible. **Add → Data → List** opens *Add a list*:
+  pick a list from the data (or type an expression), how many to show (widgets start at 5, screens at All), which fields a row shows
+  (Title, Detail, Value, suggested from the first item), what to call each item (`item`, or `item2` inside another repeat), with a small
+  sketch of the first rows. It inserts a Column that repeats one row (`lib/listNode.ts`). Without a list it explains where to add data.
 - **Canvas (center).** Family tabs (Small/Medium/Large) with **Add size** (copy from another size). Reference device, light/dark,
   sample/live data, 1×/2×, this size / all sizes, "Show privacy" debug outlines. Click a node in the preview to select it; click a
   check under the canvas to jump to its layer. Re-resolves through `POST /v1/builder/preview` 300 ms after the last edit.
@@ -50,7 +53,8 @@ npx vitest run apps/builder                      # tests (node environment, no D
   (ScrollView) only while editing a screen.
   - **On tap** (every layer): *Nothing* or *Open screen* + a screen picker + name/value params. Values take `{{ bindings }}` through the
     usual bind picker; inside a screen the picker also offers `params.<name>`.
-  - **Repeat for each** (Column, Row, Scrolling column): items binding (the picker lists only arrays when the data is known), the name
+  - **Repeat for each** (Column, Row, Scrolling column), shown at the top of the panel as a call to action ("Repeat for each item in a list")
+    or, once set, as a summary ("Repeats for each item in result.data.items (max 5)"); the layer tree labels it `List · <items>`. It holds: items binding (the picker lists only arrays when the data is known), the name
     to call each one (default `item`) and a maximum. The picker of every layer inside then offers `item.<field>` (fields come from the
     first element of the list in the preview scope) and `index`.
   - **Preview.** A screen renders in an iPhone-sized frame (the device's `screen` size, scaled to fit) with a status bar, a navigation
@@ -89,7 +93,9 @@ never the phone (contract: [`docs/api.md`](../../docs/api.md#web-api-sources-bui
   lists show their first 20 items). Each row is one tab stop: click or Enter/Space copies its binding, e.g.
   `{{ weather.current.temperature_2m }}`; →/← open and close groups. If the browser refuses clipboard access, the tree says so. Names that
   are not identifiers get JSONata backticks (``{{ weather.`temperature_2m max` }}``) and list items use `[0]`. Copy a list's name to use
-  it in a layer's **Repeat**. The raw tab only copies when there is no reshape, since its names would not exist in bindings.
+  it in a layer's **Repeat**. A list of objects also has **Show as list** (a pointer-only button, out of the tab order; keyboard and
+  screen-reader users press **L** on the row, which announces it). It closes the source window and opens *Add a list* for that list,
+  inserting into the selected container, else the root. Only offered for a saved, unchanged source and a result that isn't stale. The raw tab only copies when there is no reshape, since its names would not exist in bindings.
 - **Stale results.** Changing the URL, a header or the reshape after a test dims the result with *Inputs changed — test again* and disables
   **Use as sample data** until you test again (`requestSignature` / `isStale`).
 - **Sample data.** **Use as sample data** puts the raw response in the draft as `sample` when its JSON is at most 64 KB (otherwise

@@ -21,9 +21,13 @@ interface Props {
   issues?: readonly ValidationIssue[];
   /** Goes up each time the user presses a blocked Save: focus moves to the first field with a problem. */
   attempt?: number;
+  /** "Show as list" on a list in the sample. Only given when the source is saved and unchanged. */
+  onShowList?: (path: string) => void;
+  /** Why "Show as list" isn't available (shown under the sample when `onShowList` is missing). */
+  listHint?: string;
 }
 
-export function RegisteredEditor({ draft, check, info, loading, originalName, onChange, issues, attempt = 0 }: Props) {
+export function RegisteredEditor({ draft, check, info, loading, originalName, onChange, issues, attempt = 0, onShowList, listHint }: Props) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (attempt > 0) focusFirstInvalid(root.current);
@@ -70,7 +74,8 @@ export function RegisteredEditor({ draft, check, info, loading, originalName, on
         <div className="field">
           <div className="field-head"><label>What you get back</label><span className="muted small">example</span></div>
           <p className="help">These are the fields you can use in your widget, like <code>{`{{ ${name}.<field> }}`}</code>.</p>
-          <div className="source-sample"><JsonTree value={info.sample} rootPath={name} openDepth={2} copyable={false} /></div>
+          <div className="source-sample"><JsonTree value={info.sample} rootPath={name} openDepth={2} copyable={false} onShowList={onShowList} /></div>
+          {!onShowList && listHint && <div className="help" data-hint="show-list">{listHint}</div>}
         </div>
       )}
     </div>

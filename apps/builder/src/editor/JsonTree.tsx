@@ -2,11 +2,14 @@
 // visible rows, → opens a group (or moves into it), ← closes it (or moves to its parent), Home / End jump to the ends.
 // Enter / Space copy the binding `{{ path }}` of the row, or, when the tree isn't copyable, open / close the row. A
 // click does the same; the chevron always opens / closes. Every mode is keyboard and screen-reader operable.
-import { ChevronDown, ChevronRight } from "lucide-react";
+// With `onShowList`, a list of objects also gets a "Show as list" button. The button is for the pointer: it is out of the
+// tab order (so the tree stays ONE tab stop) and hidden from assistive tech; keyboard and screen-reader users press L on
+// the row instead, which the row announces in its description.
+import { ChevronDown, ChevronRight, List } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { bindingOf } from "../lib/httpSource.ts";
 import {
-  childrenOf, entriesOf, initialOpen, isContainer, MAX_ITEMS, MAX_KEYS, navigate, visibleRows,
+  childrenOf, entriesOf, initialOpen, isContainer, isListablePath, isObjectList, MAX_ITEMS, MAX_KEYS, navigate, visibleRows,
 } from "../lib/jsonTreeNav.ts";
 import { copyToClipboard } from "../ui/clipboard.ts";
 
@@ -20,6 +23,8 @@ interface Props {
   openDepth?: number;
   /** When false the tree is read-only: rows can still be browsed and opened, but not copied. */
   copyable?: boolean;
+  /** Lists of objects get a "Show as list" action (button, and the L key). Leave out when it can't be used. */
+  onShowList?: (path: string) => void;
 }
 
 /** Up to this many visible rows, the first two levels open on their own. */
@@ -48,9 +53,10 @@ interface NodeProps {
   open: ReadonlySet<string>;
   active: string;
   copyable: boolean;
+  showList: boolean;
 }
 
-function Node({ label, path, value, depth, open, active, copyable }: NodeProps) {
+function Node({ label, path, value, depth, open, active, copyable, showList }: NodeProps) {
   const container = isContainer(value);
   const isArr = Array.isArray(value);
   const total = container ? (isArr ? value.length : Object.keys(value).length) : 0;
@@ -62,12 +68,14 @@ function Node({ label, path, value, depth, open, active, copyable }: NodeProps) 
   const binding = bindingOf(path);
   const text = container ? summary : preview(value);
   const acts = copyable || expandable;
+  const listable = showList && isListablePath(path, value);
+  const listHint = listable ? ". Press L to show this list in your layout" : "";
 
   return (
     <div
       className="jt-item" role="treeitem" data-path={path} tabIndex={path === active ? 0 : -1}
       aria-level={depth + 1} aria-expanded={expandable ? isOpen : undefined}
-      aria-label={copyable ? `${label}: ${text}. Copy ${binding}` : `${label}: ${text}`}
+      aria-label={(copyable ? `${label}: ${text}. Copy ${binding}` : `${label}: ${text}`) + listHint}
       title={copyable ? `Copy ${binding}` : undefined}
     >
       <div className={`jt-row${acts ? " jt-row-act" : ""}`}>
@@ -78,11 +86,16 @@ function Node({ label, path, value, depth, open, active, copyable }: NodeProps) 
         {container
           ? <span className="jt-sum">{summary}</span>
           : <span className={`jt-val jt-${kind}`}>{preview(value)}</span>}
+        {listable && (
+          <button type="button" className="jt-list-btn" tabIndex={-1} aria-hidden="true" data-show-list={path} onMouseDown={(e) => e.preventDefault()}>
+            <List size={11} /> Show as list
+          </button>
+        )}
       </div>
       {isOpen && (
         <div className="jt-children" role="group">
           {entriesOf(value, path).map((e) => (
-            <Node key={e.path} label={e.label} path={e.path} value={e.value} depth={depth + 1} open={open} active={active} copyable={copyable} />
+            <Node key={e.path} label={e.label} path={e.path} value={e.value} depth={depth + 1} open={open} active={active} copyable={copyable} showList={showList} />
           ))}
           {total > limit && <div className="jt-more">+{total - limit} more</div>}
         </div>
@@ -93,7 +106,7 @@ function Node({ label, path, value, depth, open, active, copyable }: NodeProps) 
 
 type Status = { kind: "copied" | "failed"; text: string };
 
-export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props) {
+export function JsonTree({ value, rootPath, openDepth, copyable = true, onShowList }: Props) {
   const [status, setStatus] = useState<Status>();
   const [open, setOpen] = useState(() => initialOpen(value, rootPath, openDepth ?? defaultOpenDepth(value)));
   const [focused, setFocused] = useState(rootPath);
@@ -132,15 +145,22 @@ export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props)
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const path = pathOf(e.target);
     if (path === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
-    const r = navigate(rows, path, e.key, copyable);
-    if (r.focus === undefined && r.setOpen === undefined && !r.copy) return;
+    const r = navigate(rows, path, e.key, copyable, !!onShowList);
+    if (r.focus === undefined && r.setOpen === undefined && !r.copy && !r.showList) return;
     e.preventDefault();
+    if (r.showList) return onShowList?.(path);
     if (r.focus !== undefined) focusRow(r.focus);
     if (r.setOpen !== undefined) toggle(path, r.setOpen);
     if (r.copy) onCopy(path);
   };
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const listBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-show-list]");
+    if (listBtn) {
+      e.stopPropagation();
+      onShowList?.(listBtn.dataset.showList!);
+      return;
+    }
     const row = (e.target as HTMLElement).closest(".jt-row");
     const item = row?.parentElement;
     const path = item ? pathOf(item) : undefined;
@@ -152,6 +172,7 @@ export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props)
   };
 
   const hasList = copyable && containsArray(value);
+  const showListHelp = onShowList && containsObjectList(value);
   return (
     <div className="json-tree">
       <div
@@ -159,7 +180,7 @@ export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props)
         onKeyDown={onKeyDown} onClick={onClick}
         onFocus={(e) => { const p = pathOf(e.target); if (p !== undefined) setFocused(p); }}
       >
-        <Node label={rootPath} path={rootPath} value={value} depth={0} open={open} active={active} copyable={copyable} />
+        <Node label={rootPath} path={rootPath} value={value} depth={0} open={open} active={active} copyable={copyable} showList={!!onShowList} />
       </div>
       <div className="jt-status" role="status" aria-live="polite">
         {status?.kind === "copied" ? (
@@ -167,7 +188,12 @@ export function JsonTree({ value, rootPath, openDepth, copyable = true }: Props)
         ) : status?.kind === "failed" ? (
           <span className="jt-failed">Couldn’t copy to the clipboard. Type <code>{status.text}</code> by hand instead.</span>
         ) : copyable ? (
-          <span className="help">Click a row to copy its binding.{hasList && " For a list, copy its name and use it in a list’s Repeat."}</span>
+          <span className="help">
+            Click a row to copy its binding.
+            {showListHelp ? " On a list, press Show as list (or the L key) to add it to your layout." : hasList && " For a list, copy its name and use it in a list’s Repeat."}
+          </span>
+        ) : showListHelp ? (
+          <span className="help">On a list, press Show as list (or the L key) to add it to your layout.</span>
         ) : null}
       </div>
     </div>
@@ -178,4 +204,10 @@ function containsArray(v: unknown, depth = 0): boolean {
   if (Array.isArray(v)) return true;
   if (!isContainer(v) || depth > 3) return false;
   return Object.values(v).slice(0, MAX_KEYS).some((x) => containsArray(x, depth + 1));
+}
+
+function containsObjectList(v: unknown, depth = 0): boolean {
+  if (isObjectList(v)) return true;
+  if (!isContainer(v) || Array.isArray(v) || depth > 3) return false;
+  return Object.values(v).slice(0, MAX_KEYS).some((x) => containsObjectList(x, depth + 1));
 }

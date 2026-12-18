@@ -5,7 +5,7 @@ import { useState } from "react";
 import { canMove, childrenOf, getAt, isChildPath, isContainerType, nodeSummary, toPointer, type Path } from "../lib/tree.ts";
 import { Popover } from "./controls.tsx";
 import { FALLBACK_NODE_ICON, NODE_ICONS } from "./nodeIcons.ts";
-import { paletteFor } from "./nodeSpec.ts";
+import { DATA_PALETTE, paletteFor, type DataPaletteEntry, type PaletteEntry } from "./nodeSpec.ts";
 
 interface Props {
   definition: unknown;
@@ -13,6 +13,8 @@ interface Props {
   selected: Path;
   onSelect: (p: Path) => void;
   onAdd: (type: NodeType) => void;
+  /** "List" in the Add menu: opens the window that builds a list from the user's data. */
+  onAddList?: () => void;
   onDelete: () => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
@@ -20,7 +22,7 @@ interface Props {
   inScreen?: boolean;
 }
 
-export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onDelete, onMove, onDuplicate, inScreen = false }: Props) {
+export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onAddList, onDelete, onMove, onDuplicate, inScreen = false }: Props) {
   const palette = paletteFor(inScreen);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (p: Path) =>
@@ -64,7 +66,7 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onD
           )}
           <Icon size={14} className="layer-icon" />
           <span className="layer-type">{String(node.type)}</span>
-          {summary && <span className="layer-summary">{summary}</span>}
+          {summary && <span className="layer-summary" title={summary}>{summary}</span>}
           {isContainerType(node.type) && kids.length === 0 && <span className="layer-summary">(empty)</span>}
           {node.repeat !== undefined && <Repeat size={12} className="layer-flag" aria-label="repeats" />}
           {node.open !== undefined && <MousePointerClick size={12} className="layer-flag" aria-label="opens a screen" />}
@@ -81,28 +83,12 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onD
       <div className="layers-toolbar">
         <Popover
           wide
-          trigger={(_, t) => <button type="button" className="btn btn-primary btn-small" onClick={t}><Plus size={14} /> Add</button>}
+          trigger={(_, t) => <button type="button" className="btn btn-primary btn-small" data-add-layer="" onClick={t}><Plus size={14} /> Add</button>}
         >
           {(close) => (
-            <div className="palette">
-              <div className="palette-target muted small">{target ? `Adds ${target}` : "Select a column, row or layer to add into"}</div>
-              {(["Layout", "Content", "Shapes"] as const).map((g) => (
-                <div key={g} className="palette-group">
-                  <div className="palette-title">{g}</div>
-                  <div className="palette-items">
-                    {palette.filter((p) => p.group === g).map((p) => {
-                      const Icon = NODE_ICONS[p.type] ?? FALLBACK_NODE_ICON;
-                      return (
-                        <button key={p.type} type="button" className="palette-item" disabled={!target} title={p.hint} onClick={() => { onAdd(p.type); close(); }}>
-                          <Icon size={16} />
-                          <span>{p.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Palette
+              palette={palette} dataPalette={onAddList ? DATA_PALETTE : []} target={target} onAdd={onAdd} onAddList={onAddList ?? (() => {})} close={close}
+            />
           )}
         </Popover>
         <div className="spacer" />
@@ -112,6 +98,46 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onD
         <button type="button" className="icon-btn icon-danger" title="Delete" aria-label="Delete" disabled={!canChild} onClick={onDelete}><Trash2 size={15} /></button>
       </div>
       <ul className="layer-list" role="tree">{row(rootPath, 0)}</ul>
+    </div>
+  );
+}
+
+/** The contents of the Add menu: Data first (List), then the node types by group. */
+export function Palette({ palette, dataPalette, target, onAdd, onAddList, close }: {
+  palette: PaletteEntry[];
+  dataPalette: DataPaletteEntry[];
+  /** "inside VStack", "after the selected layer", or "" when nothing can take a new layer. */
+  target: string;
+  onAdd: (type: NodeType) => void;
+  onAddList: () => void;
+  close: () => void;
+}) {
+  const groups: { name: string; entries: { type: string; label: string; hint: string }[] }[] = [
+    { name: "Data", entries: dataPalette },
+    ...(["Layout", "Content", "Shapes"] as const).map((g) => ({ name: g, entries: palette.filter((p) => p.group === g) })),
+  ].filter((g) => g.entries.length > 0);
+  return (
+    <div className="palette">
+      <div className="palette-target muted small">{target ? `Adds ${target}` : "Select a column, row or layer to add into"}</div>
+      {groups.map((g) => (
+        <div key={g.name} className="palette-group">
+          <div className="palette-title">{g.name}</div>
+          <div className="palette-items">
+            {g.entries.map((p) => {
+              const Icon = NODE_ICONS[p.type] ?? FALLBACK_NODE_ICON;
+              return (
+                <button
+                  key={p.type} type="button" className="palette-item" disabled={!target} title={p.hint}
+                  onClick={() => { if (p.type === "List") onAddList(); else onAdd(p.type as NodeType); close(); }}
+                >
+                  <Icon size={16} />
+                  <span>{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

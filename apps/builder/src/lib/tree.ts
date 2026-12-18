@@ -81,17 +81,29 @@ export function insertChild<T>(root: T, parent: Path, node: unknown, index?: num
 }
 
 /**
+ * Where a node added at `selected` would go: inside it when it is a container, otherwise right after it (`index`).
+ * Null when there is nowhere to put it (a non-container root).
+ */
+export function insertionPoint(root: unknown, selected: Path): { parent: Path; index: number | undefined } | null {
+  const sel = getAt(root, selected);
+  if (isContainerType((sel as { type?: unknown } | undefined)?.type)) {
+    // Layouts often end with Spacers that push content up; adding after them would push the new node out of view.
+    const kids = childrenOf(sel);
+    let index = kids.length;
+    while (index > 0 && (kids[index - 1] as { type?: unknown } | undefined)?.type === "Spacer") index--;
+    return { parent: selected, index: index === kids.length ? undefined : index };
+  }
+  if (isChildPath(selected)) return { parent: parentPath(parentPath(selected)), index: (selected[selected.length - 1] as number) + 1 };
+  return null;
+}
+
+/**
  * Adds a node relative to the selection: inside it when it is a container, otherwise right after it.
  * Returns null when there is nowhere to put it (a non-container root).
  */
 export function insertNear<T>(root: T, selected: Path, node: unknown): EditResult<T> | null {
-  const sel = getAt(root, selected);
-  if (isContainerType((sel as { type?: unknown } | undefined)?.type)) return insertChild(root, selected, node);
-  if (isChildPath(selected)) {
-    const idx = selected[selected.length - 1] as number;
-    return insertChild(root, parentPath(parentPath(selected)), node, idx + 1);
-  }
-  return null;
+  const at = insertionPoint(root, selected);
+  return at ? insertChild(root, at.parent, node, at.index) : null;
 }
 
 export function removeNode<T>(root: T, path: Path): EditResult<T> {
@@ -138,11 +150,21 @@ export function walkNodes(root: unknown, path: Path): Path[] {
   return out;
 }
 
+/** `{{ result.data.items }}` → `result.data.items`. */
+export function bareExpression(binding: string): string {
+  return binding.trim().replace(/^\{\{\s*/, "").replace(/\s*\}\}$/, "").trim();
+}
+
 /** Short human label for a node row in the layer tree. */
 export function nodeSummary(node: unknown): string {
   if (!node || typeof node !== "object") return "";
   const n = node as Record<string, unknown>;
   const clip = (s: string) => (s.length > 28 ? s.slice(0, 27) + "…" : s);
+  const rep = n.repeat;
+  if (rep && typeof rep === "object" && typeof (rep as { items?: unknown }).items === "string") {
+    const items = bareExpression((rep as { items: string }).items);
+    return items ? `List · ${items}` : "List";
+  }
   switch (n.type) {
     case "Text":
       if (typeof n.text === "string") return clip(n.text);
