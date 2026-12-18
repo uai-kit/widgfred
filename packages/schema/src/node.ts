@@ -161,11 +161,32 @@ const familyLayout = (node: z.ZodType, color: z.ZodType) =>
 const screenLayout = (node: z.ZodType, color: z.ZodType, str: z.ZodType) =>
   z.object({ title: str.optional(), root: node, background: color.optional() }).strict();
 
-export const DataSourceRef = z.object({
-  id: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "must be a valid identifier"),
+const SOURCE_ID = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, "must be a valid identifier");
+
+export const RegisteredSourceRef = z.object({
+  id: SOURCE_ID,
   ref: z.string().min(1),
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 }).strict();
+
+/** Limits on builder-defined requests; the API enforces network guards on top (see docs/api.md). */
+export const HTTP_LIMITS = { urlLength: 2000, headers: 20, headerValueLength: 1000, transformLength: 4000 } as const;
+
+/** Data sources per definition: each resolve fetches all of them at once. */
+export const MAX_DATA_SOURCES = 10;
+
+export const HttpRequest = z.object({
+  url: z.string().max(HTTP_LIMITS.urlLength).regex(/^https?:\/\/[^\s/?#]+([/?#].*)?$/s, "must be an http(s) URL"),
+  headers: z.record(
+    z.string().regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/, "must be a valid header name"),
+    z.string().max(HTTP_LIMITS.headerValueLength),
+  ).refine((h) => Object.keys(h).length <= HTTP_LIMITS.headers, `at most ${HTTP_LIMITS.headers} headers`).optional(),
+  transform: z.string().max(HTTP_LIMITS.transformLength).optional(),
+}).strict();
+
+export const HttpSourceRef = z.object({ id: SOURCE_ID, http: HttpRequest, sample: z.unknown().optional() }).strict();
+
+export const DataSourceRef = z.union([RegisteredSourceRef, HttpSourceRef]);
 
 export const RefreshPolicy = z.object({
   mode: z.enum(["push", "interval", "both"]),
@@ -188,7 +209,7 @@ export const WidgetDefinitionSchema = z.object({
     z.string().regex(SCREEN_ID, "screen ids must be identifiers of at most 64 characters"),
     screenLayout(AuthoredNodeSchema, z.union([Color, Binding]), z.string()),
   ).optional(),
-  dataSources: z.array(DataSourceRef),
+  dataSources: z.array(DataSourceRef).max(MAX_DATA_SOURCES, `at most ${MAX_DATA_SOURCES} data sources`),
   refresh: RefreshPolicy,
 }).strict() as unknown as z.ZodType<WidgetDefinition>;
 

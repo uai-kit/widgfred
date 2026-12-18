@@ -1,26 +1,53 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
-import { FAMILIES } from "@widgfred/schema";
-import { FilePlus2, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FAMILIES, isHttpSource } from "@widgfred/schema";
+import { FilePlus2, Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
 import { blankDefinition, FAMILY_NAMES } from "../editor/nodeSpec.ts";
 import { timeAgo } from "../lib/format.ts";
 import { WidgetPreview } from "../preview/index.ts";
 import { EmptyState, ErrorBanner, Spinner } from "../ui/Common.tsx";
+import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
 import { errorMessage, usePolling } from "../ui/hooks.ts";
-import { Modal } from "../ui/Modal.tsx";
+import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
+import { createCloseGuard, runGuarded } from "../ui/settle.ts";
 import { useToast } from "../ui/Toast.tsx";
+
+/** Templates that fetch from a web API are "Starter apps"; the rest (registered business data) are "Business". */
+export function groupTemplates(templates: WidgetDefinition[]): { starter: WidgetDefinition[]; business: WidgetDefinition[] } {
+  const starter = templates.filter((t) => t.dataSources.some(isHttpSource));
+  return { starter, business: templates.filter((t) => !starter.includes(t)) };
+}
 
 export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
   const toast = useToast();
   const list = usePolling(() => api.listDefinitions(), null);
   const [gallery, setGallery] = useState(false);
+  const { ask, dialog } = useConfirm();
+  // After a delete the card (and its Delete button) is gone: focus the card that took its place, else New widget.
+  const cards = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const focusAfterDelete = useRef<number>(undefined);
+  useEffect(() => {
+    const removed = focusAfterDelete.current;
+    if (removed === undefined || !list.data) return;
+    focusAfterDelete.current = undefined;
+    const all = cards.current ? Array.from(cards.current.querySelectorAll<HTMLElement>(".widget-card")) : [];
+    (all[focusIndexAfterRemoval(removed, all.length)] ?? newButton.current)?.focus({ preventScroll: true });
+  }, [list.data]);
 
   const remove = async (d: DefinitionSummary) => {
-    if (!confirm(`Delete “${d.name}”? This removes the draft${d.publishedVersion ? " and its published versions" : ""}.`)) return;
+    const ok = await ask({
+      title: `Delete “${d.name || "Untitled"}”?`,
+      message: `This removes the draft${d.publishedVersion ? " and its published versions" : ""}. This can’t be undone.`,
+      confirmLabel: "Delete widget", destructive: true, returnFocus: newButton,
+    });
+    if (!ok) return;
     try {
+      const index = list.data?.findIndex((x) => x.id === d.id) ?? -1;
       await api.deleteDefinition(d.id);
       toast.push("success", `Deleted “${d.name}”.`);
+      if (index >= 0) focusAfterDelete.current = index;
       list.reload();
     } catch (e) {
       toast.push("error", errorMessage(e));
@@ -34,7 +61,7 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
           <h1>Widgets</h1>
           <p className="muted">Each widget is a design plus the live data it shows. Start from a template, tweak it, publish it.</p>
         </div>
-        <button className="btn btn-primary btn-large" onClick={() => setGallery(true)}><Plus size={16} /> New widget</button>
+        <button className="btn btn-primary btn-large" ref={newButton} onClick={() => setGallery(true)}><Plus size={16} /> New widget</button>
       </div>
 
       <ErrorBanner error={list.error} onRetry={list.reload} />
@@ -50,9 +77,9 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
       )}
 
       {list.data && list.data.length > 0 && (
-        <div className="cards">
+        <div className="cards" ref={cards}>
           {list.data.map((d) => (
-            <div key={d.id} className="card widget-card" role="button" tabIndex={0} onClick={() => onOpen(d.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(d.id)}>
+            <div key={d.id} className="card widget-card" role="button" tabIndex={0} onClick={() => onOpen(d.id)} onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(d.id)}>
               <div className="card-top">
                 <h3>{d.name || "Untitled"}</h3>
                 <button className="icon-btn icon-danger" title="Delete" aria-label={`Delete ${d.name}`} onClick={(e) => { e.stopPropagation(); void remove(d); }}><Trash2 size={15} /></button>
@@ -69,7 +96,22 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
       )}
 
       {gallery && <TemplateGallery onClose={() => setGallery(false)} onCreated={onOpen} />}
+      {dialog}
     </div>
+  );
+}
+
+/** One choice in the gallery. While a widget is being created the others are `disabled` and the chosen one is `busy`. */
+export function TemplateCard({ title, description, preview, blank, busy, disabled, onPick }: {
+  title: string; description: string; preview: ReactNode; blank?: boolean; busy?: boolean; disabled?: boolean; onPick: () => void;
+}) {
+  return (
+    <button type="button" className={`template-card${busy ? " is-creating" : ""}`} disabled={disabled} aria-busy={busy ? true : undefined} onClick={onPick}>
+      <div className={`template-preview${blank ? " template-blank" : ""}`}>{preview}</div>
+      <strong>{title}</strong>
+      <span className={`muted small${blank ? "" : " clamp-2"}`}>{description}</span>
+      {busy && <span className="template-progress"><Loader2 size={14} className="spin" /> Creating…</span>}
+    </button>
   );
 }
 
@@ -78,42 +120,64 @@ function TemplateGallery({ onClose, onCreated }: { onClose: () => void; onCreate
   const [templates, setTemplates] = useState<WidgetDefinition[]>();
   const [error, setError] = useState<Error>();
   const [creating, setCreating] = useState<string | null>(null);
+  // Closing the window while the widget is being created is allowed; the late answer must not navigate away.
+  const [guard] = useState(createCloseGuard);
+  useEffect(() => {
+    guard.open();
+    return guard.close;
+  }, [guard]);
 
   useEffect(() => {
     api.templates().then(setTemplates).catch((e: Error) => setError(e));
   }, []);
 
-  const create = async (key: string, body: Parameters<typeof api.createDefinition>[0]) => {
+  const create = (key: string, body: Parameters<typeof api.createDefinition>[0]) => {
     setCreating(key);
-    try {
-      const d = await api.createDefinition(body);
-      onCreated(d.id);
-    } catch (e) {
-      toast.push("error", errorMessage(e));
-      setCreating(null);
-    }
+    return runGuarded(guard, () => api.createDefinition(body), {
+      done: (d) => onCreated(d.id),
+      late: () => toast.push("success", "Your new widget was created. You’ll find it in the list."),
+      fail: (e, closed) => {
+        toast.push("error", errorMessage(e));
+        if (!closed) setCreating(null);
+      },
+    });
   };
 
+  const groups = templates ? groupTemplates(templates) : undefined;
+  const grouped = !!groups && groups.starter.length > 0 && groups.business.length > 0;
+  const card = (t: WidgetDefinition) => (
+    <TemplateCard
+      key={t.id} title={t.name} description={t.description ?? ""} preview={<TemplatePreview def={t} />}
+      busy={creating === t.id} disabled={!!creating} onPick={() => void create(t.id, { templateId: t.id })}
+    />
+  );
+  const blank = (
+    <TemplateCard
+      key="blank" blank title="Blank" description="Start from scratch" preview={<Plus size={28} />}
+      busy={creating === "blank"} disabled={!!creating} onPick={() => void create("blank", blankDefinition())}
+    />
+  );
+
   return (
-    <Modal title="New widget" onClose={onClose} wide>
-      <p className="muted">Pick a starting point. Previews use sample data.</p>
+    <Modal
+      title="New widget" description="Pick a starting point. You can change everything afterwards. Previews use sample data."
+      size="wide" onClose={onClose}
+      footer={<>{creating && <span className="foot-note">Creating your widget. If you cancel, it is still created and appears in the list.</span>}<CancelButton /></>}
+    >
       <ErrorBanner error={error} />
       {!templates && !error && <Spinner label="Loading templates…" />}
-      <div className="gallery">
-        <button className="template-card" disabled={!!creating} onClick={() => create("blank", blankDefinition())}>
-          <div className="template-preview template-blank"><Plus size={28} /></div>
-          <strong>Blank</strong>
-          <span className="muted small">Start from scratch</span>
-        </button>
-        {templates?.map((t) => (
-          <button key={t.id} className="template-card" disabled={!!creating} onClick={() => create(t.id, { templateId: t.id })}>
-            <div className="template-preview"><TemplatePreview def={t} /></div>
-            <strong>{t.name}</strong>
-            <span className="muted small clamp-2">{t.description}</span>
-          </button>
-        ))}
-      </div>
-      {creating && <Spinner label="Creating…" />}
+      {grouped ? (
+        <>
+          <h3 className="group-title">Starter apps</h3>
+          <p className="help">Use live data from the web.</p>
+          <div className="gallery">{blank}{groups.starter.map(card)}</div>
+          <h3 className="group-title">Business</h3>
+          <p className="help">Use your company’s data.</p>
+          <div className="gallery">{groups.business.map(card)}</div>
+        </>
+      ) : (
+        <div className="gallery">{blank}{templates?.map(card)}</div>
+      )}
     </Modal>
   );
 }

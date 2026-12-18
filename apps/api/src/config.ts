@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { parseSecrets, type Secret } from "./sources/secrets.ts";
 
 export interface ApnsConfig {
   keyPath: string;
@@ -17,6 +18,16 @@ export interface Config {
   pushMinIntervalSeconds: number;
   /** Upper bound for one data-source call to the web app. */
   sourceTimeoutMs: number;
+  /** Server-side secrets for web API sources (`WIDGFRED_SECRET_<NAME>` + `WIDGFRED_SECRET_<NAME>_HOSTS`). Values never leave the process. */
+  secrets: Secret[];
+  /** Dev escape hatch (`HTTP_SOURCES_ALLOW_PRIVATE=1`): web API sources may use `http:` and private addresses. */
+  httpAllowPrivate: boolean;
+  /** When non-empty, web API sources may only call these hosts. */
+  httpAllowedHosts: string[];
+  /** Response body cap for one web API source request. */
+  httpMaxBytes: number;
+  /** How long a web API source response is cached. */
+  httpTtlSeconds: number;
   /** Present only when all four APNS_* variables are set; otherwise the log transport is used. */
   apns?: ApnsConfig;
 }
@@ -43,6 +54,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     webAppUrl: (env.WEB_APP_URL ?? `${publicApiUrl}/mock-webapp`).replace(/\/+$/, ""),
     pushMinIntervalSeconds: Number(env.PUSH_MIN_INTERVAL_SECONDS ?? 10),
     sourceTimeoutMs: positiveNumber("SOURCE_TIMEOUT_MS", env.SOURCE_TIMEOUT_MS, 5000),
+    secrets: parseSecrets(env),
+    httpAllowPrivate: env.HTTP_SOURCES_ALLOW_PRIVATE === "1",
+    httpAllowedHosts: (env.HTTP_SOURCES_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+    httpMaxBytes: positiveNumber("HTTP_SOURCE_MAX_BYTES", env.HTTP_SOURCE_MAX_BYTES, 1_000_000),
+    httpTtlSeconds: positiveNumber("HTTP_SOURCE_TTL_SECONDS", env.HTTP_SOURCE_TTL_SECONDS, 60),
     apns: keyPath && keyId && teamId && bundleId ? { keyPath, keyId, teamId, bundleId } : undefined,
   };
 }

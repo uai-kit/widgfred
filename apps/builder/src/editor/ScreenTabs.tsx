@@ -1,8 +1,12 @@
-// The "Screens" section next to the size tabs: list, add, rename and delete the full screens a widget can open.
+// The "Screens" section next to the size tabs: list, add (in a modal), rename and delete the full screens a widget can open.
 import type { WidgetDefinition } from "@widgfred/schema";
 import { Ellipsis, Plus, Smartphone } from "lucide-react";
-import { useState } from "react";
-import { checkScreenId, openersOf, screenIds, suggestScreenId } from "../lib/screens.ts";
+import { useRef, useState } from "react";
+import {
+  checkScreenId, openersOf, SCREEN_STARTERS, screenIds, suggestScreenId, type ScreenStarter,
+} from "../lib/screens.ts";
+import { FootNote } from "../ui/Common.tsx";
+import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { Popover } from "./controls.tsx";
 
 interface Props {
@@ -10,20 +14,24 @@ interface Props {
   /** The screen being edited, if any. */
   screen: string | null;
   onSelect: (id: string) => void;
-  onAdd: (id: string) => void;
+  onAdd: (id: string, starter?: ScreenStarter) => void;
   onRename: (from: string, to: string) => void;
   onDelete: (id: string) => void;
 }
 
-export function deleteWarning(def: WidgetDefinition, id: string): string {
+/** What deleting a screen breaks, in plain words (the dialog's title already names the screen). */
+export function deleteMessage(def: WidgetDefinition, id: string): string {
   const n = openersOf(def, id).length;
   return n > 0
-    ? `${n} layer${n === 1 ? "" : "s"} open the screen “${id}”. Delete it anyway? Those taps will do nothing until you pick another screen.`
-    : `Delete the screen “${id}”?`;
+    ? `${n} layer${n === 1 ? "" : "s"} open this screen. Those taps will do nothing until you pick another screen.`
+    : "This can’t be undone.";
 }
 
 export function ScreenTabs({ def, screen, onSelect, onAdd, onRename, onDelete }: Props) {
   const ids = screenIds(def);
+  const [adding, setAdding] = useState(false);
+  const { ask, dialog } = useConfirm();
+  const addButton = useRef<HTMLButtonElement>(null);
   return (
     <div className="family-tabs screen-tabs" role="tablist" aria-label="Screens">
       <span className="screen-label" title="Full screens a widget opens when tapped"><Smartphone size={13} /> Screens</span>
@@ -38,34 +46,73 @@ export function ScreenTabs({ def, screen, onSelect, onAdd, onRename, onDelete }:
                 <ScreenOptions
                   def={def} id={id}
                   onRename={(to) => { onRename(id, to); close(); }}
-                  onDelete={() => { if (confirm(deleteWarning(def, id))) { onDelete(id); close(); } }}
+                  onDelete={() => {
+                    // The popover (and its Delete button) goes away with close(); a deleted screen takes its options
+                    // button with it, so focus goes to Add screen afterwards.
+                    const answer = ask({
+                      title: `Delete the screen “${id}”?`, message: deleteMessage(def, id), confirmLabel: "Delete screen", destructive: true,
+                      returnFocus: addButton,
+                    });
+                    close();
+                    void answer.then((ok) => ok && onDelete(id));
+                  }}
                 />
               )}
             </Popover>
           )}
         </div>
       ))}
-      <Popover
-        trigger={(_, t) => <button className="family-add" onClick={t}><Plus size={13} /> Add screen</button>}
-      >
-        {(close) => <AddScreen def={def} onAdd={(id) => { onAdd(id); close(); }} />}
-      </Popover>
+      <button className="family-add" ref={addButton} onClick={() => setAdding(true)}><Plus size={13} /> Add screen</button>
+      {adding && <AddScreenModal def={def} onAdd={(id, starter) => { onAdd(id, starter); setAdding(false); }} onClose={() => setAdding(false)} />}
+      {dialog}
     </div>
   );
 }
 
-function AddScreen({ def, onAdd }: { def: WidgetDefinition; onAdd: (id: string) => void }) {
-  const [id, setId] = useState(() => suggestScreenId(def, screenIds(def).length === 0 ? "article" : "screen"));
-  const problem = checkScreenId(def, id.trim());
+function AddScreenModal({ def, onAdd, onClose }: { def: WidgetDefinition; onAdd: (id: string, starter: ScreenStarter) => void; onClose: () => void }) {
+  const [initialId] = useState(() => suggestScreenId(def, screenIds(def).length === 0 ? "article" : "screen"));
+  const [id, setId] = useState(initialId);
+  const [starter, setStarter] = useState<ScreenStarter>("blank");
+  const name = id.trim();
+  const problem = checkScreenId(def, name);
+  const submit = () => { if (!problem) onAdd(name, starter); };
   return (
-    <form className="add-family" onSubmit={(e) => { e.preventDefault(); if (!problem) onAdd(id.trim()); }}>
-      <div className="field">
-        <div className="field-head"><label>Screen name</label></div>
-        <input className="input" autoFocus value={id} spellCheck={false} aria-label="Screen name" onChange={(e) => setId(e.target.value)} />
-        {problem ? <div className="help help-error">{problem}</div> : <div className="help">Layers pick it by this name in “On tap”.</div>}
-      </div>
-      <button type="submit" className="btn btn-primary btn-small" disabled={!!problem}>Add screen</button>
-    </form>
+    <Modal
+      title="Add a screen" description="A screen is a full page that opens when someone taps your widget."
+      dirty={id !== initialId || starter !== "blank"} onClose={onClose}
+      footer={
+        <>
+          {problem && <FootNote id="screen-note">{problem}</FootNote>}
+          <CancelButton />
+          <button type="submit" form="add-screen-form" className="btn btn-primary" disabled={!!problem} aria-describedby={problem ? "screen-note" : undefined}>Add screen</button>
+        </>
+      }
+    >
+      <form id="add-screen-form" className="modal-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="field">
+          <div className="field-head"><label htmlFor="screen-name">Screen name</label></div>
+          <input
+            id="screen-name" className={`input${problem ? " is-invalid" : ""}`} value={id} spellCheck={false}
+            aria-invalid={problem ? true : undefined} aria-describedby="screen-name-help" onChange={(e) => setId(e.target.value)}
+          />
+          {problem
+            ? <div id="screen-name-help" className="help help-error" role="alert">{problem}</div>
+            : <div id="screen-name-help" className="help">Layers pick this screen by its name in “On tap”. Letters, numbers and underscores.</div>}
+        </div>
+        <fieldset className="choice-group">
+          <legend>Start from</legend>
+          <div className="choice-grid">
+            {SCREEN_STARTERS.map((s) => (
+              <label key={s.id} className={`choice-card${starter === s.id ? " is-on" : ""}`}>
+                <input type="radio" name="starter" className="sr-only" checked={starter === s.id} onChange={() => setStarter(s.id)} />
+                <strong>{s.title}</strong>
+                <span className="muted small">{s.description}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </form>
+    </Modal>
   );
 }
 

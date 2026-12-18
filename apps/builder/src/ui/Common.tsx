@@ -9,6 +9,11 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
+/** The reason a footer button is unavailable. Plain text on purpose: the field's own alert already announces the problem. */
+export function FootNote({ id, children }: { id: string; children: ReactNode }) {
+  return <span id={id} className="foot-note">{children}</span>;
+}
+
 export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
   const e = error instanceof Error ? error : new Error(String(error));

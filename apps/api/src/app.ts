@@ -7,6 +7,7 @@ import type { PushTransport } from "./push/index.ts";
 import { builderRoutes } from "./routes/builder.ts";
 import { deviceRoutes } from "./routes/device.ts";
 import { eventRoutes } from "./routes/events.ts";
+import type { Resolve, Transport } from "./sources/safeFetch.ts";
 import { createServices } from "./services/index.ts";
 import { systemClock, type Clock } from "./types.ts";
 import { httpWebhookSender, type WebhookSender } from "./webhook.ts";
@@ -22,12 +23,17 @@ export interface AppDeps {
   transport?: PushTransport;
   /** How the mock web app delivers its webhooks (default: real HTTP POST to PUBLIC_API_URL). */
   sendWebhook?: WebhookSender;
+  /** Replaces DNS resolution for web API sources (tests). */
+  httpResolve?: Resolve;
+  /** Replaces the socket-level GET of web API sources (tests). */
+  httpTransport?: Transport;
 }
 
 export function createApp(deps: AppDeps): Hono {
   const { config } = deps;
   const services = createServices({
     config, db: deps.db, clock: deps.clock ?? systemClock, fetch: deps.fetch ?? fetch, transport: deps.transport,
+    httpResolve: deps.httpResolve, httpTransport: deps.httpTransport,
   });
 
   const app = new Hono();

@@ -15,7 +15,7 @@ import { paletteFor, PALETTE, defaultNode, fieldsFor } from "../src/editor/nodeS
 import { ICON_COMPONENTS, ScreenPreview, WidgetPreview } from "../src/preview/index.ts";
 import { OnTapEditor, RepeatEditor, repeatHint } from "../src/editor/ActionEditors.tsx";
 import { PropertyPanel } from "../src/editor/PropertyPanel.tsx";
-import { ScreenTabs, deleteWarning } from "../src/editor/ScreenTabs.tsx";
+import { ScreenTabs, deleteMessage } from "../src/editor/ScreenTabs.tsx";
 import { LayerTree } from "../src/editor/LayerTree.tsx";
 import { PreviewPane, SMALL_WIDGET_NOTE } from "../src/editor/PreviewPane.tsx";
 import { AuthoredNodeSchema } from "@widgfred/schema";
@@ -110,8 +110,8 @@ describe("screen management", () => {
     expect(paths).toContain("/families/systemMedium/root/children/1/children/0");
     expect(paths.some((p) => p.startsWith("/screens/article/"))).toBe(true);
     expect(openersOf(news(), "nope")).toEqual([]);
-    expect(deleteWarning(news(), "article")).toMatch(/layers open the screen “article”/);
-    expect(deleteWarning(addScreen(news(), "other"), "other")).toBe("Delete the screen “other”?");
+    expect(deleteMessage(news(), "article")).toMatch(/layers open this screen/);
+    expect(deleteMessage(addScreen(news(), "other"), "other")).toBe("This can’t be undone.");
   });
   it("renames a screen, keeping its position and updating every open", () => {
     const d = addScreen(news(), "zzz");

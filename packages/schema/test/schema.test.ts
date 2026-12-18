@@ -10,6 +10,7 @@ import {
   ScreenSnapshotSchema,
   SnapshotSchema,
   TEMPLATES,
+  isHttpSource,
   validateResolvedLayout,
   validateResolvedScreen,
   WidgetDefinitionSchema,
@@ -59,6 +60,46 @@ describe("golden screen fixtures", () => {
     expect(r.success ? [] : r.error.issues).toEqual([]);
     const issues = validateResolvedScreen(s.screen, { title: s.title, root: s.root, background: s.background }, [s.screen]);
     expect(issues.filter((i) => i.level === "error")).toEqual([]);
+  });
+});
+
+describe("web API data sources", () => {
+  const base = TEMPLATES[0]!;
+  const withSource = (ds: unknown) => ({ ...base, dataSources: [ds] });
+  const ok = (ds: unknown) => WidgetDefinitionSchema.safeParse(withSource(ds)).success;
+
+  it("accepts an http source with url, headers, transform and sample", () => {
+    expect(ok({
+      id: "weather",
+      http: { url: "https://api.example.com/v1?q={{ user.name }}", headers: { Authorization: "Bearer {{ secrets.EXAMPLE_KEY }}" }, transform: "{ 't': current.temp }" },
+      sample: { current: { temp: 21 } },
+    })).toBe(true);
+    expect(ok({ id: "w", http: { url: "http://localhost:9000/x" } })).toBe(true);
+  });
+
+  it("rejects malformed http sources", () => {
+    expect(ok({ id: "w", http: { url: "ftp://x.example/a" } })).toBe(false);
+    expect(ok({ id: "w", http: { url: "not a url" } })).toBe(false);
+    expect(ok({ id: "w", http: { url: "https://x.example/" + "a".repeat(2100) } })).toBe(false);
+    expect(ok({ id: "w", http: { url: "https://x.example", method: "POST" } })).toBe(false);
+    expect(ok({ id: "w", http: { url: "https://x.example", headers: { "bad header": "v" } } })).toBe(false);
+    expect(ok({ id: "w", ref: "ds_news_top", http: { url: "https://x.example" } })).toBe(false);
+    expect(ok({ id: "w", http: { url: "https://x.example" }, params: { a: 1 } })).toBe(false);
+  });
+
+  it("caps data sources per definition", () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, http: { url: "https://x.example" } }));
+    expect(WidgetDefinitionSchema.safeParse({ ...base, dataSources: many(10) }).success).toBe(true);
+    expect(WidgetDefinitionSchema.safeParse({ ...base, dataSources: many(11) }).success).toBe(false);
+  });
+
+  it("still accepts registered sources", () => {
+    expect(ok({ id: "news", ref: "ds_news_top", params: { section: "top" } })).toBe(true);
+  });
+
+  it("isHttpSource tells the two kinds apart", () => {
+    expect(isHttpSource({ id: "a", http: { url: "https://x.example" } })).toBe(true);
+    expect(isHttpSource({ id: "a", ref: "ds_news_top" })).toBe(false);
   });
 });
 

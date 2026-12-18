@@ -1,8 +1,8 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// The API runs on :8787 (see docs/api.md). The builder always calls relative URLs.
-const API = "http://localhost:8787";
+// The API runs on :8787 (see docs/api.md); WIDGFRED_API points the dev proxy elsewhere. The builder calls relative URLs.
+const API = process.env.WIDGFRED_API ?? "http://localhost:8787";
 
 export default defineConfig({
   plugins: [react()],

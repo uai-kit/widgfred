@@ -54,3 +54,37 @@ export function withCache(source: DataSource, clock: Clock, ttlMs = 5000) {
 }
 
 export type CachedSource = ReturnType<typeof withCache>;
+
+const MAX_ENTRIES = 100;
+
+/**
+ * TTL cache plus coalescing for loads that are identified by an opaque key (web API sources: a hash of the resolved
+ * request). Failures are neither cached nor kept: the next call tries again. `cacheable` can veto storing a value
+ * (it is still returned and still shared with callers waiting on the same load).
+ */
+export function createLoadCache<T>(clock: Clock, ttlMs: number, cacheable: (value: T) => boolean = () => true) {
+  const entries = new Map<string, { expiresAt: number; value: T }>();
+  const inflight = new Map<string, Promise<T>>();
+
+  return {
+    get(key: string, load: () => Promise<T>): Promise<T> {
+      const hit = entries.get(key);
+      if (hit && hit.expiresAt > clock.now()) return Promise.resolve(hit.value);
+      const pending = inflight.get(key);
+      if (pending) return pending;
+
+      const promise: Promise<T> = load()
+        .then((value) => {
+          if (!cacheable(value)) return value;
+          const now = clock.now();
+          for (const [k, e] of entries) if (e.expiresAt <= now) entries.delete(k);
+          if (entries.size >= MAX_ENTRIES) entries.delete(entries.keys().next().value!);
+          entries.set(key, { value, expiresAt: now + ttlMs });
+          return value;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, promise);
+      return promise;
+    },
+  };
+}

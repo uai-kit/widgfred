@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   canonicalJson,
   FAMILIES,
+  isHttpSource,
   SCHEMA_VERSION,
   validateResolvedLayout,
   validateResolvedScreen,
@@ -12,7 +13,9 @@ import {
   type ValidationIssue,
   type WidgetDefinition,
 } from "@widgfred/schema";
+import { createHttpSources, type HttpSources } from "../sources/http.ts";
 import type { Sources, SourceParams } from "../sources/index.ts";
+import { loadConfig } from "../config.ts";
 import { iso, type Clock, type User } from "../types.ts";
 import { createBindingResolver, createEvaluator } from "./bindings.ts";
 
@@ -54,7 +57,12 @@ function firstOpens(roots: (Node | undefined)[]): Map<string, ScreenParams> {
   return found;
 }
 
-export function createResolver({ sources, clock }: { sources: Sources; clock: Clock }) {
+export function createResolver({ sources, clock, httpSources = createHttpSources({ config: loadConfig({}), clock }) }: {
+  sources: Sources;
+  clock: Clock;
+  /** Runs web API sources. Defaults to the default configuration (no secrets, public https only). */
+  httpSources?: HttpSources;
+}) {
   /** Evaluates `{{ }}` in data-source params against `{ user, now }`; no data exists yet at this point. */
   async function resolveParams(
     definition: WidgetDefinition, user: User, now: string, issues: ValidationIssue[],
@@ -63,6 +71,11 @@ export function createResolver({ sources, clock }: { sources: Sources; clock: Cl
     const all: SourceParams[] = [];
     for (const [i, ds] of definition.dataSources.entries()) {
       const params: SourceParams = {};
+      // Web API sources have no params: their `{{ }}` live in the request and are resolved with it.
+      if (isHttpSource(ds)) {
+        all.push(params);
+        continue;
+      }
       for (const [key, raw] of Object.entries(ds.params ?? {})) {
         const path = `/dataSources/${i}/params/${key}`;
         const value = await resolve(raw, path);
@@ -79,26 +92,41 @@ export function createResolver({ sources, clock }: { sources: Sources; clock: Cl
     definition: WidgetDefinition, user: User, mode: DataMode, now: string, issues: ValidationIssue[],
   ): Promise<Record<string, unknown>> {
     const paramsPerSource = await resolveParams(definition, user, now, issues);
-    const data: Record<string, unknown> = {};
-    for (const [i, ds] of definition.dataSources.entries()) {
+    const evaluate = createEvaluator(user.locale, user.timeZone);
+    // Sources load concurrently (web API requests are slow); results merge in definition order.
+    const loaded = await Promise.all(definition.dataSources.map(async (ds, i): Promise<{ issues: ValidationIssue[]; value?: { v: unknown } }> => {
+      const found: ValidationIssue[] = [];
       if (ds.id === "user" || ds.id === "now") {
-        issues.push({ level: "error", path: `/dataSources/${i}/id`, message: `"${ds.id}" is reserved in bindings` });
-        continue;
+        found.push({ level: "error", path: `/dataSources/${i}/id`, message: `"${ds.id}" is reserved in bindings` });
+        return { issues: found };
+      }
+      if (isHttpSource(ds)) {
+        const run = await httpSources.execute({
+          http: ds.http, user, now, evaluate, basePath: `/dataSources/${i}/http`,
+          // In sample mode a saved sample stands in for the response and no request is made; a source without a
+          // sample is still fetched live (the guard and the secret rules apply either way).
+          ...(mode === "sample" && ds.sample !== undefined && { sample: ds.sample }),
+        });
+        found.push(...run.issues);
+        return run.ok && !hasError(found) ? { issues: found, value: { v: run.output } } : { issues: found };
       }
       const source = sources.get(ds.ref);
       if (!source) {
-        issues.push({ level: "error", path: `/dataSources/${i}/ref`, message: `unknown data source "${ds.ref}"` });
-        continue;
+        found.push({ level: "error", path: `/dataSources/${i}/ref`, message: `unknown data source "${ds.ref}"` });
+        return { issues: found };
       }
-      if (mode === "sample") {
-        data[ds.id] = source.source.sample;
-        continue;
-      }
+      if (mode === "sample") return { issues: found, value: { v: source.source.sample } };
       try {
-        data[ds.id] = await source.fetch({ user, params: paramsPerSource[i]! });
+        return { issues: found, value: { v: await source.fetch({ user, params: paramsPerSource[i]! }) } };
       } catch (err) {
-        issues.push({ level: "error", path: `/dataSources/${i}`, message: `data source "${ds.id}" failed: ${(err as Error).message}` });
+        found.push({ level: "error", path: `/dataSources/${i}`, message: `data source "${ds.id}" failed: ${(err as Error).message}` });
+        return { issues: found };
       }
+    }));
+    const data: Record<string, unknown> = {};
+    for (const [i, result] of loaded.entries()) {
+      issues.push(...result.issues);
+      if (result.value) data[definition.dataSources[i]!.id] = result.value.v;
     }
     return data;
   }
@@ -147,6 +175,12 @@ export function createResolver({ sources, clock }: { sources: Sources; clock: Cl
       const data = await loadData(definition, user, mode, now, issues);
       const scope = { ...data, user, now };
       const result: ResolveResult = { snapshots: {}, screens: {}, issues, scope };
+      if (definition.refresh.mode === "push" && definition.dataSources.some(isHttpSource)) {
+        issues.push({
+          level: "warning", path: "/refresh/mode",
+          message: `web API sources don't signal changes; this widget updates every ${definition.refresh.fallbackIntervalMinutes} minutes`,
+        });
+      }
       // A failed source must not turn into a snapshot full of blanks: keep whatever was stored before.
       if (hasError(issues)) return result;
 
@@ -211,7 +245,10 @@ export function createResolver({ sources, clock }: { sources: Sources; clock: Cl
     /** Subscription keys this definition listens to for `user` (the index behind webhook fan-out). */
     async subscriptionKeys(definition: WidgetDefinition, user: User): Promise<string[]> {
       const params = await resolveParams(definition, user, iso(clock.now()), []);
-      return definition.dataSources.flatMap((ds, i) => sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? []);
+      // Web API sources send no change signals: they contribute no keys.
+      return definition.dataSources.flatMap((ds, i) =>
+        isHttpSource(ds) ? [] : sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? [],
+      );
     },
   };
 }

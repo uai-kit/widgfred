@@ -29,6 +29,11 @@ transport** (`push.sent` with `transport: "log"`), so the whole pipeline can be 
 | `WEB_APP_URL` | `${PUBLIC_API_URL}/mock-webapp` | Base URL of the web app that data sources call |
 | `PUSH_MIN_INTERVAL_SECONDS` | `10` | At most one push per device per window |
 | `APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | unset | All four enable the real APNs transport |
+| `WIDGFRED_SECRET_<NAME>`, `WIDGFRED_SECRET_<NAME>_HOSTS` | unset | A credential (min. 8 characters) for web API sources and the hosts it may be sent to (see below). Plain `SECRET_*` is ignored |
+| `HTTP_SOURCES_ALLOW_PRIVATE` | unset | `1` allows `http:` and private addresses for web API sources (local development only) |
+| `HTTP_SOURCES_ALLOWED_HOSTS` | unset | Comma-separated hostnames; when set, web API sources may only call these |
+| `HTTP_SOURCE_MAX_BYTES` | `1000000` | Response body cap for one web API request |
+| `HTTP_SOURCE_TTL_SECONDS` | `60` | How long a web API response is cached |
 
 ## Modules
 
@@ -49,7 +54,8 @@ src/
     devices.ts       pairing codes (hashed, 5 min, single use), pairing, device auth, revoke
     snapshots.ts     re-resolve + store + diff by hash; the snapshot a device should render
     pipeline.ts      webhook -> affected definitions -> re-resolve -> notify devices
-  sources/           DataSource interface, ds_bookings_today and ds_news_top, TTL cache + request coalescing
+  sources/           DataSource interface, ds_bookings_today and ds_news_top, TTL cache + request coalescing;
+                     http.ts (web API sources: templates, secrets, cache), safeFetch.ts (guarded client), secrets.ts
   resolver/          bindings.ts (JSONata evaluator + `{{ }}` walker), formatters.ts (Intl), index.ts (snapshots)
   push/              dispatcher.ts (per-device debounce), apns.ts (HTTP/2 + ES256 JWT), transport.ts (log transport)
 scripts/demo-booking.ts, scripts/demo-news.ts
@@ -108,6 +114,39 @@ and asks the dispatcher for a push only for changed families.
 snapshot anyway). A device with a `widget` token gets the widget push (iOS 26+); otherwise the silent push goes to
 its `apns` token. `Unregistered`/`BadDeviceToken` delete the token. Every attempt is in the event log, and
 `snapshot.fetched` after `push.sent` is how the builder shows push-to-fetch latency.
+
+**Web API sources and secrets** (`sources/http.ts`, `safeFetch.ts`, `secrets.ts`). A definition can call a JSON API
+without an engineer registering a source: `{ id, http: { url, headers?, transform? }, sample? }` (contract in
+[`docs/api.md`](../../docs/api.md)). The API server makes the request, never the phone. Credentials stay on the server:
+
+```sh
+# apps/api/.env: a secret needs the hosts it may be sent to; without _HOSTS (or with a value under 8 characters) the API refuses to start
+WIDGFRED_SECRET_OPENWEATHER_KEY=abc12345
+WIDGFRED_SECRET_OPENWEATHER_KEY_HOSTS=api.openweathermap.org
+```
+
+The builder lists names and hosts (`GET /v1/builder/secrets`, never values) and a definition uses
+`Authorization: Bearer {{ secrets.OPENWEATHER_KEY }}` in a header or URL. Secrets are never in the JSONata scope: only a
+whole `{{ secrets.NAME }}` binding is accepted (whitespace inside the braces is fine); the other bindings are evaluated
+with `{ user, now }` and the secret values are spliced in afterwards. Any other expression that contains `secrets`
+(`$uppercase(secrets.K)`, `secrets["X"]`, `$keys(secrets)`, `$$.secrets`, a bare `secrets`) is an error with a fixed
+message, as are an unknown name or a request host that isn't in the secret's `_HOSTS`, and a secret anywhere in the
+site address (`scheme://userinfo@host:port`; put it in the path, query or a header: URL normalisation would rewrite the
+host past redaction). The host check never prints the resolved host when the URL holds a secret. In all those cases no
+request is sent. A name that doesn't resolve and one that resolves to a private address give the same message. Values never appear in issues, events, logs or cache keys, and every web API result (body and `transform` output) is
+redacted before it is cached or enters a scope, on every path (preview, publish, device refresh, screens, test endpoint):
+each occurrence of a value, also in its `encodeURIComponent`/`encodeURI` form, becomes `‹secret›`.
+
+The network guard runs in the HTTP client itself (`node:https`, no dependencies): `https:` only; the `lookup` hook resolves
+every address at connect time and refuses non-public ranges (IPv4 private, loopback, link-local, CGNAT, documentation,
+benchmarking, multicast and reserved; IPv6 accepts only global unicast 2000::/3 minus Teredo, documentation and 6to4;
+also for IP literals and `localhost`), so DNS rebinding can't get around it. Errors name the host the user typed, never
+the resolved address or a socket code. Up to 3 redirects are followed and each hop is checked again; when the host
+changes, every authored header is dropped (only `Accept`/`User-Agent` go on). The request has an overall timeout
+(`SOURCE_TIMEOUT_MS`), a body cap enforced while streaming, a 2xx requirement and a JSON parse. Results are cached by a
+hash of the resolved request (at most 100 entries, bodies over 256 KB are not kept) and concurrent identical requests
+share one call. For a local API in development set `HTTP_SOURCES_ALLOW_PRIVATE=1`; the tests do this against a local server.
+These sources send no change signals, so they have no subscription keys and a `push` widget gets a warning.
 
 **Rollback** republishes the old content as version n+1 and also makes it the draft, so the next publish does not
 silently undo it.
