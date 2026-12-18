@@ -17,3 +17,6 @@ ios/build/
 ios/WidgetCore/.build/
 ios/WidgetCore/.swiftpm/
 DerivedData/
+
+# Local iOS identity (see ios/Config.local.xcconfig.example)
+ios/Config.local.xcconfig

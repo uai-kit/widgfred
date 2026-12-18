@@ -23,10 +23,15 @@ ios/
 
 ## Setup
 
-1. Edit `ios/Config.xcconfig` (or create a git-ignored `ios/Config.local.xcconfig` that overrides it):
+1. Copy `ios/Config.local.xcconfig.example` to `ios/Config.local.xcconfig` (git-ignored) and fill it in. Set
+   identity there, not in Xcode's Signing pane: `make generate` rewrites the project. Its values override
+   `ios/Config.xcconfig`:
    - `BUNDLE_ID_PREFIX` — e.g. `com.yourcompany.widgfred`. The app's bundle ID is exactly this value and the
      extension's is `<prefix>.widgets`. It must match the API's `APNS_BUNDLE_ID` for real pushes.
    - `DEVELOPMENT_TEAM` — your 10-character Team ID (leave empty for unsigned simulator builds).
+   - `ENTITLEMENTS_VARIANT = -nopush` for a **free Personal Team**, which can't sign the Push Notifications
+     capability. Everything works except pushes; widgets refresh on their timeline instead. Leave it empty with a
+     paid account.
    - `APP_GROUP` defaults to `group.$(BUNDLE_ID_PREFIX)`; register it (and the keychain group
      `<TeamID>.<prefix>.shared`, created automatically by Xcode) for both targets in the developer portal.
 2. `cd ios && make generate` → creates `Widgfred.xcodeproj`.

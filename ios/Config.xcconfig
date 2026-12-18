@@ -20,4 +20,8 @@ KEYCHAIN_GROUP = $(BUNDLE_ID_PREFIX).shared
 APS_ENVIRONMENT = development
 APNS_ENVIRONMENT = sandbox
 
+// Entitlements file suffix. Empty: with push (paid Apple Developer account). "-nopush": free Personal Team,
+// which can't sign aps-environment; widgets then refresh on their timeline instead of by push.
+ENTITLEMENTS_VARIANT =
+
 #include? "Config.local.xcconfig"

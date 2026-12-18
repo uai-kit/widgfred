@@ -1,0 +1,13 @@
+// Copy to Config.local.xcconfig (git-ignored) and fill in your Apple account; it overrides Config.xcconfig.
+// Then run `make generate`. Don't change these in Xcode's Signing pane: `make generate` overwrites the project.
+
+// Must be unique to you, e.g. com.<yourname>.widgfred.
+BUNDLE_ID_PREFIX = com.yourname.widgfred
+
+// Xcode → Settings → Accounts → your team (a free Personal Team works). 10 characters.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Free Personal Teams can't sign the Push Notifications capability. "-nopush" drops it: everything works
+// except pushes, and widgets refresh on their timeline (about every 15 minutes) instead.
+// Remove this line with a paid Apple Developer account.
+ENTITLEMENTS_VARIANT = -nopush
