@@ -23,10 +23,12 @@ struct ScreenRoute: Identifiable, Hashable {
     }
 }
 
-/// Full-screen presentation of a widget's `open` target: a navigation stack of screens, each fetched live from
-/// `GET /v1/device/screens/...`. A node with `open` inside a screen pushes the next one.
+/// A mini app: a navigation stack of screens, each fetched live from `GET /v1/device/screens/...`. A node with
+/// `open` inside a screen pushes the next one. `closable`: the first screen has a close button (gallery sheet);
+/// opened from a widget it is the whole app and has none.
 struct ScreenHost: View {
     let root: ScreenRoute
+    let closable: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var path: [ScreenRoute] = []
 
@@ -38,7 +40,7 @@ struct ScreenHost: View {
     }
 
     private func page(_ route: ScreenRoute) -> some View {
-        ScreenPage(route: route, close: { dismiss() }, push: { open in
+        ScreenPage(route: route, close: closable ? { dismiss() } : nil, push: { open in
             path.append(ScreenRoute(definitionId: route.definitionId, open: open))
         })
     }
@@ -117,7 +119,8 @@ final class ScreenModel {
 
 struct ScreenPage: View {
     let route: ScreenRoute
-    let close: () -> Void
+    /// Nil: no close button.
+    let close: (() -> Void)?
     let push: (OpenAction) -> Void
 
     @Environment(AppModel.self) private var app
@@ -128,9 +131,11 @@ struct ScreenPage: View {
             .navigationTitle(model.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: close) { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("Close")
+                if let close {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: close) { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Close")
+                    }
                 }
             }
             .environment(\.openScreen, OpenScreenAction { push($0) })

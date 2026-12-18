@@ -18,8 +18,9 @@ final class AppModel {
     /// Set by `widgfred://pair?...`; consumed by PairView.
     var pairPrefill: PairPrefill?
     var notice: String?
-    /// Set by `widgfred://open?...` or a tap in the gallery; presented full screen by RootView.
-    var screenRoute: ScreenRoute?
+    /// Widget taps (`widgfred://open?...`) make the screen the whole app; gallery taps show a closable sheet.
+    /// Shown by RootView.
+    var presentation = MiniAppPresentation<ScreenRoute>()
 
     @ObservationIgnored private let store = CredentialStore.shared
     @ObservationIgnored private let cache = SnapshotCache.shared
@@ -62,13 +63,13 @@ final class AppModel {
             notice = "Pair this device to open that screen."
             return
         }
-        screenRoute = ScreenRoute(target)
+        presentation.openFromWidget(ScreenRoute(target))
     }
 
-    /// A tap on a node with `open` in the gallery (same presentation as a widget tap).
+    /// A tap on a node with `open` in the gallery: a closable sheet over the host.
     func present(definitionId: String, open: OpenAction) {
         guard isPaired else { return }
-        screenRoute = ScreenRoute(definitionId: definitionId, open: open)
+        presentation.openFromGallery(ScreenRoute(definitionId: definitionId, open: open))
     }
 
     // MARK: Pairing
@@ -142,7 +143,7 @@ final class AppModel {
     func handleRevoked() {
         Session.wipeLocalData()
         credentials = nil
-        screenRoute = nil
+        presentation = MiniAppPresentation()
         notice = "This device was unpaired from the server. Pair it again."
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -153,7 +154,7 @@ final class AppModel {
         if stored != credentials {
             credentials = stored
             if stored == nil {
-                screenRoute = nil
+                presentation = MiniAppPresentation()
                 notice = "This device was unpaired. Pair it again."
             }
         }
@@ -163,7 +164,7 @@ final class AppModel {
         if let client = client() { try? await client.unpair() }
         Session.wipeLocalData()
         credentials = nil
-        screenRoute = nil
+        presentation = MiniAppPresentation()
         notice = nil
         WidgetCenter.shared.reloadAllTimelines()
     }
