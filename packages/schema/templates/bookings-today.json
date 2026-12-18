@@ -13,14 +13,14 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "bed", "size": 13, "color": "accent", "accentable": true },
-            { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": "secondary" }
+            { "type": "Icon", "name": "bed", "size": 13, "color": { "light": "#0066D6", "dark": "#409CFF" }, "accentable": true },
+            { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
           ]},
           { "type": "Text", "text": "{{ $number(bookings.count) }}", "font": 44, "weight": "bold", "design": "rounded",
             "contentTransition": "numericText", "privacy": true, "minScale": 0.6, "lineLimit": 1 },
           { "type": "Spacer" },
-          { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": "secondary" },
-          { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+          { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+          { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
         ]
       }
     },
@@ -33,17 +33,17 @@
             "frame": { "maxHeight": "infinity", "alignment": "topLeading" },
             "children": [
               { "type": "HStack", "spacing": 4, "children": [
-                { "type": "Icon", "name": "bed", "size": 13, "color": "accent", "accentable": true },
-                { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": "secondary" }
+                { "type": "Icon", "name": "bed", "size": 13, "color": { "light": "#0066D6", "dark": "#409CFF" }, "accentable": true },
+                { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
               ]},
               { "type": "Text", "text": "{{ $number(bookings.count) }}", "font": 44, "weight": "bold", "design": "rounded",
                 "contentTransition": "numericText", "privacy": true, "minScale": 0.6, "lineLimit": 1 },
               { "type": "Spacer" },
-              { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": "secondary" },
-              { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+              { "type": "Text", "text": "{{ $string(bookings.checkIns) & ' in · ' & $string(bookings.checkOuts) & ' out' }}", "font": "caption", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+              { "type": "Text", "text": "{{ bookings.hotel.name }}", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
             ]
           },
-          { "type": "Chart", "chart": "bar", "color": "accent", "showAxis": true,
+          { "type": "Chart", "chart": "bar", "color": { "light": "#0066D6", "dark": "#409CFF" }, "showAxis": true,
             "data": "{{ [bookings.byHour.{ 'x': label, 'y': n }] }}",
             "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
         ]

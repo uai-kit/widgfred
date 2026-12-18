@@ -1,5 +1,5 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
-import { FAMILIES } from "@widgfred/schema";
+import { FAMILIES, isHttpSource } from "@widgfred/schema";
 import { FilePlus2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
@@ -8,16 +8,28 @@ import { timeAgo } from "../lib/format.ts";
 import { WidgetPreview } from "../preview/index.ts";
 import { EmptyState, ErrorBanner, Spinner } from "../ui/Common.tsx";
 import { errorMessage, usePolling } from "../ui/hooks.ts";
-import { Modal } from "../ui/Modal.tsx";
+import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { useToast } from "../ui/Toast.tsx";
+
+/** Templates that fetch from a web API are "Starter apps"; the rest (registered business data) are "Business". */
+export function groupTemplates(templates: WidgetDefinition[]): { starter: WidgetDefinition[]; business: WidgetDefinition[] } {
+  const starter = templates.filter((t) => t.dataSources.some(isHttpSource));
+  return { starter, business: templates.filter((t) => !starter.includes(t)) };
+}
 
 export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
   const toast = useToast();
   const list = usePolling(() => api.listDefinitions(), null);
   const [gallery, setGallery] = useState(false);
+  const { ask, dialog } = useConfirm();
 
   const remove = async (d: DefinitionSummary) => {
-    if (!confirm(`Delete “${d.name}”? This removes the draft${d.publishedVersion ? " and its published versions" : ""}.`)) return;
+    const ok = await ask({
+      title: `Delete “${d.name || "Untitled"}”?`,
+      message: `This removes the draft${d.publishedVersion ? " and its published versions" : ""}. This can’t be undone.`,
+      confirmLabel: "Delete widget", destructive: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteDefinition(d.id);
       toast.push("success", `Deleted “${d.name}”.`);
@@ -52,7 +64,7 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
       {list.data && list.data.length > 0 && (
         <div className="cards">
           {list.data.map((d) => (
-            <div key={d.id} className="card widget-card" role="button" tabIndex={0} onClick={() => onOpen(d.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(d.id)}>
+            <div key={d.id} className="card widget-card" role="button" tabIndex={0} onClick={() => onOpen(d.id)} onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(d.id)}>
               <div className="card-top">
                 <h3>{d.name || "Untitled"}</h3>
                 <button className="icon-btn icon-danger" title="Delete" aria-label={`Delete ${d.name}`} onClick={(e) => { e.stopPropagation(); void remove(d); }}><Trash2 size={15} /></button>
@@ -69,6 +81,7 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
       )}
 
       {gallery && <TemplateGallery onClose={() => setGallery(false)} onCreated={onOpen} />}
+      {dialog}
     </div>
   );
 }
@@ -94,26 +107,43 @@ function TemplateGallery({ onClose, onCreated }: { onClose: () => void; onCreate
     }
   };
 
+  const groups = templates ? groupTemplates(templates) : undefined;
+  const grouped = !!groups && groups.starter.length > 0 && groups.business.length > 0;
+  const card = (t: WidgetDefinition) => (
+    <button key={t.id} className="template-card" disabled={!!creating} onClick={() => create(t.id, { templateId: t.id })}>
+      <div className="template-preview"><TemplatePreview def={t} /></div>
+      <strong>{t.name}</strong>
+      <span className="muted small clamp-2">{t.description}</span>
+    </button>
+  );
+  const blank = (
+    <button key="blank" className="template-card" disabled={!!creating} onClick={() => create("blank", blankDefinition())}>
+      <div className="template-preview template-blank"><Plus size={28} /></div>
+      <strong>Blank</strong>
+      <span className="muted small">Start from scratch</span>
+    </button>
+  );
+
   return (
-    <Modal title="New widget" onClose={onClose} wide>
-      <p className="muted">Pick a starting point. Previews use sample data.</p>
+    <Modal
+      title="New widget" description="Pick a starting point. You can change everything afterwards. Previews use sample data."
+      size="wide" onClose={onClose}
+      footer={<>{creating && <Spinner label="Creating…" />}<CancelButton /></>}
+    >
       <ErrorBanner error={error} />
       {!templates && !error && <Spinner label="Loading templates…" />}
-      <div className="gallery">
-        <button className="template-card" disabled={!!creating} onClick={() => create("blank", blankDefinition())}>
-          <div className="template-preview template-blank"><Plus size={28} /></div>
-          <strong>Blank</strong>
-          <span className="muted small">Start from scratch</span>
-        </button>
-        {templates?.map((t) => (
-          <button key={t.id} className="template-card" disabled={!!creating} onClick={() => create(t.id, { templateId: t.id })}>
-            <div className="template-preview"><TemplatePreview def={t} /></div>
-            <strong>{t.name}</strong>
-            <span className="muted small clamp-2">{t.description}</span>
-          </button>
-        ))}
-      </div>
-      {creating && <Spinner label="Creating…" />}
+      {grouped ? (
+        <>
+          <h3 className="group-title">Starter apps</h3>
+          <p className="help">Use live data from the web.</p>
+          <div className="gallery">{blank}{groups.starter.map(card)}</div>
+          <h3 className="group-title">Business</h3>
+          <p className="help">Use your company’s data.</p>
+          <div className="gallery">{groups.business.map(card)}</div>
+        </>
+      ) : (
+        <div className="gallery">{blank}{templates?.map(card)}</div>
+      )}
     </Modal>
   );
 }

@@ -87,6 +87,12 @@ describe("web API data sources", () => {
     expect(ok({ id: "w", http: { url: "https://x.example" }, params: { a: 1 } })).toBe(false);
   });
 
+  it("caps data sources per definition", () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, http: { url: "https://x.example" } }));
+    expect(WidgetDefinitionSchema.safeParse({ ...base, dataSources: many(10) }).success).toBe(true);
+    expect(WidgetDefinitionSchema.safeParse({ ...base, dataSources: many(11) }).success).toBe(false);
+  });
+
   it("still accepts registered sources", () => {
     expect(ok({ id: "news", ref: "ds_news_top", params: { section: "top" } })).toBe(true);
   });

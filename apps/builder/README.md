@@ -58,30 +58,46 @@ npx vitest run apps/builder                      # tests (node environment, no D
     picks a layer; *Interact* follows `open` like on the phone, so tapping a headline in the widget opens the article with those params
     (sent as `screenParams` to `POST /v1/builder/preview`), and tapping a node with `open` inside a screen pushes the next screen
     (back button). Small widgets show a note: they open one screen for the whole widget.
-- **Data & settings.** Name, description, data sources (picked from `GET /v1/builder/sources`, with id and params), refresh policy.
+- **Data & settings.** Name, description, a compact **Data** list (one row per source: icon, binding name, host or source title, chips such as
+  *sample saved* or *needs attention* from the last preview's issues; click a row to edit), **Add data source** (disabled at 10 with the reason),
+  and the refresh policy. Adding and editing happen in a modal, never inline.
 - **Web API data.** See the section below.
+- **Modals for "new things".** *Add data source*, *Add screen* (name + starter: Blank or List detail, whose title and text are bound to
+  `params`), *Add size* (the three sizes as cards with their point dimensions; existing ones are disabled) and *New widget* (templates with
+  web API sources are "Starter apps", the others "Business") all use `ui/Modal.tsx`. Destructive actions (delete widget, unpair, roll back,
+  delete screen, remove size, delete data source) use its in-app `ConfirmDialog` instead of `window.confirm`.
 - **JSON.** Monaco (bundled locally, lazy-loaded, works offline) validating against `widget-definition.schema.json`. Valid JSON
   round-trips into the tree; invalid JSON shows an error and never overwrites the tree.
 
 ## Web API data
 
-In **Data & settings → Data**, **Add a data source → Web API (any URL)…** adds a source that fetches JSON from a web address.
-The API server makes the request, never the phone (contract: [`docs/api.md`](../../docs/api.md#web-api-sources-builder-defined)).
+In **Data & settings → Data**, **Add data source** opens a modal. Step 1 asks *What kind of data?*: **Web API** (any web address that
+returns JSON) first, then each ready-made source. Step 2 configures it (**Back** returns to step 1). The API server makes web requests,
+never the phone (contract: [`docs/api.md`](../../docs/api.md#web-api-sources-builder-defined)).
 
-- **Card fields.** Name used in bindings, URL (`{{ user.name }}` values are URL-encoded), headers (key/value rows, at most 20), and an
-  optional *reshape* expression (JSONata) that picks and renames parts of the response. A new source starts with the placeholder
-  `https://example.com/` because the API rejects a bare `https://` when saving.
-- **Secrets.** Keys live on the server (`SECRET_<NAME>` + `SECRET_<NAME>_HOSTS`). The card lists names from `GET /v1/builder/secrets`
+- **Local draft.** The modal edits a copy. The definition (and so autosave) only changes when you press **Add data source** /
+  **Save changes**, which stays disabled, with the reason beside it, while the draft is invalid (schema check with `schemas.DataSourceRef`,
+  duplicate names, reserved `user`/`now`). Closing with unsaved changes asks to discard. Editing a row opens the same modal prefilled,
+  with **Delete** (confirmed) in the footer; every opening is a fresh modal, so test results never move between sources.
+- **Left column.** Name used in bindings (suggested from the URL's host: `api.open-meteo.com` → `openMeteo`, until you type one), URL
+  (checked as you type: `https://` and a host), collapsible **Headers & secrets** (rows have stable ids, so typing a name keeps focus) and
+  **Reshape the response (optional)** (JSONata). A new source starts with an empty URL.
+- **Secrets.** Keys live on the server (`WIDGFRED_SECRET_<NAME>` + `WIDGFRED_SECRET_<NAME>_HOSTS`). The modal lists names from `GET /v1/builder/secrets`
   with the hosts they may be sent to; **Add as Authorization header** inserts `Bearer {{ secrets.NAME }}`. Values never reach the builder.
-- **Test request** (`POST /v1/builder/sources/test`) shows status, time, size and issues, then two tabs: **Result** (after the reshape,
-  the data bindings see) and **Raw response**. Both are collapsible trees (`editor/JsonTree.tsx`, lists show their first 20 items).
-  Click a name or value to copy its binding, e.g. `{{ weather.current.temperature_2m }}`; names that are not identifiers get JSONata
-  backticks (``{{ weather.`temperature_2m max` }}``) and list items use `[0]`. Copy a list's name to use it in a layer's **Repeat**.
-  The raw tab only copies when there is no reshape, since its names would not exist in bindings.
-- **Sample data.** **Use as sample data** saves the raw response as `sample` on the source when its JSON is at most 64 KB (otherwise
+- **Response column.** **Test request** (`POST /v1/builder/sources/test`) shows status, time, size and issues, then **Result** (after the
+  reshape, the data bindings see) and **Raw response** tabs (WAI-ARIA tabs, arrow keys). Both are collapsible trees (`editor/JsonTree.tsx`,
+  lists show their first 20 items). Each row is one tab stop: click or Enter/Space copies its binding, e.g.
+  `{{ weather.current.temperature_2m }}`; →/← open and close groups. If the browser refuses clipboard access, the tree says so. Names that
+  are not identifiers get JSONata backticks (``{{ weather.`temperature_2m max` }}``) and list items use `[0]`. Copy a list's name to use
+  it in a layer's **Repeat**. The raw tab only copies when there is no reshape, since its names would not exist in bindings.
+- **Stale results.** Changing the URL, a header or the reshape after a test dims the result with *Inputs changed — test again* and disables
+  **Use as sample data** until you test again (`requestSignature` / `isStale`).
+- **Sample data.** **Use as sample data** puts the raw response in the draft as `sample` when its JSON is at most 64 KB (otherwise
   the button is disabled with the reason); **Remove sample** clears it. Previews in *sample* mode use it (passing through the reshape).
-- **Refresh.** Web APIs send no change signals. With refresh mode *push* the card warns and offers **Switch to interval**.
-- Pure helpers (paths, sample guard, headers, ids) are in `src/lib/httpSource.ts`.
+- **Ready-made sources.** Name, parameters (key/value rows) and an example of the fields the source returns.
+- **Refresh.** Web APIs send no change signals. With refresh mode *push* the Refresh section warns and offers **Switch to interval**.
+- Pure logic (drafts, validation, name suggestion, stale results, rows) is in `src/lib/sourceDraft.ts`; path and sample helpers in
+  `src/lib/httpSource.ts`.
 
 ## Code map
 
@@ -89,7 +105,8 @@ The API server makes the request, never the phone (contract: [`docs/api.md`](../
 src/api.ts            typed fetch client; errors surface the API's { error, message, issues }
 src/lib/              pure, tested logic: tree ops, scope flattening + repeat scope, screens/open helpers, date styles, event/latency pairing, definition helpers
 src/preview/          the SwiftUI-like renderer (Renderer.tsx), widget container (WidgetPreview.tsx), screen frame (ScreenPreview.tsx), CSS helpers (style.ts)
-src/editor/           layer tree, property panel + controls, settings, web API card (HttpSourceCard) + JSON tree, JSON view, preview pane
+src/ui/               Modal (focus trap, Esc, scroll lock, sticky footer, discard guard), ConfirmDialog + useConfirm, Tabs, Toast, clipboard helper
+src/editor/           layer tree, property panel + controls, settings (data list), SourceModal + WebApiEditor/RegisteredEditor, JSON tree, JSON view, preview pane
 src/pages/            Widgets, Editor, Devices, Activity
 test/                 vitest (node): lib modules, golden fixtures through the renderer, UI render smoke tests
 ```

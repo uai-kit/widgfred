@@ -146,6 +146,7 @@
       }
     },
     "dataSources": {
+      "maxItems": 10,
       "type": "array",
       "items": {
         "anyOf": [

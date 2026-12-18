@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import { canonicalJson, type HttpRequest, type ValidationIssue } from "@widgfred/schema";
 import type { Config } from "../config.ts";
-import { splitTemplate, stringify, type Evaluate } from "../resolver/bindings.ts";
+import { stringify, type Evaluate } from "../resolver/bindings.ts";
 import type { Clock, User } from "../types.ts";
 import { createLoadCache } from "./cache.ts";
 import { createSafeFetch, SourceRequestError, type Resolve, type SafeFetchResult, type Transport } from "./safeFetch.ts";
-import { redactSecrets, secretRefs, type Secret } from "./secrets.ts";
+import { analyzeTemplate, redactSecrets, type Secret, type TemplatePiece } from "./secrets.ts";
+
+/** Responses larger than this (decoded) are returned but not kept in the cache. */
+export const HTTP_CACHE_MAX_BODY_BYTES = 256 * 1024;
 
 export interface HttpSourceRun {
   /** The request step worked (a transform error alone doesn't flip this). */
@@ -14,9 +17,9 @@ export interface HttpSourceRun {
   issues: ValidationIssue[];
   status?: number;
   bytes?: number;
-  /** The raw response body (or the sample). Not redacted: callers that show it to a builder user must redact it. */
+  /** The response body (or the sample), with secret values redacted. */
   body?: unknown;
-  /** The result of `transform` (the body itself when there is none). */
+  /** The result of `transform` (the body itself when there is none), with secret values redacted. */
   output?: unknown;
 }
 
@@ -47,13 +50,19 @@ const FORBIDDEN_HEADERS = new Set(["host", "content-length", "transfer-encoding"
 
 const hostOf = (url: URL) => url.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
 
-/** Resolves a template; with `encode`, each `{{ }}` result is URL-encoded. `{{ }}`-free templates are returned as they are. */
-async function render(template: string, evaluate: Evaluate, scope: object, encode: boolean): Promise<string> {
+/**
+ * Resolves a template. Expressions are evaluated against `scope` (which never holds secrets); with `encode`, each
+ * result is URL-encoded. Secret values are spliced in afterwards, so no expression ever sees or transforms them.
+ */
+async function render(
+  pieces: TemplatePiece[], evaluate: Evaluate, scope: object, encode: boolean, secretValue: (name: string) => string,
+): Promise<string> {
   let out = "";
-  for (const part of splitTemplate(template)) {
-    if ("text" in part) out += part.text;
+  for (const piece of pieces) {
+    if ("text" in piece) out += piece.text;
+    else if ("secret" in piece) out += encode ? encodeURIComponent(secretValue(piece.secret)) : secretValue(piece.secret);
     else {
-      const text = stringify(await evaluate(part.expression, scope));
+      const text = stringify(await evaluate(piece.expression, scope));
       out += encode ? encodeURIComponent(text) : text;
     }
   }
@@ -70,7 +79,7 @@ export function createHttpSources(deps: HttpSourceDeps) {
     resolve: deps.resolve,
     transport: deps.transport,
   });
-  const cache = createLoadCache<SafeFetchResult>(deps.clock, config.httpTtlSeconds * 1000);
+  const cache = createLoadCache<SafeFetchResult>(deps.clock, config.httpTtlSeconds * 1000, (r) => r.bytes <= HTTP_CACHE_MAX_BODY_BYTES);
   const secretsByName = new Map(config.secrets.map((s) => [s.name, s]));
 
   const redact = <T>(value: T): T => redactSecrets(value, config.secrets);
@@ -81,7 +90,7 @@ export function createHttpSources(deps: HttpSourceDeps) {
 
     let response: { status?: number; body: unknown; bytes: number };
     if (input.sample !== undefined) {
-      response = { body: input.sample, bytes: Buffer.byteLength(JSON.stringify(input.sample)) };
+      response = { body: redact(input.sample), bytes: Buffer.byteLength(JSON.stringify(input.sample)) };
     } else {
       const fetched = await request(input, issues);
       if (!fetched) return { ok: false, issues };
@@ -91,7 +100,7 @@ export function createHttpSources(deps: HttpSourceDeps) {
     let output = response.body;
     if (http.transform !== undefined) {
       try {
-        output = await evaluate(http.transform, response.body as object);
+        output = redact(await evaluate(http.transform, response.body as object));
       } catch (err) {
         output = undefined;
         issues.push({ level: "error", path: `${basePath}/transform`, message: redact(`transform failed: ${(err as Error).message}`) });
@@ -113,22 +122,24 @@ export function createHttpSources(deps: HttpSourceDeps) {
     const error = (path: string, message: string) => issues.push({ level: "error", path, message: redact(message) });
 
     // 1. Static check, before any evaluation: which secrets does each template use, and is that use legal?
+    //    A secret is only ever a whole `{{ secrets.NAME }}` binding; anything else that mentions `secrets` is refused
+    //    with a fixed message.
     const urlPath = `${basePath}/url`;
-    const templates: { path: string; template: string; header?: string; secrets: Secret[] }[] = [
-      { path: urlPath, template: http.url, secrets: [] },
-      ...Object.entries(http.headers ?? {}).map(([name, template]) => ({
-        path: `${basePath}/headers/${name}`, template, header: name.toLowerCase(), secrets: [] as Secret[],
-      })),
-    ];
-    for (const t of templates) {
-      const refs = secretRefs(t.template);
-      for (const message of refs.errors) error(t.path, message);
-      for (const name of refs.names) {
-        const secret = secretsByName.get(name);
-        if (secret) t.secrets.push(secret);
-        else if (!refs.errors.includes(`unknown secret "${name}"`)) error(t.path, `unknown secret "${name}"`);
+    const templates: { path: string; pieces: TemplatePiece[]; header?: string; secrets: Secret[] }[] = [];
+    const add = (path: string, template: string, header?: string) => {
+      const analyzed = analyzeTemplate(template);
+      for (const message of analyzed.errors) error(path, message);
+      const used: Secret[] = [];
+      for (const piece of analyzed.pieces) {
+        if (!("secret" in piece)) continue;
+        const secret = secretsByName.get(piece.secret);
+        if (secret) used.push(secret);
+        else error(path, `unknown secret "${piece.secret}"`);
       }
-    }
+      templates.push({ path, pieces: analyzed.pieces, header, secrets: used });
+    };
+    add(urlPath, http.url);
+    for (const [name, template] of Object.entries(http.headers ?? {})) add(`${basePath}/headers/${name}`, template, name.toLowerCase());
     const seen = new Set<string>();
     for (const name of Object.keys(http.headers ?? {})) {
       const lower = name.toLowerCase();
@@ -138,14 +149,14 @@ export function createHttpSources(deps: HttpSourceDeps) {
     }
     if (issues.length > 0) return undefined;
 
-    // 2. Resolve. Only the secrets this source references are in scope.
-    const used = [...new Map(templates.flatMap((t) => t.secrets).map((s) => [s.name, s])).values()];
-    const scope = { user, now, secrets: Object.fromEntries(used.map((s) => [s.name, s.value])) };
+    // 2. Resolve the other bindings with { user, now } only, then splice the secret values in.
+    const scope = { user, now };
+    const secretValue = (name: string) => secretsByName.get(name)!.value;
     const resolved: Record<string, string> = {};
     let url = "";
     for (const t of templates) {
       try {
-        const text = await render(t.template, evaluate, scope, t.header === undefined);
+        const text = await render(t.pieces, evaluate, scope, t.header === undefined, secretValue);
         if (t.header === undefined) url = text;
         else if (/[\u0000-\u0008\u000a-\u001f\u007f]/.test(text)) error(t.path, "header value has invalid characters");
         else resolved[t.header] = text;
@@ -172,9 +183,12 @@ export function createHttpSources(deps: HttpSourceDeps) {
     }
     if (issues.length > 0) return undefined;
 
-    // 4. Fetch (cached by the resolved request unless the caller bypasses it).
-    const sensitiveHeaders = templates.filter((t) => t.header !== undefined && t.secrets.length > 0).map((t) => t.header!);
-    const run = () => safeFetch(url, resolved, { sensitiveHeaders });
+    // 4. Fetch (cached by the resolved request unless the caller bypasses it). The body is redacted before it is
+    //    cached, so nothing that echoes a secret back ever sits in the cache or reaches a scope.
+    const run = async () => {
+      const fetched = await safeFetch(url, resolved);
+      return { ...fetched, body: redact(fetched.body) };
+    };
     try {
       if (input.bypassCache) return await run();
       const key = createHash("sha256").update(canonicalJson({ url, headers: resolved })).digest("hex");

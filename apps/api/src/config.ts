@@ -18,7 +18,7 @@ export interface Config {
   pushMinIntervalSeconds: number;
   /** Upper bound for one data-source call to the web app. */
   sourceTimeoutMs: number;
-  /** Server-side secrets for web API sources (`SECRET_<NAME>` + `SECRET_<NAME>_HOSTS`). Values never leave the process. */
+  /** Server-side secrets for web API sources (`WIDGFRED_SECRET_<NAME>` + `WIDGFRED_SECRET_<NAME>_HOSTS`). Values never leave the process. */
   secrets: Secret[];
   /** Dev escape hatch (`HTTP_SOURCES_ALLOW_PRIVATE=1`): web API sources may use `http:` and private addresses. */
   httpAllowPrivate: boolean;

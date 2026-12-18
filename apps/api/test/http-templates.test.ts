@@ -25,10 +25,9 @@ describe("every starter template resolves in sample mode (families and screens)"
     for (const id of Object.keys(def.screens ?? {})) expect(out.screens[id], `${id} screen`).toBeDefined();
   });
 
-  // The system secondary/orange/green colors are below 4.5:1 on white, like in the news reader; nothing else may warn.
-  it.each(["tpl_weather", "tpl_hn_reader", "tpl_crypto"])("%s: the only warnings are contrast hints", async (id) => {
-    const out = await preview(TEMPLATES.find((t) => t.id === id)!);
-    expect(out.issues.filter((i) => !(i.level === "warning" && i.message.startsWith("low contrast")))).toEqual([]);
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))("%s: zero issues of any level (warnings included) for every family and screen", async (_id, def) => {
+    const out = await preview(def);
+    expect(out.issues).toEqual([]);
   });
 
   it("weather: transform output, icons from the catalog and the 3-day row", async () => {

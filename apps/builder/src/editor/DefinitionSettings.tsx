@@ -1,12 +1,13 @@
-// "Data & settings" tab: name, description, data sources and refresh policy.
-import { isHttpSource, type DataSourceRef, type RefreshPolicy, type RegisteredSourceRef, type WidgetDefinition } from "@widgfred/schema";
-import { Database, Plus, Trash2, X } from "lucide-react";
+// "Data & settings" tab: name, description, a compact list of data sources (add/edit happen in a modal) and refresh policy.
+import { isHttpSource, MAX_DATA_SOURCES, type RefreshPolicy, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
+import { ChevronRight, Database, Globe, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 import type { SecretInfo, SourceInfo } from "../api.ts";
-import { addHttpSource } from "../lib/httpSource.ts";
+import { addSourceBlockedReason, issuesForSource, sourceHost } from "../lib/sourceDraft.ts";
 import { NumInput, Select } from "./controls.tsx";
-import { HttpSourceCard } from "./HttpSourceCard.tsx";
+import { SourceModal, type SourceModalMode } from "./SourceModal.tsx";
 
-const WEB_API = "__web_api__";
+export { coerceParam } from "../lib/sourceDraft.ts";
 
 interface Props {
   def: WidgetDefinition;
@@ -15,42 +16,31 @@ interface Props {
   /** Server secrets a web API source may use (names and hosts only). */
   secrets?: SecretInfo[];
   secretsError?: Error;
+  /** Issues of the last preview; a source with problems gets a chip. */
+  issues?: ValidationIssue[];
   onChange: (next: WidgetDefinition) => void;
 }
 
-function suggestId(ref: string, taken: Set<string>): string {
-  const base = ref.replace(/^ds_/, "").split("_")[0]!.replace(/[^a-zA-Z0-9_]/g, "") || "data";
-  let id = /^[a-zA-Z_]/.test(base) ? base : `d${base}`;
-  for (let n = 2; taken.has(id); n++) id = `${base}${n}`;
-  return id;
-}
-
-/** "5" → 5, "true" → true, anything else (including bindings) stays text. */
-export function coerceParam(raw: string): string | number | boolean {
-  if (raw === "true") return true;
-  if (raw === "false") return false;
-  if (raw.trim() !== "" && /^-?\d+(\.\d+)?$/.test(raw.trim())) return Number(raw);
-  return raw;
-}
-
-export function DefinitionSettings({ def, sources, sourcesError, secrets, secretsError, onChange }: Props) {
+export function DefinitionSettings({ def, sources, sourcesError, secrets, secretsError, issues, onChange }: Props) {
   const set = (patch: Partial<WidgetDefinition>) => onChange({ ...def, ...patch });
-  const replaceSource = (i: number, next: DataSourceRef) =>
-    set({ dataSources: def.dataSources.map((d, j) => (j === i ? next : d)) });
-  const removeSource = (i: number) => set({ dataSources: def.dataSources.filter((_, j) => j !== i) });
-  const setSource = (i: number, patch: Partial<RegisteredSourceRef>) => {
-    const cur = def.dataSources[i];
-    if (cur && !isHttpSource(cur)) replaceSource(i, { ...cur, ...patch });
-  };
   const setRefresh = (patch: Partial<RefreshPolicy>) => set({ refresh: { ...def.refresh, ...patch } });
+  // `uid` makes every opening a fresh modal, so state (draft, test results) never carries over to another source.
+  const [modal, setModal] = useState<{ mode: SourceModalMode; uid: number }>();
+  const uid = useRef(0);
+  const open = (mode: SourceModalMode) => setModal({ mode, uid: ++uid.current });
 
-  const addSource = (ref: string) => {
-    if (ref === WEB_API) return set({ dataSources: addHttpSource(def.dataSources) });
-    const info = sources?.find((s) => s.ref === ref);
-    if (!info) return;
-    const id = suggestId(ref, new Set(def.dataSources.map((d) => d.id)));
-    set({ dataSources: [...def.dataSources, { id, ref, params: {} }] });
-  };
+  const blocked = addSourceBlockedReason(def.dataSources.length);
+  const empty = def.dataSources.length === 0;
+  const hasWebApi = def.dataSources.some(isHttpSource);
+
+  const addButton = (
+    <button
+      type="button" className={`btn btn-block${empty ? " btn-primary" : ""}`} disabled={!!blocked}
+      aria-describedby={blocked ? "ds-limit" : undefined} title={blocked ?? undefined} onClick={() => open({ type: "add" })}
+    >
+      <Plus size={15} /> Add data source
+    </button>
+  );
 
   return (
     <div className="props settings">
@@ -71,76 +61,57 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
       </section>
 
       <section className="section-flat">
-        <h3>Data</h3>
+        <h3 className="section-title">Data <span className="muted small">{def.dataSources.length} / {MAX_DATA_SOURCES}</span></h3>
         <p className="help">
           A data source is a named set of live numbers and texts. Once added, use it in any text with <code>{"{{ name.field }}"}</code>, or press
           the <strong>bind</strong> button on a field.
         </p>
-        {def.dataSources.map((ds, i) => {
-          if (isHttpSource(ds)) {
-            return (
-              <HttpSourceCard
-                key={i} ds={ds} secrets={secrets} secretsError={secretsError}
-                onChange={(next) => replaceSource(i, next)} onRemove={() => removeSource(i)}
-                pushMode={def.refresh.mode === "push"} fallbackMinutes={def.refresh.fallbackIntervalMinutes}
-                onSwitchToInterval={() => setRefresh({ mode: "interval" })}
-              />
-            );
-          }
-          const info = sources?.find((s) => s.ref === ds.ref);
-          const params = Object.entries(ds.params ?? {});
-          return (
-            <div key={i} className="card-mini">
-              <div className="card-mini-head">
-                <Database size={14} />
-                <strong>{info?.title ?? ds.ref}</strong>
-                <button className="icon-btn icon-danger" aria-label="Remove data source" title="Remove" onClick={() => removeSource(i)}><Trash2 size={14} /></button>
-              </div>
-              {info && <div className="help">{info.description}</div>}
-              <div className="field">
-                <div className="field-head"><label>Name used in bindings</label></div>
-                <input className="input mono" value={ds.id} onChange={(e) => setSource(i, { id: e.target.value })} spellCheck={false} />
-                {!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(ds.id) && <div className="help help-error">Letters, digits and _ only; must not start with a digit.</div>}
-              </div>
-              <div className="field">
-                <div className="field-head"><label>Source</label></div>
-                <select className="input" value={ds.ref} onChange={(e) => setSource(i, { ref: e.target.value })}>
-                  {!info && <option value={ds.ref}>{ds.ref}</option>}
-                  {(sources ?? []).map((s) => <option key={s.ref} value={s.ref}>{s.title}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <div className="field-head"><label>Parameters</label></div>
-                {params.map(([k, v], pi) => (
-                  <div key={pi} className="param-row">
-                    <input className="input mono" value={k} placeholder="name" spellCheck={false} onChange={(e) => {
-                      const next = params.map(([kk, vv], j) => [j === pi ? e.target.value : kk, vv] as const);
-                      setSource(i, { params: Object.fromEntries(next) });
-                    }} />
-                    <input className="input mono" value={String(v)} placeholder="value or {{ binding }}" spellCheck={false} onChange={(e) =>
-                      setSource(i, { params: { ...ds.params, [k]: coerceParam(e.target.value) } })} />
-                    <button className="icon-btn" aria-label="Remove parameter" onClick={() => {
-                      const { [k]: _gone, ...rest } = ds.params ?? {};
-                      setSource(i, { params: rest });
-                    }}><X size={14} /></button>
-                  </div>
-                ))}
-                <button className="link-btn" onClick={() => setSource(i, { params: { ...ds.params, [`param${params.length + 1}`]: "" } })}>+ Add parameter</button>
-              </div>
-            </div>
-          );
-        })}
+
+        {empty ? (
+          <div className="ds-empty">
+            <Database size={22} />
+            <strong>No data yet</strong>
+            <p>Connect your widget to live information: a web address that returns data, or one of the ready-made sources.</p>
+            {addButton}
+          </div>
+        ) : (
+          <>
+            <ul className="ds-list">
+              {def.dataSources.map((ds, i) => {
+                const http = isHttpSource(ds);
+                const info = http ? undefined : sources?.find((s) => s.ref === ds.ref);
+                const secondary = http ? sourceHost(ds) ?? "Web API" : info?.title ?? (sources ? `${ds.ref} (not found)` : ds.ref);
+                const problems = issuesForSource(issues, i);
+                const hasError = problems.some((p) => p.level === "error");
+                return (
+                  <li key={i}>
+                    <button type="button" className="ds-row" onClick={() => open({ type: "edit", index: i })}>
+                      <span className={`ds-icon${http ? "" : " ds-icon-alt"}`}>{http ? <Globe size={16} /> : <Database size={16} />}</span>
+                      <span className="ds-main">
+                        <span className="ds-name mono"><span className="sr-only">Edit data source </span>{ds.id}</span>
+                        <span className="ds-sub">{secondary}</span>
+                        {(http && ds.sample !== undefined || problems.length > 0) && (
+                          <span className="ds-chips">
+                            {http && ds.sample !== undefined && <span className="chip chip-ok" title="Previews with sample data use the saved response">sample saved</span>}
+                            {problems.length > 0 && (
+                              <span className={`chip ${hasError ? "chip-error" : "chip-warning"}`} title={problems[0]!.message}>
+                                {hasError ? "has an error" : "needs attention"}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronRight size={15} className="ds-go" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {addButton}
+          </>
+        )}
+        {blocked && <div id="ds-limit" className="help">{blocked}</div>}
         {sourcesError && <div className="help help-error">Could not load data sources: {sourcesError.message}</div>}
-        <div className="add-source">
-          <Plus size={14} />
-          <select className="input" value="" onChange={(e) => e.target.value && addSource(e.target.value)}>
-            <option value="">Add a data source…</option>
-            <option value={WEB_API}>Web API (any URL)…</option>
-            <optgroup label={sources ? "Ready-made sources" : "Loading sources…"}>
-              {(sources ?? []).map((s) => <option key={s.ref} value={s.ref}>{s.title}</option>)}
-            </optgroup>
-          </select>
-        </div>
       </section>
 
       <section className="section-flat">
@@ -157,6 +128,14 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
             <strong>push</strong>: right when data changes · <strong>interval</strong>: on a timer · <strong>both</strong>: push, with a timer as safety net.
           </div>
         </div>
+        {hasWebApi && def.refresh.mode === "push" && (
+          <div className="banner banner-warn" role="status" data-hint="push-mode">
+            <div>
+              Web APIs don't signal changes; this widget updates every {def.refresh.fallbackIntervalMinutes} minutes.{" "}
+              <button className="link-btn" onClick={() => setRefresh({ mode: "interval" })}>Switch to interval</button>
+            </div>
+          </div>
+        )}
         <div className="grid-2">
           <div className="field">
             <div className="field-head"><label>Min. minutes between pushes</label></div>
@@ -168,6 +147,13 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
           </div>
         </div>
       </section>
+
+      {modal && (
+        <SourceModal
+          key={modal.uid} mode={modal.mode} def={def} sources={sources} sourcesError={sourcesError}
+          secrets={secrets} secretsError={secretsError} onChange={onChange} onClose={() => setModal(undefined)}
+        />
+      )}
     </div>
   );
 }

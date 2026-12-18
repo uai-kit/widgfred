@@ -172,6 +172,9 @@ export const RegisteredSourceRef = z.object({
 /** Limits on builder-defined requests; the API enforces network guards on top (see docs/api.md). */
 export const HTTP_LIMITS = { urlLength: 2000, headers: 20, headerValueLength: 1000, transformLength: 4000 } as const;
 
+/** Data sources per definition: each resolve fetches all of them at once. */
+export const MAX_DATA_SOURCES = 10;
+
 export const HttpRequest = z.object({
   url: z.string().max(HTTP_LIMITS.urlLength).regex(/^https?:\/\/[^\s/?#]+([/?#].*)?$/s, "must be an http(s) URL"),
   headers: z.record(
@@ -206,7 +209,7 @@ export const WidgetDefinitionSchema = z.object({
     z.string().regex(SCREEN_ID, "screen ids must be identifiers of at most 64 characters"),
     screenLayout(AuthoredNodeSchema, z.union([Color, Binding]), z.string()),
   ).optional(),
-  dataSources: z.array(DataSourceRef),
+  dataSources: z.array(DataSourceRef).max(MAX_DATA_SOURCES, `at most ${MAX_DATA_SOURCES} data sources`),
   refresh: RefreshPolicy,
 }).strict() as unknown as z.ZodType<WidgetDefinition>;
 

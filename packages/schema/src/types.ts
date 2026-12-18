@@ -166,8 +166,8 @@ export interface RegisteredSourceRef {
 /** A GET request to a JSON web API, made by the API server (never by the phone). */
 export interface HttpRequest {
   /**
-   * `https://` URL (max 2000 chars). May contain `{{ }}` with `user`, `now` and `secrets.NAME` in scope; each
-   * interpolated value is URL-encoded.
+   * `https://` URL (max 2000 chars). May contain `{{ }}` with `user` and `now` in scope; each interpolated value is
+   * URL-encoded. A secret can only be a whole `{{ secrets.NAME }}` binding (never inside a larger expression).
    */
   url: string;
   /** Header name → value (max 20). Values may contain `{{ }}`, e.g. `Bearer {{ secrets.OPENWEATHER_KEY }}`. */

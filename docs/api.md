@@ -133,30 +133,53 @@ Besides registered sources, a definition may contain web API sources written in 
 ```
 
 Schema limits (`HTTP_LIMITS`): `url` max 2000 chars and `http(s)://`; at most 20 headers, values max 1000 chars;
-`transform` max 4000 chars. Only `GET`. `sample` is optional.
+`transform` max 4000 chars. Only `GET`. `sample` is optional. A definition has at most 10 data sources (`MAX_DATA_SOURCES`),
+registered and web API sources together.
+
+All error messages below are fixed text: they never include a secret value, a resolved address or a socket error code.
 
 **Request.** The API server makes the request; phones never do.
-1. `url` and header values are templates. Their scope is `{ user, now, secrets }`. Data from other sources is not in
-   scope. In `url`, each `{{ }}` result is URL-encoded with `encodeURIComponent`. Header values are spliced as text.
-2. **Secrets.** These come from server env vars: `SECRET_<NAME>=<value>` plus a required
-   `SECRET_<NAME>_HOSTS=<host>[,<host>…]`. `<NAME>` is `[A-Z0-9_]+` and must not end in `_HOSTS`. Templates may
-   reference `secrets.NAME` only in exactly that dotted form. Any other use of `secrets` is an error, as is an unknown
-   name or a request host not listed in that secret's `_HOSTS`; no request is sent. Secret values never appear in
-   definitions, issues, events, logs, cache keys or test output. Any occurrence of a secret value in a response shown
-   to the builder is replaced with `"‹secret›"`.
+1. `url` and header values are templates. Their scope is `{ user, now }`: neither data from other sources nor secrets
+   are in scope. In `url`, each `{{ }}` result is URL-encoded with `encodeURIComponent`. Header values are spliced as text.
+2. **Secrets.** These come from server env vars: `WIDGFRED_SECRET_<NAME>=<value>` (at least 8 characters, otherwise the
+   API refuses to start) plus a required `WIDGFRED_SECRET_<NAME>_HOSTS=<host>[,<host>…]`. `<NAME>` is `[A-Z0-9_]+` and
+   must not end in `_HOSTS`. Plain `SECRET_*` variables (such as `SECRET_KEY_BASE`) are ignored.
+   - A secret is used only as a whole binding, `{{ secrets.NAME }}` (whitespace inside the braces is fine), in `url` or in
+     a header value, with any literal text around it (`Bearer {{ secrets.NAME }}`). Secrets are never in the expression
+     scope: the other bindings are evaluated first with `{ user, now }`, then the secret values are spliced in (URL:
+     `encodeURIComponent`; headers: as text).
+   - Any other expression that contains the identifier `secrets` (`$keys(secrets)`, `$uppercase(secrets.K)`,
+     `secrets["K"]`, `$$.secrets`, a bare `secrets`) is an error before anything is evaluated, with the fixed message
+     "`secrets` can only be used as a whole `{{ secrets.NAME }}` binding". An unknown name (`unknown secret "NAME"`) or a
+     request host not listed in that secret's `_HOSTS` is also an error. In every error case no request is sent.
+   - Secret values never appear in definitions, issues, events, logs or test output. The result of every web API
+     request is redacted before it is cached or enters a scope (preview, publish, device refresh, screens and the test
+     endpoint alike): each occurrence of a secret value in the body, and in the output of `transform`, is replaced with
+     `"‹secret›"`, also in its `encodeURIComponent` and `encodeURI` forms.
 3. **Network guard.** Only `https:` is allowed. Every resolved address of the host (and of every redirect hop, max 3)
-   must be public. These ranges are refused:
-   - loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT (100.64/10)
-   - unique-local (fc00::/7), multicast, unspecified, 0/8
-   - IPv4-mapped IPv6 forms of all of these
-   
-   The check runs at connect time, so DNS rebinding can't bypass it. Dev escape hatch: `HTTP_SOURCES_ALLOW_PRIVATE=1`
-   also allows `http:` and private addresses (for a local API; tests use it). Optional `HTTP_SOURCES_ALLOWED_HOSTS=a.com,b.org`
+   must be public. Refused:
+   - IPv4: 0/8, 10/8, 127/8, 100.64/10 (CGNAT), 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16,
+     198.18/15, 198.51.100/24, 203.0.113/24, 224/4 (multicast), 240/4 (reserved, includes 255.255.255.255)
+   - IPv6 is an allowlist: only global unicast 2000::/3 is accepted, minus Teredo 2001::/32, documentation
+     2001:db8::/32 and 3fff::/20, and 6to4 2002::/16. Everything else is refused, including loopback, unspecified,
+     unique-local fc00::/7, link-local fe80::/10, multicast, NAT64 64:ff9b::/96 and 64:ff9b:1::/48, IPv4-mapped
+     ::ffff:0:0/96 and the ::ffff:0:a.b.c.d form
+   - `localhost` and `*.localhost` by name
+
+   The check runs at connect time, so DNS rebinding can't bypass it. A name that resolves to a non-public address fails
+   with `blocked: <hostname> doesn't resolve to a public address`; the address is not named. A URL with a literal IP
+   fails with `blocked: <ip> is a private address`. Connection errors are `could not connect to <hostname>` (or
+   `could not resolve the host`), without socket codes. Dev escape hatch: `HTTP_SOURCES_ALLOW_PRIVATE=1` also allows
+   `http:` and private addresses (for a local API; tests use it). Optional `HTTP_SOURCES_ALLOWED_HOSTS=a.com,b.org`
    restricts requests to those hosts.
-4. **Limits.** `SOURCE_TIMEOUT_MS` for the whole request, a 1 MB body max (`HTTP_SOURCE_MAX_BYTES`), a 2xx status, and
-   a JSON body. Headers sent: `Accept: application/json`, `User-Agent: widgfred-poc`, plus the authored ones.
+   **Redirects.** Up to 3, each hop checked again. When a redirect changes host (or port), every authored header is
+   dropped and only `Accept` and `User-Agent` are sent on.
+4. **Limits.** `SOURCE_TIMEOUT_MS` for the whole request (`timed out after N ms`), a 1 MB body max
+   (`HTTP_SOURCE_MAX_BYTES`; `response larger than N bytes`), a 2xx status (`upstream answered N`), and a JSON body
+   (`response is not JSON`). Headers sent: `Accept: application/json`, `User-Agent: widgfred-poc`, plus the authored ones.
 5. **Cache.** Results are cached for `HTTP_SOURCE_TTL_SECONDS` (default 60), keyed by a sha256 of the resolved
-   request, and concurrent identical requests are coalesced.
+   request, and concurrent identical requests are coalesced. The cache holds at most 100 entries (the oldest is
+   evicted) and responses over 256 KB are returned but not cached.
 6. **Transform.** `transform` is evaluated on the body with the same JSONata engine and limits as bindings, with the
    locale functions available. Its result is `scope[id]`. A failed transform is an error issue on
    `/dataSources/<i>/http/transform`.

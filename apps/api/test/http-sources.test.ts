@@ -58,7 +58,25 @@ describe("address guard", () => {
     expect(isPublicAddress(address)).toBe(false);
   });
 
-  it.each(["93.184.216.34", "8.8.8.8", "1.1.1.1", "172.15.0.1", "172.32.0.1", "100.63.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"])(
+  // W1: IPv4 special-purpose ranges beyond the private ones
+  it.each([
+    "192.0.0.1", "192.0.0.255", "192.0.2.1", "198.18.0.1", "198.19.255.255", "198.51.100.7", "203.0.113.9", "240.0.0.1", "250.1.2.3",
+    "255.255.255.255",
+  ])("refuses the IPv4 special-purpose address %s", (address) => {
+    expect(isPublicAddress(address)).toBe(false);
+  });
+
+  // W1: IPv6 is an allowlist (global unicast 2000::/3) minus Teredo, documentation and 6to4
+  it.each([
+    "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:db8::1", "2001:db8:ffff::1", "2002::1", "2002:808:808::1", "2002:7f00:1::1",
+    "64:ff9b::808:808", "64:ff9b:1::1", "64:ff9b:1:ffff::1", "::ffff:8.8.8.8", "::ffff:0:0", "::ffff:0:8.8.8.8", "::ffff:0:808:808",
+    "::8.8.8.8", "100::1", "4000::1", "3fff::1", "1::1", "fec0::1", "febf::1", "ff00::1",
+  ])("refuses the IPv6 address %s", (address) => {
+    expect(isPublicAddress(address)).toBe(false);
+  });
+
+  it.each(["93.184.216.34", "8.8.8.8", "1.1.1.1", "172.15.0.1", "172.32.0.1", "100.63.0.1", "100.128.0.1", "192.0.1.1", "198.17.0.1", "198.20.0.1",
+    "203.0.114.1", "2606:4700:4700::1111", "2a00:1450:4001:81b::200e", "2001:4860:4860::8888", "2001:1::1", "2001:db9::1", "2003::1", "3ffe::1"])(
     "accepts %s", (address) => {
       expect(isPublicAddress(address)).toBe(true);
     },
@@ -75,7 +93,8 @@ describe("address guard", () => {
         lookup("x.test", { all: true }, (err, result) => resolve(err ?? result));
       });
     expect(await answer(["93.184.216.34"])).toEqual([{ address: "93.184.216.34", family: 4 }]);
-    expect(await answer(["93.184.216.34", "10.0.0.5"])).toMatchObject({ message: "blocked: 10.0.0.5 is a private address" });
+    // W2: the message names the host the user typed, never the address it resolved to
+    expect(await answer(["93.184.216.34", "10.0.0.5"])).toMatchObject({ message: "blocked: x.test doesn't resolve to a public address" });
   });
 });
 
@@ -120,7 +139,9 @@ describe("guarded client: refusals", () => {
     // The real transport: Node calls our lookup hook while connecting, so nothing is sent.
     const resolve = async () => [{ address: "10.0.0.5", family: 4 }];
     const fetch = createSafeFetch({ ...baseOptions, allowPrivate: false, resolve });
-    await expect(fetch("https://rebind.test/", {})).rejects.toThrow("blocked: 10.0.0.5 is a private address");
+    const err = await fetch("https://rebind.test/", {}).catch((e: Error) => e);
+    expect((err as Error).message).toBe("blocked: rebind.test doesn't resolve to a public address");
+    expect((err as Error).message).not.toContain("10.0.0.5");
   });
 
   it("refuses a redirect to a private address", async () => {
@@ -153,7 +174,8 @@ describe("guarded client: refusals", () => {
     expect(sent).toEqual({ accept: "application/json", "user-agent": "widgfred-poc", "x-thing": "1" });
   });
 
-  it("drops Authorization and secret-bearing headers when a redirect changes host, keeps them on the same host", async () => {
+  // B2: no header that was authored may follow a cross-host redirect (only Accept and User-Agent survive)
+  it("drops every authored header when a redirect changes host, keeps them on the same host", async () => {
     const seen: Record<string, string>[] = [];
     const locations = ["https://api.example.com/v2", "https://cdn.example.net/data"];
     const transport: Transport = async (_url, init) => {
@@ -162,10 +184,10 @@ describe("guarded client: refusals", () => {
       return next ? fakeResponse(302, "", { location: next }) : fakeResponse(200, "[]");
     };
     const fetch = createSafeFetch({ ...baseOptions, allowPrivate: false, transport });
-    await fetch("https://api.example.com/v1", { Authorization: "Bearer x", "X-Api-Key": "k", "X-Plain": "p" }, { sensitiveHeaders: ["x-api-key"] });
+    await fetch("https://api.example.com/v1", { Authorization: "Bearer x", "X-Api-Key": "k", "X-Plain": "p", "User-Agent": "mine" });
     expect(Object.keys(seen[0]!)).toEqual(expect.arrayContaining(["authorization", "x-api-key", "x-plain"]));
     expect(Object.keys(seen[1]!)).toEqual(expect.arrayContaining(["authorization", "x-api-key", "x-plain"])); // same host
-    expect(Object.keys(seen[2]!).sort()).toEqual(["accept", "user-agent", "x-plain"]);
+    expect(seen[2]).toEqual({ accept: "application/json", "user-agent": "widgfred-poc" });
   });
 });
 
@@ -229,10 +251,17 @@ describe("guarded client: limits (real sockets, private access allowed)", () => 
     expect(seen[0]!.headers).toMatchObject({ accept: "application/json", "user-agent": "mine", "x-custom": "yes" });
   });
 
-  it("reports a refused connection without the address", async () => {
+  // W2: connection errors name the host, not the socket code or address
+  it("reports a refused connection as `could not connect to <hostname>`", async () => {
     const { base } = await upstream((_req, res) => json(res, {}));
     const closed = base.replace(/:\d+$/, ":1");
-    await expect(createSafeFetch(baseOptions)(`${closed}/`, {})).rejects.toThrow(/^request failed: ECONNREFUSED$/);
+    await expect(createSafeFetch(baseOptions)(`${closed}/`, {})).rejects.toThrow(/^could not connect to 127\.0\.0\.1$/);
+  });
+
+  it("reports a transport failure without its code", async () => {
+    const transport: Transport = async () => { throw Object.assign(new Error("connect ECONNRESET 93.184.216.34:443"), { code: "ECONNRESET" }); };
+    const err = await createSafeFetch({ ...baseOptions, allowPrivate: false, transport })("https://api.example.com/", {}).catch((e: Error) => e);
+    expect((err as Error).message).toBe("could not connect to api.example.com");
   });
 });
 
@@ -335,7 +364,8 @@ describe("resolver: web API sources", () => {
   it("an injected resolver is honoured (rebinding through the whole stack)", async () => {
     const h = makeHarness({ httpResolve: async () => [{ address: "192.168.1.10", family: 4 }] });
     const r = await preview(h, definition({ url: "https://rebind.test/x" }));
-    expect(r.issues).toContainEqual(expect.objectContaining({ path: "/dataSources/0/http/url", message: "blocked: 192.168.1.10 is a private address" }));
+    expect(r.issues).toContainEqual(expect.objectContaining({ path: "/dataSources/0/http/url", message: "blocked: rebind.test doesn't resolve to a public address" }));
+    expect(JSON.stringify(r)).not.toContain("192.168.1.10");
   });
 
   it("coalesces concurrent identical requests and caches within the TTL", async () => {
@@ -459,21 +489,45 @@ describe("secrets", () => {
     expect(errors(r)).toEqual([]);
   });
 
-  it("fails loadConfig at startup for SECRET_X without SECRET_X_HOSTS", () => {
-    expect(() => loadConfig({ SECRET_X: "v" })).toThrow(/SECRET_X_HOSTS/);
-    expect(() => loadConfig({ SECRET_X: "v", SECRET_X_HOSTS: " , " })).toThrow(/SECRET_X_HOSTS/);
+  it("fails loadConfig at startup for WIDGFRED_SECRET_X without WIDGFRED_SECRET_X_HOSTS", () => {
+    expect(() => loadConfig({ WIDGFRED_SECRET_X: "value-123" })).toThrow(/WIDGFRED_SECRET_X_HOSTS/);
+    expect(() => loadConfig({ WIDGFRED_SECRET_X: "value-123", WIDGFRED_SECRET_X_HOSTS: " , " })).toThrow(/WIDGFRED_SECRET_X_HOSTS/);
   });
 
   it("parses secrets and hosts from the environment", () => {
-    const config = loadConfig({ SECRET_OPENWEATHER_KEY: "abc", SECRET_OPENWEATHER_KEY_HOSTS: "API.openweathermap.org, b.example.com", SECRET_EMPTY: "" });
-    expect(config.secrets).toEqual([{ name: "OPENWEATHER_KEY", value: "abc", hosts: ["api.openweathermap.org", "b.example.com"] }]);
+    const config = loadConfig({
+      WIDGFRED_SECRET_OPENWEATHER_KEY: "abc12345", WIDGFRED_SECRET_OPENWEATHER_KEY_HOSTS: "API.openweathermap.org, b.example.com",
+      WIDGFRED_SECRET_EMPTY: "",
+    });
+    expect(config.secrets).toEqual([{ name: "OPENWEATHER_KEY", value: "abc12345", hosts: ["api.openweathermap.org", "b.example.com"] }]);
     expect(loadConfig({}).secrets).toEqual([]);
+  });
+
+  // W5: plain SECRET_* variables are not ours (SECRET_KEY_BASE is common) and must not abort startup
+  it("ignores plain SECRET_* variables, with or without hosts", () => {
+    expect(loadConfig({ SECRET_KEY_BASE: "0123456789abcdef" }).secrets).toEqual([]);
+    expect(loadConfig({ SECRET_X: "v", SECRET_X_HOSTS: "a.com" }).secrets).toEqual([]);
+  });
+
+  // W3: a short value would mangle unrelated text when redacted
+  it("fails loadConfig for a secret value shorter than 8 characters, without printing the value", () => {
+    const env = { WIDGFRED_SECRET_SHORT: "abc1234", WIDGFRED_SECRET_SHORT_HOSTS: "a.com" };
+    expect(() => loadConfig(env)).toThrow(/WIDGFRED_SECRET_SHORT.*at least 8 characters/);
+    expect(() => loadConfig(env)).not.toThrow(/abc1234/);
+    expect(loadConfig({ ...env, WIDGFRED_SECRET_SHORT: "abc12345" }).secrets).toHaveLength(1);
   });
 
   it("redactSecrets masks values and substrings, deeply, and leaves the input alone", () => {
     const input = { a: `Bearer ${SECRET}`, n: [1, { [SECRET]: `x${SECRET}y${SECRET}` }], ok: true };
     expect(redactSecrets(input, secrets)).toEqual({ a: "Bearer ‹secret›", n: [1, { "‹secret›": "x‹secret›y‹secret›" }], ok: true });
     expect(input.a).toContain(SECRET);
+  });
+
+  it("redactSecrets also masks the encodeURIComponent and encodeURI forms", () => {
+    const value = "sk live/4f9a+7c1e?x";
+    const s = [{ name: "K", value, hosts: ["a.com"] }];
+    const input = [value, encodeURIComponent(value), encodeURI(value)];
+    expect(redactSecrets(input, s)).toEqual(["‹secret›", "‹secret›", "‹secret›"]);
   });
 });
 
@@ -564,5 +618,199 @@ describe("builder endpoints", () => {
     const json = (await res.json()) as { error: string; issues: { path: string }[] };
     expect(json.error).toBe("invalid_request");
     expect(json.issues.some((i) => i.path.startsWith(path))).toBe(true);
+  });
+});
+
+// ───────────────────────── revise round 1 ─────────────────────────
+
+describe("secrets: redaction on every resolve path (B1)", () => {
+  const KEY = "sk live/4f9a+7c1e2b"; // has characters that differ between the raw, encodeURIComponent and encodeURI forms
+  const forms = [KEY, encodeURIComponent(KEY), encodeURI(KEY)];
+  const keySecrets = [{ name: "K", value: KEY, hosts: ["127.0.0.1"] }];
+  const noForms = (value: unknown) => {
+    const text = JSON.stringify(value);
+    for (const f of forms) expect(text).not.toContain(f);
+  };
+  // Echoes what it received: the header value (raw), the request line (query is encoded) and the value split in two halves.
+  const echo = (req: IncomingMessage, res: ServerResponse) =>
+    json(res, { headers: req.headers, url: req.url, a: KEY.slice(0, 5), b: KEY.slice(5), v: 1 });
+  const http = (base: string, extra: Record<string, unknown> = {}) => ({
+    url: `${base}/e?k={{ secrets.K }}`, headers: { "X-K": "{{ secrets.K }}" }, ...extra,
+  });
+
+  it("preview does not return an echoed secret, in any form, in scope, issues or snapshots", async () => {
+    const { base, seen } = await upstream(echo);
+    const h = makeHarness({ config: { httpAllowPrivate: true, secrets: keySecrets } });
+    const def = definition(http(base));
+    (def.families.systemSmall.root as any).text = "{{ $string(w) }}"; // binds the echo into the snapshot
+    const r = await preview(h, def);
+    expect(seen[0]!.headers["x-k"]).toBe(KEY); // the secret did reach the upstream
+    expect(seen[0]!.url).toBe(`/e?k=${encodeURIComponent(KEY)}`);
+    noForms(r);
+    expect(r.scope.w.headers["x-k"]).toBe("‹secret›");
+    expect(r.snapshots.systemSmall.root.text).toContain("‹secret›");
+  });
+
+  it("redacts the transformed output too (a transform that glues halves back together)", async () => {
+    const { base } = await upstream(echo);
+    const h = makeHarness({ config: { httpAllowPrivate: true, secrets: keySecrets } });
+    const r = await preview(h, definition(http(base, { transform: "{ 'v': a & b, 'u': url }" })));
+    noForms(r);
+    expect(r.scope.w.v).toBe("‹secret›");
+  });
+
+  it("redacts before the cache, so a second resolve gets the redacted body too", async () => {
+    const { base, seen } = await upstream(echo);
+    const h = makeHarness({ config: { httpAllowPrivate: true, secrets: keySecrets } });
+    noForms(await preview(h, definition(http(base))));
+    noForms(await preview(h, definition(http(base))));
+    expect(seen).toHaveLength(1);
+  });
+
+  it("redacts on the screen and test endpoints too", async () => {
+    const { base } = await upstream(echo);
+    const h = makeHarness({ config: { httpAllowPrivate: true, secrets: keySecrets } });
+    const def = { ...definition(http(base)), screens: { s: { root: { type: "Text", text: "{{ $string(w) }}" } } } };
+    const res = await h.req("POST", "/v1/builder/preview", { body: { definition: def, data: "live", screenParams: {} } });
+    const body = await res.json();
+    expect(Object.keys((body as any).screens)).toEqual(["s"]);
+    noForms(body);
+    const test = await h.req("POST", "/v1/builder/sources/test", { body: { http: http(base, { transform: "{ 'v': a & b }" }) } });
+    noForms(await test.json());
+  });
+});
+
+describe("secrets: never in the expression scope (B2)", () => {
+  const withSecret = (extra: Record<string, unknown> = {}) => makeHarness({ config: { httpAllowPrivate: true, secrets, ...extra } });
+  const noLeak = (value: unknown) => expect(JSON.stringify(value)).not.toContain(SECRET);
+
+  it.each([
+    ["$lookup($, 'sec' & 'rets').API_KEY", "{{ $lookup($, 'sec' & 'rets').API_KEY }}"],
+    ["$string($)", "{{ $string($) }}"],
+    ["$$", "{{ $$ }}"],
+    ["$$.secrets.API_KEY", "{{ $$.secrets.API_KEY }}"],
+    ["$keys($)", "{{ $keys($) }}"],
+  ])("%s in a header or the URL does not expose the secret", async (_name, template) => {
+    const { base, seen } = await upstream((_req, res) => json(res, { v: 1 }));
+    const h = withSecret();
+    const r = await preview(h, definition({ url: `${base}/?x=${template}`, headers: { "X-A": "{{ secrets.API_KEY }}", "X-B": template } }));
+    noLeak(r);
+    for (const s of seen) {
+      expect(s.url).not.toContain(SECRET);
+      expect(s.headers["x-b"] ?? "").not.toContain(SECRET);
+    }
+    // whatever the other expression yields, it only saw { user, now }
+    if (seen.length > 0) expect(seen[0]!.headers["x-a"]).toBe(SECRET);
+  });
+
+  it("`$string($)` in a header shows only user and now", async () => {
+    const { base, seen } = await upstream((_req, res) => json(res, { v: 1 }));
+    await preview(withSecret(), definition({ url: `${base}/`, headers: { "X-A": "{{ secrets.API_KEY }}", "X-B": "{{ $keys($) }}" } }));
+    expect(JSON.parse(seen[0]!.headers["x-b"] as string)).toEqual(["user", "now"]);
+  });
+
+  it("a secret doesn't follow a cross-host redirect, whatever header it travels in", async () => {
+    const sent: { host: string; headers: Record<string, string> }[] = [];
+    const transport: Transport = async (url, init) => {
+      sent.push({ host: url.host, headers: init.headers });
+      return url.host === "api.example.com" ? fakeResponse(302, "", { location: "https://other.example.org/x" }) : fakeResponse(200, '{"v":1}');
+    };
+    const h = makeHarness({
+      httpTransport: transport,
+      config: { secrets: [{ name: "API_KEY", value: SECRET, hosts: ["api.example.com"] }] },
+    });
+    const r = await preview(h, definition({
+      url: "https://api.example.com/", headers: { "X-Api-Key": "{{ secrets.API_KEY }}", "X-Mixed": "{{ $string($) }}", "X-Plain": "p" },
+    }));
+    expect(errors(r)).toEqual([]);
+    expect(sent.map((s) => s.host)).toEqual(["api.example.com", "other.example.org"]);
+    expect(sent[0]!.headers["x-api-key"]).toBe(SECRET);
+    expect(sent[1]!.headers).toEqual({ accept: "application/json", "user-agent": "widgfred-poc" });
+  });
+
+  it("allows a whole binding with whitespace inside the braces, mixed with literal text", async () => {
+    const { base, seen } = await upstream((_req, res) => json(res, { v: 1 }));
+    const r = await preview(withSecret(), definition({ url: `${base}/`, headers: { Authorization: "Bearer {{   secrets.API_KEY\t}}", "X-Two": "{{secrets.API_KEY}}-{{ secrets.API_KEY }}" } }));
+    expect(errors(r)).toEqual([]);
+    expect(seen[0]!.headers.authorization).toBe(`Bearer ${SECRET}`);
+    expect(seen[0]!.headers["x-two"]).toBe(`${SECRET}-${SECRET}`);
+  });
+});
+
+describe("secrets: derived text never reaches issues (B3)", () => {
+  const noLeak = (value: unknown) => {
+    const text = JSON.stringify(value);
+    for (const fragment of [SECRET, SECRET.slice(1), SECRET.toUpperCase(), SECRET.slice(3).toUpperCase()]) expect(text).not.toContain(fragment);
+  };
+
+  it.each([
+    ["$error($substring(secrets.API_KEY, 1))", "{{ $error($substring(secrets.API_KEY, 1)) }}"],
+    ["$uppercase(secrets.API_KEY)", "{{ $uppercase(secrets.API_KEY) }}"],
+    ["$error(secrets.API_KEY)", "{{ $error(secrets.API_KEY) }}"],
+  ])("%s is rejected with a fixed message before any evaluation", async (_name, template) => {
+    const { base, seen } = await upstream((_req, res) => json(res, {}));
+    const h = makeHarness({ config: { httpAllowPrivate: true, secrets } });
+    for (const [path, http] of [
+      ["/dataSources/0/http/url", { url: `${base}/?x=${template}` }],
+      ["/dataSources/0/http/headers/X-K", { url: `${base}/`, headers: { "X-K": template } }],
+    ] as const) {
+      const r = await preview(h, definition(http));
+      expect(r.issues).toContainEqual({ level: "error", path, message: "`secrets` can only be used as a whole `{{ secrets.NAME }}` binding" });
+      noLeak(r);
+    }
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("web API sources: limits and ordering (W4, R3-002)", () => {
+  it("evicts the oldest entry beyond 100 cached responses", async () => {
+    const { base, seen } = await upstream((_req, res) => json(res, { v: 1 }));
+    const h = makeHarness({ config: { httpAllowPrivate: true } });
+    for (let i = 0; i < 101; i++) await preview(h, definition({ url: `${base}/n${i}` }));
+    expect(seen).toHaveLength(101);
+    await preview(h, definition({ url: `${base}/n100` })); // still cached
+    expect(seen).toHaveLength(101);
+    await preview(h, definition({ url: `${base}/n0` })); // evicted
+    expect(seen).toHaveLength(102);
+  });
+
+  it("doesn't cache a body over 256 KB, but still returns it", async () => {
+    const big = { pad: "x".repeat(300 * 1024) };
+    const { base, seen } = await upstream((req, res) => json(res, req.url === "/big" ? big : { v: 1 }));
+    const h = makeHarness({ config: { httpAllowPrivate: true } });
+    const first = await preview(h, definition({ url: `${base}/big` }));
+    expect(first.scope.w).toEqual(big);
+    await preview(h, definition({ url: `${base}/big` }));
+    expect(seen.filter((s) => s.url === "/big")).toHaveLength(2);
+    await preview(h, definition({ url: `${base}/small` }));
+    await preview(h, definition({ url: `${base}/small` }));
+    expect(seen.filter((s) => s.url === "/small")).toHaveLength(1);
+  });
+
+  const two = (aUrl: string, bUrl: string) => ({
+    schemaVersion: 1, id: "wd_two", name: "Two",
+    dataSources: [{ id: "a", http: { url: aUrl } }, { id: "b", http: { url: bUrl } }],
+    refresh: { mode: "interval", minIntervalMinutes: 15, fallbackIntervalMinutes: 30 },
+    families: { systemSmall: { root: { type: "Text", text: "{{ $string(a.v) }}{{ $string(b.v) }}" } } },
+  });
+
+  it("keeps definition order for data and issues when the first source answers slower", async () => {
+    const { base } = await upstream((req, res) => {
+      const reply = () => req.url!.startsWith("/fail") ? json(res, {}, 503) : json(res, { v: req.url });
+      if (req.url!.includes("slow")) setTimeout(reply, 120);
+      else reply();
+    });
+    const h = makeHarness({ config: { httpAllowPrivate: true } });
+    const ok = await preview(h, two(`${base}/slow-ok`, `${base}/fast-ok`));
+    expect(Object.keys(ok.scope).slice(0, 2)).toEqual(["a", "b"]);
+    expect(ok.scope.a).toEqual({ v: "/slow-ok" });
+
+    const bothFail = await preview(h, two(`${base}/fail-slow`, `${base}/fail-fast`));
+    expect(bothFail.issues.map((i) => i.path)).toEqual(["/dataSources/0/http/url", "/dataSources/1/http/url"]);
+
+    const oneFails = await preview(h, two(`${base}/slow-ok2`, `${base}/fail-fast`));
+    expect(oneFails.issues.map((i) => i.path)).toEqual(["/dataSources/1/http/url"]);
+    const firstFails = await preview(h, two(`${base}/fail-slow2`, `${base}/fast-ok2`));
+    expect(firstFails.issues.map((i) => i.path)).toEqual(["/dataSources/0/http/url"]);
   });
 });

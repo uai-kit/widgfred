@@ -21,8 +21,8 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "newspaper", "size": 12, "color": "orange", "accentable": true },
-            { "type": "Text", "text": "Hacker News", "font": "caption", "weight": "semibold", "color": "orange" }
+            { "type": "Icon", "name": "newspaper", "size": 12, "color": { "light": "#C93400", "dark": "#FFB340" }, "accentable": true },
+            { "type": "Text", "text": "Hacker News", "font": "caption", "weight": "semibold", "color": { "light": "#C93400", "dark": "#FFB340" } }
           ]},
           { "type": "VStack", "align": "leading", "spacing": 6,
             "repeat": { "items": "{{ hn.items }}", "as": "item", "limit": 3 },
@@ -32,7 +32,7 @@
                 "children": [
                   { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
                   { "type": "Spacer", "minLength": 4 },
-                  { "type": "Text", "text": "{{ $compact(item.points) & ' pts' }}", "font": "caption2", "color": "secondary", "monospacedDigit": true }
+                  { "type": "Text", "text": "{{ $compact(item.points) & ' pts' }}", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "monospacedDigit": true }
                 ]
               }
             ]
@@ -47,8 +47,8 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "newspaper", "size": 13, "color": "orange", "accentable": true },
-            { "type": "Text", "text": "Hacker News", "font": "footnote", "weight": "semibold", "color": "orange" }
+            { "type": "Icon", "name": "newspaper", "size": 13, "color": { "light": "#C93400", "dark": "#FFB340" }, "accentable": true },
+            { "type": "Text", "text": "Hacker News", "font": "footnote", "weight": "semibold", "color": { "light": "#C93400", "dark": "#FFB340" } }
           ]},
           { "type": "VStack", "align": "leading", "spacing": 9,
             "repeat": { "items": "{{ hn.items }}", "as": "item", "limit": 6 },
@@ -58,7 +58,7 @@
                 "open": { "screen": "story", "params": { "id": "{{ item.id }}" } },
                 "children": [
                   { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "semibold", "lineLimit": 2 },
-                  { "type": "Text", "text": "{{ (item.host ? item.host & ' · ' : '') & $compact(item.points) & ' pts · ' & $string(item.comments) & ' comments' }}", "font": "caption", "color": "secondary", "lineLimit": 1 }
+                  { "type": "Text", "text": "{{ (item.host ? item.host & ' · ' : '') & $compact(item.points) & ' pts · ' & $string(item.comments) & ' comments' }}", "font": "caption", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
                 ]
               }
             ]
@@ -76,22 +76,22 @@
         "padding": { "horizontal": 20, "vertical": 16 },
         "children": [
           { "type": "Text", "text": "{{ hn.items[id = $$.params.id].title }}", "font": "title2", "weight": "bold" },
-          { "type": "Text", "text": "{{ hn.items[id = $$.params.id].host }}", "font": "subheadline", "weight": "semibold", "color": "accent",
+          { "type": "Text", "text": "{{ hn.items[id = $$.params.id].host }}", "font": "subheadline", "weight": "semibold", "color": { "light": "#0066D6", "dark": "#409CFF" },
             "hidden": "{{ $not(hn.items[id = $$.params.id].host) }}" },
           { "type": "HStack", "spacing": 14, "children": [
             { "type": "HStack", "spacing": 4, "children": [
-              { "type": "Icon", "name": "arrow-up", "size": 12, "color": "orange" },
+              { "type": "Icon", "name": "arrow-up", "size": 12, "color": { "light": "#C93400", "dark": "#FFB340" } },
               { "type": "Text", "text": "{{ $number(hn.items[id = $$.params.id].points) & ' points' }}", "font": "footnote", "weight": "semibold" }
             ]},
             { "type": "HStack", "spacing": 4, "children": [
-              { "type": "Icon", "name": "message", "size": 12, "color": "secondary" },
+              { "type": "Icon", "name": "message", "size": 12, "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
               { "type": "Text", "text": "{{ $number(hn.items[id = $$.params.id].comments) & ' comments' }}", "font": "footnote", "weight": "semibold" }
             ]}
           ]},
           { "type": "HStack", "spacing": 6, "children": [
-            { "type": "Text", "text": "{{ 'by ' & hn.items[id = $$.params.id].author }}", "font": "footnote", "color": "secondary" },
-            { "type": "Text", "text": "·", "font": "footnote", "color": "secondary" },
-            { "type": "Text", "date": "{{ hn.items[id = $$.params.id].createdAt }}", "dateStyle": "relative", "font": "footnote", "color": "secondary" }
+            { "type": "Text", "text": "{{ 'by ' & hn.items[id = $$.params.id].author }}", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+            { "type": "Text", "text": "·", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+            { "type": "Text", "date": "{{ hn.items[id = $$.params.id].createdAt }}", "dateStyle": "relative", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
           ]},
           { "type": "Divider", "hidden": "{{ $not(hn.items[id = $$.params.id].text) }}" },
           { "type": "Text", "text": "{{ hn.items[id = $$.params.id].text }}", "font": "body",

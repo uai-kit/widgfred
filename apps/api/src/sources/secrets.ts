@@ -10,62 +10,79 @@ export interface Secret {
 
 export const REDACTED = "‹secret›";
 
-const NAME = /^[A-Z0-9_]+$/;
+/** Shorter values would mangle unrelated text when they are redacted. */
+export const MIN_SECRET_LENGTH = 8;
+
+/** Prefix of the environment variables that define secrets. Plain `SECRET_*` variables are somebody else's. */
+export const SECRET_ENV_PREFIX = "WIDGFRED_SECRET_";
 
 /**
- * Reads `SECRET_<NAME>=<value>` and the required `SECRET_<NAME>_HOSTS=<host>[,<host>…]`.
- * Fails at startup (like a bad number) when a secret has no hosts: a secret that can go anywhere is a leak waiting to happen.
- * An empty value counts as unset.
+ * Reads `WIDGFRED_SECRET_<NAME>=<value>` and the required `WIDGFRED_SECRET_<NAME>_HOSTS=<host>[,<host>…]`.
+ * Fails at startup (like a bad number) when a secret has no hosts (a secret that can go anywhere is a leak waiting to
+ * happen) or a value shorter than MIN_SECRET_LENGTH. An empty value counts as unset.
  */
 export function parseSecrets(env: Record<string, string | undefined>): Secret[] {
   const secrets: Secret[] = [];
   for (const [key, value] of Object.entries(env)) {
-    const m = /^SECRET_([A-Z0-9_]+)$/.exec(key);
+    const m = /^WIDGFRED_SECRET_([A-Z0-9_]+)$/.exec(key);
     if (!m || m[1]!.endsWith("_HOSTS") || !value) continue;
     const name = m[1]!;
-    const hosts = (env[`SECRET_${name}_HOSTS`] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+    const hosts = (env[`${key}_HOSTS`] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
     if (hosts.length === 0) {
       throw new Error(`${key} needs ${key}_HOSTS (comma-separated hostnames it may be sent to)`);
     }
+    if (value.length < MIN_SECRET_LENGTH) throw new Error(`${key} must be at least ${MIN_SECRET_LENGTH} characters`);
     secrets.push({ name, value, hosts });
   }
   return secrets.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
-export interface SecretRefs {
-  /** Distinct, well-formed names referenced as `secrets.NAME`. */
-  names: string[];
-  /** Misuse: every occurrence of `secrets` that isn't exactly `secrets.NAME`. */
+export const SECRETS_USAGE_ERROR = "`secrets` can only be used as a whole `{{ secrets.NAME }}` binding";
+
+export type TemplatePiece = { text: string } | { expression: string } | { secret: string };
+
+export interface AnalyzedTemplate {
+  pieces: TemplatePiece[];
+  /** Fixed messages (never built from the expression): any use of `secrets` other than a whole `{{ secrets.NAME }}`. */
   errors: string[];
 }
 
-const ANY = /(?<![\w$])secrets(?![\w$])/g;
-// `secrets.NAME`, not reached through another path (`$$.secrets`) and not followed by more path/call syntax.
-const ALLOWED = /(?<![\w$.])secrets\.([A-Za-z0-9_]+)(?![\w$.[(])/g;
+const WHOLE = /^secrets\.([A-Za-z0-9_]+)$/;
+const ANY = /(?<![\w$])secrets(?![\w$])/;
 
-/** Static check of one `{{ }}` template: which secrets it references, and whether it uses `secrets` in any other way. */
-export function secretRefs(template: string): SecretRefs {
-  const names = new Set<string>();
-  const errors: string[] = [];
+/**
+ * Static split of one template, before anything is evaluated. Secrets are never part of the JSONata scope: a
+ * `{{ secrets.NAME }}` binding (whitespace allowed inside the braces) becomes a `secret` piece that the caller splices
+ * in after the other bindings are evaluated. An expression that merely mentions `secrets` is an error.
+ */
+export function analyzeTemplate(template: string): AnalyzedTemplate {
+  const pieces: TemplatePiece[] = [];
+  const errors = new Set<string>();
   for (const part of splitTemplate(template)) {
-    if (!("expression" in part)) continue;
-    const total = part.expression.match(ANY)?.length ?? 0;
-    if (total === 0) continue;
-    const allowed = [...part.expression.matchAll(ALLOWED)];
-    if (allowed.length !== total) errors.push("`secrets` can only be used as `secrets.NAME`");
-    for (const m of allowed) {
-      if (NAME.test(m[1]!) && !m[1]!.endsWith("_HOSTS")) names.add(m[1]!);
-      else errors.push(`unknown secret "${m[1]}"`);
+    if ("text" in part) pieces.push(part);
+    else {
+      const whole = WHOLE.exec(part.expression);
+      if (whole) pieces.push({ secret: whole[1]! });
+      else if (ANY.test(part.expression)) errors.add(SECRETS_USAGE_ERROR);
+      else pieces.push(part);
     }
   }
-  return { names: [...names], errors: [...new Set(errors)] };
+  return { pieces, errors: [...errors] };
 }
 
-/** Replaces every occurrence of a secret value (in strings, as a substring too) anywhere in `value`. Returns a copy. */
+/**
+ * Replaces every occurrence of a secret value anywhere in `value` (strings, as a substring too; object keys too),
+ * in its raw, encodeURIComponent and encodeURI forms. Returns a copy.
+ */
 export function redactSecrets<T>(value: T, secrets: Secret[]): T {
-  const values = secrets.map((s) => s.value).filter(Boolean).sort((a, b) => b.length - a.length);
-  if (values.length === 0) return value;
-  const redactString = (s: string) => values.reduce((out, v) => out.split(v).join(REDACTED), s);
+  const forms = new Set<string>();
+  for (const s of secrets) {
+    if (!s.value) continue;
+    forms.add(s.value).add(encodeURIComponent(s.value)).add(encodeURI(s.value));
+  }
+  const needles = [...forms].sort((a, b) => b.length - a.length);
+  if (needles.length === 0) return value;
+  const redactString = (s: string) => needles.reduce((out, v) => out.split(v).join(REDACTED), s);
   const walk = (v: unknown): unknown => {
     if (typeof v === "string") return redactString(v);
     if (Array.isArray(v)) return v.map(walk);

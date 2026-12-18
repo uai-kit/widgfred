@@ -103,7 +103,8 @@ export function createResolver({ sources, clock, httpSources = createHttpSources
       if (isHttpSource(ds)) {
         const run = await httpSources.execute({
           http: ds.http, user, now, evaluate, basePath: `/dataSources/${i}/http`,
-          // Sample mode never touches the network: the saved sample (if any) stands in for the response.
+          // In sample mode a saved sample stands in for the response and no request is made; a source without a
+          // sample is still fetched live (the guard and the secret rules apply either way).
           ...(mode === "sample" && ds.sample !== undefined && { sample: ds.sample }),
         });
         found.push(...run.issues);

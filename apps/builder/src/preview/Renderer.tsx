@@ -256,6 +256,9 @@ function textStyle(node: Extract<Node, { type: "Text" }>, mode: Appearance): CSS
     color: solidCss(node.color, mode),
     lineHeight: 1.2,
     minWidth: 0,
+    // A start-aligned column sizes items to fit-content, which a long word ("$44,457.44") pushes past the column;
+    // capping the box lets minScale see the overflow and shrink, like SwiftUI's proposed width.
+    maxWidth: "100%",
     overflowWrap: "break-word",
     textAlign: node.multilineAlign === "center" ? "center" : node.multilineAlign === "trailing" ? "right" : "left",
   };

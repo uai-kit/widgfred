@@ -13,12 +13,12 @@
         "open": { "screen": "article", "params": { "id": "{{ news.items[0].id }}" } },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "newspaper", "size": 12, "color": "red", "accentable": true },
-            { "type": "Text", "text": "Top story", "font": "caption", "weight": "semibold", "color": "red" }
+            { "type": "Icon", "name": "newspaper", "size": 12, "color": { "light": "#D70015", "dark": "#FF6961" }, "accentable": true },
+            { "type": "Text", "text": "Top story", "font": "caption", "weight": "semibold", "color": { "light": "#D70015", "dark": "#FF6961" } }
           ]},
           { "type": "Text", "text": "{{ news.items[0].title }}", "font": "headline", "lineLimit": 4, "minScale": 0.85 },
           { "type": "Spacer" },
-          { "type": "Text", "date": "{{ news.items[0].publishedAt }}", "dateStyle": "relative", "font": "caption2", "color": "secondary" }
+          { "type": "Text", "date": "{{ news.items[0].publishedAt }}", "dateStyle": "relative", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
         ]
       }
     },
@@ -28,8 +28,8 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "newspaper", "size": 12, "color": "red", "accentable": true },
-            { "type": "Text", "text": "{{ news.source }}", "font": "caption", "weight": "semibold", "color": "red" }
+            { "type": "Icon", "name": "newspaper", "size": 12, "color": { "light": "#D70015", "dark": "#FF6961" }, "accentable": true },
+            { "type": "Text", "text": "{{ news.source }}", "font": "caption", "weight": "semibold", "color": { "light": "#D70015", "dark": "#FF6961" } }
           ]},
           { "type": "VStack", "align": "leading", "spacing": 6,
             "repeat": { "items": "{{ news.items }}", "as": "item", "limit": 3 },
@@ -39,7 +39,7 @@
                 "children": [
                   { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
                   { "type": "Spacer", "minLength": 4 },
-                  { "type": "Text", "text": "{{ $string(item.readMinutes) & ' min' }}", "font": "caption2", "color": "secondary" }
+                  { "type": "Text", "text": "{{ $string(item.readMinutes) & ' min' }}", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
                 ]
               }
             ]
@@ -54,8 +54,8 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "newspaper", "size": 13, "color": "red", "accentable": true },
-            { "type": "Text", "text": "{{ news.source }}", "font": "footnote", "weight": "semibold", "color": "red" }
+            { "type": "Icon", "name": "newspaper", "size": 13, "color": { "light": "#D70015", "dark": "#FF6961" }, "accentable": true },
+            { "type": "Text", "text": "{{ news.source }}", "font": "footnote", "weight": "semibold", "color": { "light": "#D70015", "dark": "#FF6961" } }
           ]},
           { "type": "VStack", "align": "leading", "spacing": 10,
             "repeat": { "items": "{{ news.items }}", "as": "item", "limit": 5 },
@@ -65,7 +65,7 @@
                 "open": { "screen": "article", "params": { "id": "{{ item.id }}" } },
                 "children": [
                   { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "semibold", "lineLimit": 1 },
-                  { "type": "Text", "text": "{{ item.summary }}", "font": "caption", "color": "secondary", "lineLimit": 1 }
+                  { "type": "Text", "text": "{{ item.summary }}", "font": "caption", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
                 ]
               }
             ]
@@ -82,14 +82,14 @@
         "type": "ScrollView", "align": "leading", "spacing": 14,
         "padding": { "horizontal": 20, "vertical": 16 },
         "children": [
-          { "type": "Text", "text": "{{ news.items[id = $$.params.id].section }}", "font": "footnote", "weight": "bold", "color": "red" },
+          { "type": "Text", "text": "{{ news.items[id = $$.params.id].section }}", "font": "footnote", "weight": "bold", "color": { "light": "#D70015", "dark": "#FF6961" } },
           { "type": "Text", "text": "{{ news.items[id = $$.params.id].title }}", "font": "title", "weight": "bold" },
-          { "type": "Text", "text": "{{ news.items[id = $$.params.id].summary }}", "font": "title3", "color": "secondary" },
+          { "type": "Text", "text": "{{ news.items[id = $$.params.id].summary }}", "font": "title3", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
           { "type": "HStack", "spacing": 6, "children": [
             { "type": "Text", "text": "{{ 'By ' & news.items[id = $$.params.id].author }}", "font": "footnote", "weight": "semibold" },
-            { "type": "Text", "text": "·", "font": "footnote", "color": "secondary" },
-            { "type": "Text", "date": "{{ news.items[id = $$.params.id].publishedAt }}", "dateStyle": "relative", "font": "footnote", "color": "secondary" },
-            { "type": "Text", "text": "{{ '· ' & $string(news.items[id = $$.params.id].readMinutes) & ' min read' }}", "font": "footnote", "color": "secondary" }
+            { "type": "Text", "text": "·", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+            { "type": "Text", "date": "{{ news.items[id = $$.params.id].publishedAt }}", "dateStyle": "relative", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+            { "type": "Text", "text": "{{ '· ' & $string(news.items[id = $$.params.id].readMinutes) & ' min read' }}", "font": "footnote", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
           ]},
           { "type": "Divider" },
           { "type": "Text", "text": "{{ news.items[id = $$.params.id].body }}", "font": "body" },
@@ -103,7 +103,7 @@
                 "children": [
                   { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "lineLimit": 2 },
                   { "type": "Spacer", "minLength": 8 },
-                  { "type": "Icon", "name": "chevron-right", "size": 12, "color": "tertiary" }
+                  { "type": "Icon", "name": "chevron-right", "size": 12, "color": { "light": "#767676", "dark": "#8E8E93" } }
                 ]
               }
             ]

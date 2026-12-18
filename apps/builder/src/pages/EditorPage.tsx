@@ -12,13 +12,13 @@ import { usePreview } from "../editor/usePreview.ts";
 import {
   addFamily, breadcrumb, definedFamilies, familyOfPath, nearestNodePath, nodeAt, removeFamily, rootPathFor, screenOfPath, screenRootPath,
 } from "../lib/definition.ts";
-import { addScreen, deleteScreen, renameScreen, screenIds } from "../lib/screens.ts";
+import { addScreen, deleteScreen, renameScreen, screenIds, type ScreenStarter } from "../lib/screens.ts";
 import { timeAgo } from "../lib/format.ts";
 import { flattenScope, scopeForNode } from "../lib/scope.ts";
 import { duplicateNode, insertNear, moveNode, parsePointer, removeNode, setAt, toPointer, type Path } from "../lib/tree.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
 import { errorMessage } from "../ui/hooks.ts";
-import { Modal } from "../ui/Modal.tsx";
+import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { usePref } from "../ui/usePref.ts";
 
@@ -36,6 +36,7 @@ type Nav = { screen: string; params: Record<string, string | number | boolean> }
 
 export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   const toast = useToast();
+  const { ask, dialog: confirmDialog } = useConfirm();
   const [def, setDef] = useState<WidgetDefinition | null>(null);
   const [loadError, setLoadError] = useState<Error>();
   const [publishedVersion, setPublishedVersion] = useState<number | null>(null);
@@ -202,8 +203,8 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
     setNav([]);
     select(rootPathFor(f));
   };
-  const addScreenOp = (id: string) => {
-    update((d) => addScreen(d, id));
+  const addScreenOp = (id: string, starter?: ScreenStarter) => {
+    update((d) => addScreen(d, id, starter));
     selectScreen(id);
   };
   const renameScreenOp = (from: string, to: string) => {
@@ -300,7 +301,12 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   };
 
   const rollback = async (version: number) => {
-    if (!confirm(`Republish the content of version ${version} as a new version? Your current draft will be replaced.`)) return;
+    const ok = await ask({
+      title: `Roll back to version ${version}?`,
+      message: `The content of version ${version} is published again as a new version. Your current draft will be replaced.`,
+      confirmLabel: `Roll back to v${version}`, destructive: true,
+    });
+    if (!ok) return;
     try {
       if (!(await flush())) return toast.push("error", "Could not save the draft first.");
       const r = await api.rollback(id, version);
@@ -479,7 +485,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                 )}
               </>
             )}
-            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} secrets={secrets} secretsError={secretsError} onChange={(d) => update(() => d)} />}
+            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} secrets={secrets} secretsError={secretsError} issues={preview.issues} onChange={(d) => update(() => d)} />}
             {rightTab === "json" && (
               <Suspense fallback={<div className="pad"><Spinner label="Loading editor…" /></div>}>
                 <JsonView value={def} onApply={applyJson} />
@@ -490,7 +496,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       {publishIssues && (
-        <Modal title="Can’t publish yet" onClose={() => setPublishIssues(null)}>
+        <Modal title="Can’t publish yet" onClose={() => setPublishIssues(null)} footer={<CancelButton label="Close" />}>
           <p>Fix these errors, then press Publish again. Click one to jump to the layer.</p>
           <IssueList
             issues={publishIssues}
@@ -502,6 +508,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
           />
         </Modal>
       )}
+      {confirmDialog}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import {
 } from "@widgfred/schema";
 import { MousePointer, MousePointerClick, Moon, RefreshCw, Sun } from "lucide-react";
 import { definedFamilies } from "../lib/definition.ts";
-import { screenIds } from "../lib/screens.ts";
+import { screenIds, type ScreenStarter } from "../lib/screens.ts";
 import { ScreenPreview, screenSizeOf, WidgetPreview } from "../preview/index.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
 import { FamilyTabs } from "./FamilyTabs.tsx";
@@ -35,7 +35,7 @@ interface Props {
   /** The screen being edited; null/undefined while editing a widget size. */
   screen?: string | null;
   onSelectScreen?: (id: string) => void;
-  onAddScreen?: (id: string) => void;
+  onAddScreen?: (id: string, starter?: ScreenStarter) => void;
   onRenameScreen?: (from: string, to: string) => void;
   onDeleteScreen?: (id: string) => void;
   /** A node with `open` was clicked in Interact mode. */
@@ -76,7 +76,7 @@ export function PreviewPane(p: Props) {
           def={p.def}
           screen={screen}
           onSelect={(id) => p.onSelectScreen?.(id)}
-          onAdd={(id) => p.onAddScreen?.(id)}
+          onAdd={(id, starter) => p.onAddScreen?.(id, starter)}
           onRename={(a, b) => p.onRenameScreen?.(a, b)}
           onDelete={(id) => p.onDeleteScreen?.(id)}
         />

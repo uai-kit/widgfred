@@ -5,7 +5,8 @@ import { api, type DeviceInfo, type PairingCode } from "../api.ts";
 import { countdown, isExpired, parsePairUrl, timeAgo } from "../lib/format.ts";
 import { EmptyState, ErrorBanner, Spinner } from "../ui/Common.tsx";
 import { errorMessage, useClock, usePolling } from "../ui/hooks.ts";
-import { Modal } from "../ui/Modal.tsx";
+import { copyToClipboard, COPY_FAILED } from "../ui/clipboard.ts";
+import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { useToast } from "../ui/Toast.tsx";
 
 export function DevicesPage() {
@@ -13,9 +14,15 @@ export function DevicesPage() {
   const devices = usePolling((signal) => api.devices(signal), 5000);
   const now = useClock(1000);
   const [pairing, setPairing] = useState(false);
+  const { ask, dialog } = useConfirm();
 
   const unpair = async (d: DeviceInfo) => {
-    if (!confirm(`Unpair “${d.name}”? Its widgets stop updating and the app returns to the pairing screen.`)) return;
+    const ok = await ask({
+      title: `Unpair “${d.name}”?`,
+      message: "Its widgets stop updating and the app returns to the pairing screen. You can pair it again later.",
+      confirmLabel: "Unpair device", destructive: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteDevice(d.id);
       toast.push("success", `Unpaired “${d.name}”.`);
@@ -76,6 +83,7 @@ export function DevicesPage() {
       )}
 
       {pairing && <PairDialog knownIds={new Set(devices.data?.map((d) => d.id))} devices={devices.data} onClose={() => setPairing(false)} />}
+      {dialog}
     </div>
   );
 }
@@ -89,8 +97,18 @@ function PairDialog({ knownIds, devices, onClose }: { knownIds: Set<string>; dev
   const [error, setError] = useState<Error>();
   const [qr, setQr] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const toast = useToast();
   const initial = useRef(knownIds);
   const now = useClock(1000);
+
+  const copyCode = async (text: string) => {
+    if (await copyToClipboard(text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } else {
+      toast.push("error", COPY_FAILED);
+    }
+  };
 
   const generate = () => {
     setCode(undefined);
@@ -119,7 +137,7 @@ function PairDialog({ knownIds, devices, onClose }: { knownIds: Set<string>; dev
   const api_ = code ? parsePairUrl(code.pairUrl).api : null;
 
   return (
-    <Modal title="Add a device" onClose={onClose} wide>
+    <Modal title="Add a device" onClose={onClose} size="wide" footer={paired ? undefined : <CancelButton label="Close" />}>
       {error && <ErrorBanner error={error} onRetry={generate} />}
       {!code && !error && <Spinner label="Creating a pairing code…" />}
       {paired && (
@@ -141,7 +159,7 @@ function PairDialog({ knownIds, devices, onClose }: { knownIds: Set<string>; dev
             <div className="pair-side">
               <div className="muted small">Pairing code</div>
               <div className="code" aria-label="Pairing code">{code.code}</div>
-              <button className="btn btn-small" onClick={() => { void navigator.clipboard?.writeText(code.code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+              <button className="btn btn-small" onClick={() => void copyCode(code.code)}>
                 {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy code"}
               </button>
               {expired ? (

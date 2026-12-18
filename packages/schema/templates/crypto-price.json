@@ -21,16 +21,16 @@
         "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "dollar", "size": 13, "color": "orange", "accentable": true },
-            { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": "secondary" }
+            { "type": "Icon", "name": "dollar", "size": 13, "color": { "light": "#C93400", "dark": "#FFB340" }, "accentable": true },
+            { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
           ]},
-          { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1, "monospacedDigit": true },
+          { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.5, "lineLimit": 1, "monospacedDigit": true },
           { "type": "Spacer" },
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}" },
-            { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "monospacedDigit": true }
+            { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? { 'light': '#20803A', 'dark': '#30DB5B' } : { 'light': '#D70015', 'dark': '#FF6961' } }}" },
+            { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? { 'light': '#20803A', 'dark': '#30DB5B' } : { 'light': '#D70015', 'dark': '#FF6961' } }}", "monospacedDigit": true }
           ]},
-          { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": "secondary" }
+          { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
         ]
       }
     },
@@ -42,19 +42,19 @@
             "frame": { "maxHeight": "infinity", "alignment": "topLeading" },
             "children": [
               { "type": "HStack", "spacing": 4, "children": [
-                { "type": "Icon", "name": "dollar", "size": 13, "color": "orange", "accentable": true },
-                { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": "secondary" }
+                { "type": "Icon", "name": "dollar", "size": 13, "color": { "light": "#C93400", "dark": "#FFB340" }, "accentable": true },
+                { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
               ]},
-              { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1, "monospacedDigit": true },
+              { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.5, "lineLimit": 1, "monospacedDigit": true },
               { "type": "Spacer" },
               { "type": "HStack", "spacing": 4, "children": [
-                { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}" },
-                { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "monospacedDigit": true }
+                { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? { 'light': '#20803A', 'dark': '#30DB5B' } : { 'light': '#D70015', 'dark': '#FF6961' } }}" },
+                { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? { 'light': '#20803A', 'dark': '#30DB5B' } : { 'light': '#D70015', 'dark': '#FF6961' } }}", "monospacedDigit": true }
               ]},
-              { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": "secondary" }
+              { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
             ]
           },
-          { "type": "Chart", "chart": "line", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "showAxis": false,
+          { "type": "Chart", "chart": "line", "color": "{{ crypto.change >= 0 ? { 'light': '#20803A', 'dark': '#30DB5B' } : { 'light': '#D70015', 'dark': '#FF6961' } }}", "showAxis": false,
             "data": "{{ crypto.points }}",
             "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
         ]

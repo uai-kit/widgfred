@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ColorField, FrameEditor, IconPicker, NumInput, PaddingEditor, resolvePadding } from "../src/editor/controls.tsx";
 import { DefinitionSettings } from "../src/editor/DefinitionSettings.tsx";
 import { FamilyTabs } from "../src/editor/FamilyTabs.tsx";
+import { SourceModal } from "../src/editor/SourceModal.tsx";
 import { LayerTree } from "../src/editor/LayerTree.tsx";
 import { blankDefinition, COMMON_FLAGS, defaultNode, fieldsFor, PALETTE } from "../src/editor/nodeSpec.ts";
 import { PreviewPane } from "../src/editor/PreviewPane.tsx";
@@ -92,12 +93,15 @@ describe("editor panes", () => {
     expect(out).toContain("VStack");
     expect(out).toContain("Bookings today");
   });
-  it("renders settings with sources", () => {
-    const out = html(createElement(DefinitionSettings, {
-      def, sources: [{ ref: "ds_bookings_today", title: "Bookings today", description: "d", schema: {}, sample: {} }], onChange: () => {},
-    }));
+  it("renders settings with a compact source list, and the parameters in the edit modal", () => {
+    const sources = [{ ref: "ds_bookings_today", title: "Bookings today", description: "d", schema: {}, sample: {} }];
+    const out = html(createElement(DefinitionSettings, { def, sources, onChange: () => {} }));
     expect(out).toContain("Bookings today");
-    expect(out).toContain("hotelId");
+    expect(out).not.toContain("hotelId"); // no inline form any more
+    const modal = html(createElement(SourceModal, {
+      mode: { type: "edit", index: 0 }, def, sources, secrets: [], onChange: () => {}, onClose: () => {},
+    }));
+    expect(modal).toContain("hotelId");
   });
   it("renders family tabs and the preview pane with the disclaimer", () => {
     expect(html(createElement(FamilyTabs, { def, family: "systemSmall", onSelect: () => {}, onAdd: () => {}, onRemove: () => {} }))).toContain("Add size");

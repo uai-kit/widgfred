@@ -22,16 +22,16 @@
         "open": { "screen": "forecast" },
         "children": [
           { "type": "HStack", "spacing": 4, "children": [
-            { "type": "Icon", "name": "pin", "size": 11, "color": "secondary" },
-            { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": "secondary" }
+            { "type": "Icon", "name": "pin", "size": 11, "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+            { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
           ]},
           { "type": "HStack", "spacing": 6, "children": [
             { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": 44, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1 },
-            { "type": "Icon", "name": "{{ weather.icon }}", "size": 26, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" }
+            { "type": "Icon", "name": "{{ weather.icon }}", "size": 26, "color": "{{ weather.icon = 'sun' ? { 'light': '#C93400', 'dark': '#FFB340' } : weather.icon = 'bolt' ? { 'light': '#946200', 'dark': '#FFD60A' } : { 'light': '#0066D6', 'dark': '#409CFF' } }}" }
           ]},
           { "type": "Text", "text": "{{ weather.label }}", "font": "subheadline", "lineLimit": 1 },
           { "type": "Spacer" },
-          { "type": "Text", "text": "{{ 'H:' & $string(weather.days[0].high) & '°  L:' & $string(weather.days[0].low) & '°' }}", "font": "caption", "color": "secondary", "lineLimit": 1 }
+          { "type": "Text", "text": "{{ 'H:' & $string(weather.days[0].high) & '°  L:' & $string(weather.days[0].low) & '°' }}", "font": "caption", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
         ]
       }
     },
@@ -44,16 +44,16 @@
           { "type": "HStack", "spacing": 8, "children": [
             { "type": "VStack", "align": "leading", "spacing": 0, "children": [
               { "type": "HStack", "spacing": 4, "children": [
-                { "type": "Icon", "name": "pin", "size": 11, "color": "secondary" },
-                { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": "secondary" }
+                { "type": "Icon", "name": "pin", "size": 11, "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+                { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } }
               ]},
-              { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": 40, "weight": "bold", "design": "rounded", "lineLimit": 1 }
+              { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": 40, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1 }
             ]},
             { "type": "Spacer" },
             { "type": "VStack", "align": "trailing", "spacing": 2, "children": [
-              { "type": "Icon", "name": "{{ weather.icon }}", "size": 24, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+              { "type": "Icon", "name": "{{ weather.icon }}", "size": 24, "color": "{{ weather.icon = 'sun' ? { 'light': '#C93400', 'dark': '#FFB340' } : weather.icon = 'bolt' ? { 'light': '#946200', 'dark': '#FFD60A' } : { 'light': '#0066D6', 'dark': '#409CFF' } }}" },
               { "type": "Text", "text": "{{ weather.label }}", "font": "subheadline", "lineLimit": 1 },
-              { "type": "Text", "text": "{{ 'Feels ' & $string(weather.feelsLike) & '° · ' & $string(weather.wind) & ' km/h' }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+              { "type": "Text", "text": "{{ 'Feels ' & $string(weather.feelsLike) & '° · ' & $string(weather.wind) & ' km/h' }}", "font": "caption2", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 }
             ]}
           ]},
           { "type": "Divider" },
@@ -61,8 +61,8 @@
             "repeat": { "items": "{{ weather.days }}", "as": "day", "limit": 3 },
             "children": [
               { "type": "VStack", "spacing": 2, "frame": { "maxWidth": "infinity" }, "children": [
-                { "type": "Text", "text": "{{ day.weekday }}", "font": "caption", "weight": "medium", "color": "secondary" },
-                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? 'orange' : day.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+                { "type": "Text", "text": "{{ day.weekday }}", "font": "caption", "weight": "medium", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
+                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? { 'light': '#C93400', 'dark': '#FFB340' } : day.icon = 'bolt' ? { 'light': '#946200', 'dark': '#FFD60A' } : { 'light': '#0066D6', 'dark': '#409CFF' } }}" },
                 { "type": "Text", "text": "{{ $string(day.high) & '° / ' & $string(day.low) & '°' }}", "font": "caption", "monospacedDigit": true }
               ]}
             ]
@@ -78,13 +78,13 @@
         "type": "ScrollView", "align": "leading", "spacing": 14,
         "padding": { "horizontal": 20, "vertical": 16 },
         "children": [
-          { "type": "Text", "text": "Now", "font": "footnote", "weight": "bold", "color": "secondary" },
+          { "type": "Text", "text": "Now", "font": "footnote", "weight": "bold", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
           { "type": "HStack", "spacing": 10, "children": [
             { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": "largeTitle", "weight": "bold", "design": "rounded" },
-            { "type": "Icon", "name": "{{ weather.icon }}", "size": 30, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+            { "type": "Icon", "name": "{{ weather.icon }}", "size": 30, "color": "{{ weather.icon = 'sun' ? { 'light': '#C93400', 'dark': '#FFB340' } : weather.icon = 'bolt' ? { 'light': '#946200', 'dark': '#FFD60A' } : { 'light': '#0066D6', 'dark': '#409CFF' } }}" },
             { "type": "Text", "text": "{{ weather.label }}", "font": "title3" }
           ]},
-          { "type": "Text", "text": "{{ 'Feels like ' & $string(weather.feelsLike) & '° · Wind ' & $string(weather.wind) & ' km/h' }}", "font": "subheadline", "color": "secondary" },
+          { "type": "Text", "text": "{{ 'Feels like ' & $string(weather.feelsLike) & '° · Wind ' & $string(weather.wind) & ' km/h' }}", "font": "subheadline", "color": { "light": "#6C6C70", "dark": "#AEAEB2" } },
           { "type": "Divider" },
           { "type": "Text", "text": "7-day forecast", "font": "headline" },
           { "type": "VStack", "align": "leading", "spacing": 12,
@@ -92,10 +92,10 @@
             "children": [
               { "type": "HStack", "spacing": 12, "children": [
                 { "type": "Text", "text": "{{ day.weekday }}", "font": "subheadline", "weight": "medium", "frame": { "width": 56, "alignment": "leading" } },
-                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? 'orange' : day.icon = 'bolt' ? 'yellow' : 'accent' }}" },
-                { "type": "Text", "text": "{{ day.label }}", "font": "subheadline", "color": "secondary", "lineLimit": 1 },
+                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? { 'light': '#C93400', 'dark': '#FFB340' } : day.icon = 'bolt' ? { 'light': '#946200', 'dark': '#FFD60A' } : { 'light': '#0066D6', 'dark': '#409CFF' } }}" },
+                { "type": "Text", "text": "{{ day.label }}", "font": "subheadline", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "lineLimit": 1 },
                 { "type": "Spacer", "minLength": 8 },
-                { "type": "Text", "text": "{{ $string(day.low) & '°' }}", "font": "subheadline", "color": "secondary", "monospacedDigit": true },
+                { "type": "Text", "text": "{{ $string(day.low) & '°' }}", "font": "subheadline", "color": { "light": "#6C6C70", "dark": "#AEAEB2" }, "monospacedDigit": true },
                 { "type": "Text", "text": "{{ $string(day.high) & '°' }}", "font": "subheadline", "weight": "semibold", "monospacedDigit": true }
               ]}
             ]

@@ -18,13 +18,17 @@ function parseIPv4(ip: string): number[] | undefined {
   return octets.every((o) => o >= 0 && o <= 255) ? octets : undefined;
 }
 
-function isPublicIPv4([a, b]: number[]): boolean {
+function isPublicIPv4([a, b, c]: number[]): boolean {
   if (a === 0 || a === 10 || a === 127) return false; // 0/8, 10/8, loopback
   if (a === 100 && b! >= 64 && b! <= 127) return false; // CGNAT 100.64/10
   if (a === 169 && b === 254) return false; // link-local
   if (a === 172 && b! >= 16 && b! <= 31) return false;
   if (a === 192 && b === 168) return false;
-  if (a! >= 224) return false; // multicast 224/4 and reserved 240/4 (incl. broadcast)
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false; // IETF protocol assignments 192.0.0/24, TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return false; // benchmarking 198.18/15
+  if (a === 198 && b === 51 && c === 100) return false; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return false; // TEST-NET-3
+  if (a! >= 224) return false; // multicast 224/4 and reserved 240/4 (incl. 255.255.255.255)
   return true;
 }
 
@@ -54,20 +58,18 @@ function parseIPv6(ip: string): number[] | undefined {
   return nums.every((n) => !Number.isNaN(n)) ? nums : undefined;
 }
 
-const v4Of = (hi: number, lo: number) => [hi >> 8, hi & 255, lo >> 8, lo & 255];
-
+/**
+ * An allowlist: global unicast 2000::/3, minus the ranges inside it that are not ordinary public hosts: Teredo
+ * 2001::/32, documentation 2001:db8::/32 and 3fff::/20, and 6to4 2002::/16. Everything else is refused, which covers
+ * the transition forms outside 2000::/3: IPv4-mapped ::ffff:0:0/96, SIIT ::ffff:0:a.b.c.d, NAT64 64:ff9b::/96 and
+ * 64:ff9b:1::/48, plus loopback, unspecified, unique-local, link-local and multicast.
+ */
 function isPublicIPv6(g: number[]): boolean {
-  const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [number, number, number, number, number, number, number, number];
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0) {
-    if (g5 === 0xffff) return isPublicIPv4(v4Of(g6, g7)); // IPv4-mapped ::ffff:a.b.c.d
-    if (g5 === 0) return false; // ::, ::1 and the deprecated IPv4-compatible ::a.b.c.d
-  }
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return isPublicIPv4(v4Of(g6, g7)); // NAT64
-  if (g0 === 0x2002) return isPublicIPv4(v4Of(g1, g2)); // 6to4
-  if ((g0 & 0xfe00) === 0xfc00) return false; // unique-local fc00::/7
-  if ((g0 & 0xffc0) === 0xfe80) return false; // link-local fe80::/10
-  if ((g0 & 0xffc0) === 0xfec0) return false; // site-local (deprecated)
-  if ((g0 & 0xff00) === 0xff00) return false; // multicast
+  const [g0, g1] = g as [number, number];
+  if ((g0 & 0xe000) !== 0x2000) return false;
+  if (g0 === 0x2001 && (g1 === 0 || g1 === 0x0db8)) return false;
+  if (g0 === 0x2002) return false;
+  if (g0 === 0x3fff && g1 <= 0x0fff) return false;
   return true;
 }
 
@@ -91,7 +93,10 @@ export type Resolve = (hostname: string) => Promise<ResolvedAddress[]>;
 /** The real resolver: every address the host has (`all`), in the order the OS gives them. */
 export const dnsResolve: Resolve = (hostname) => dns.promises.lookup(hostname, { all: true, verbatim: true });
 
+/** A literal IP host: the user typed the address, so it may be named. */
 const blocked = (address: string) => new SourceRequestError(`blocked: ${address} is a private address`);
+/** A name that resolves somewhere non-public: say which name, never where it points. */
+const blockedName = (hostname: string) => new SourceRequestError(`blocked: ${hostname} doesn't resolve to a public address`);
 
 /**
  * The connect-time guard. Node calls this for every connection attempt (also for redirect hops), so a name that
@@ -103,7 +108,7 @@ export function createGuardedLookup(resolve: Resolve, allowPrivate: boolean): ne
       (addresses) => {
         if (addresses.length === 0) return callback(Object.assign(new Error("no address"), { code: "ENOTFOUND" }), "", 4);
         if (!allowPrivate) {
-          for (const a of addresses) if (!isPublicAddress(a.address)) return callback(blocked(a.address), "", 4);
+          for (const a of addresses) if (!isPublicAddress(a.address)) return callback(blockedName(hostname), "", 4);
         }
         if (options.all) return callback(null, addresses);
         callback(null, addresses[0]!.address, addresses[0]!.family);
@@ -151,14 +156,9 @@ export interface SafeFetchResult {
   bytes: number;
 }
 
-export interface SafeFetchInit {
-  /** Lowercase header names that must not follow a redirect to another host (besides the always-dropped ones). */
-  sensitiveHeaders?: string[];
-}
+/** `headers` are the authored ones: they are all dropped when a redirect leads to another host. */
+export type SafeFetch = (url: string, headers: Record<string, string>) => Promise<SafeFetchResult>;
 
-export type SafeFetch = (url: string, headers: Record<string, string>, init?: SafeFetchInit) => Promise<SafeFetchResult>;
-
-const ALWAYS_SENSITIVE = ["authorization", "proxy-authorization", "cookie"];
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const DEFAULT_HEADERS = { accept: "application/json", "user-agent": "widgfred-poc" };
 
@@ -169,12 +169,13 @@ export const withDefaultHeaders = (authored: Record<string, string>): Record<str
   return out;
 };
 
-function describeError(err: unknown): string {
+/** Never includes socket codes or addresses: those describe our network, not the user's request. */
+function describeError(err: unknown, hostname: string): string {
   if (err instanceof SourceRequestError) return err.message;
   const e = err as { code?: unknown; errors?: { code?: unknown }[] };
   const code = typeof e?.code === "string" ? e.code : typeof e?.errors?.[0]?.code === "string" ? e.errors[0].code : undefined;
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "could not resolve the host";
-  return code ? `request failed: ${code}` : "request failed";
+  return `could not connect to ${hostname}`;
 }
 
 export function createSafeFetch(opts: SafeFetchOptions): SafeFetch {
@@ -234,10 +235,10 @@ export function createSafeFetch(opts: SafeFetchOptions): SafeFetch {
     });
   }
 
-  return async function safeFetch(rawUrl, authored, init = {}) {
+  return async function safeFetch(rawUrl, authored) {
     const signal = AbortSignal.timeout(opts.timeoutMs);
-    const sensitive = new Set([...ALWAYS_SENSITIVE, ...(init.sensitiveHeaders ?? [])]);
     let headers = withDefaultHeaders(authored);
+    let hostname = "";
     try {
       let url: URL;
       try {
@@ -245,6 +246,7 @@ export function createSafeFetch(opts: SafeFetchOptions): SafeFetch {
       } catch {
         throw new SourceRequestError("not a valid URL");
       }
+      hostname = url.hostname;
       for (let hop = 0; ; hop++) {
         checkUrl(url);
         const res = await transport(url, { headers, lookup, signal });
@@ -259,10 +261,10 @@ export function createSafeFetch(opts: SafeFetchOptions): SafeFetch {
           } catch {
             throw new SourceRequestError("redirect to an invalid URL");
           }
-          if (next.host !== url.host) {
-            headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !sensitive.has(name.toLowerCase())));
-          }
+          // Whatever the author sent (a secret may sit in any header) stays with the host it was meant for.
+          if (next.host !== url.host) headers = { ...DEFAULT_HEADERS };
           url = next;
+          hostname = url.hostname;
           continue;
         }
         if (status < 200 || status > 299) {
@@ -280,7 +282,7 @@ export function createSafeFetch(opts: SafeFetchOptions): SafeFetch {
       }
     } catch (err) {
       if (signal.aborted) throw new SourceRequestError(`timed out after ${opts.timeoutMs} ms`);
-      throw err instanceof SourceRequestError ? err : new SourceRequestError(describeError(err));
+      throw err instanceof SourceRequestError ? err : new SourceRequestError(describeError(err, hostname));
     }
   };
 }

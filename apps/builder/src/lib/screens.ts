@@ -28,8 +28,28 @@ export function suggestScreenId(def: Pick<WidgetDefinition, "screens">, base = "
   return id;
 }
 
-/** A new screen: a scrolling column with one text. */
-export function newScreen(): ScreenLayout<AuthoredNode> {
+/** What a new screen starts with. */
+export type ScreenStarter = "blank" | "detail";
+
+export const SCREEN_STARTERS: readonly { id: ScreenStarter; title: string; description: string }[] = [
+  { id: "blank", title: "Blank", description: "A scrolling page with one line of text to replace." },
+  { id: "detail", title: "List detail", description: "A title and a text filled in by the item that was tapped (the params title and text)." },
+];
+
+/** A new screen: a scrolling column. Blank has one text; the detail starter shows `params.title` and `params.text`. */
+export function newScreen(starter: ScreenStarter = "blank"): ScreenLayout<AuthoredNode> {
+  if (starter === "detail") {
+    return {
+      title: "{{ params.title }}",
+      root: {
+        type: "ScrollView", align: "leading", spacing: 12, padding: 20,
+        children: [
+          { type: "Text", text: "{{ params.title }}", font: "title" },
+          { type: "Text", text: "{{ params.text }}", font: "body" },
+        ],
+      },
+    };
+  }
   return {
     title: "New screen",
     root: {
@@ -39,9 +59,9 @@ export function newScreen(): ScreenLayout<AuthoredNode> {
   };
 }
 
-export function addScreen(def: WidgetDefinition, id: string): WidgetDefinition {
+export function addScreen(def: WidgetDefinition, id: string, starter: ScreenStarter = "blank"): WidgetDefinition {
   if (checkScreenId(def, id)) return def;
-  return { ...def, screens: { ...def.screens, [id]: newScreen() } };
+  return { ...def, screens: { ...def.screens, [id]: newScreen(starter) } };
 }
 
 /** Visits every node of every family and screen with its JSON pointer. */
