@@ -29,6 +29,8 @@ struct ScreenRoute: Identifiable, Hashable {
 struct ScreenHost: View {
     let root: ScreenRoute
     let closable: Bool
+    /// Mini app only: leaves it for the host, offered when a screen can't load (there is no close button).
+    var exit: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var path: [ScreenRoute] = []
 
@@ -40,7 +42,7 @@ struct ScreenHost: View {
     }
 
     private func page(_ route: ScreenRoute) -> some View {
-        ScreenPage(route: route, close: closable ? { dismiss() } : nil, push: { open in
+        ScreenPage(route: route, close: closable ? { dismiss() } : nil, exit: exit, push: { open in
             path.append(ScreenRoute(definitionId: route.definitionId, open: open))
         })
     }
@@ -121,6 +123,7 @@ struct ScreenPage: View {
     let route: ScreenRoute
     /// Nil: no close button.
     let close: (() -> Void)?
+    let exit: (() -> Void)?
     let push: (OpenAction) -> Void
 
     @Environment(AppModel.self) private var app
@@ -174,6 +177,9 @@ struct ScreenPage: View {
             } actions: {
                 Button("Retry") { Task { await model.load(route: route, app: app) } }
                     .buttonStyle(.borderedProminent)
+                if let exit {
+                    Button("Go to Widgfred", action: exit)
+                }
             }
         case .loaded(let screen):
             ScreenView(screen: screen)

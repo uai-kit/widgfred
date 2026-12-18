@@ -24,7 +24,14 @@ public struct MiniAppPresentation<Route: Equatable>: Equatable {
         sheet = nil
     }
 
+    /// Leaving the app (`scenePhase == .background`; a brief switch counts too). Control Center and system alerts only
+    /// make the scene inactive, so they keep the mini app.
     public mutating func enteredBackground() {
+        miniApp = nil
+    }
+
+    /// The way out when a mini app's screen can't load: shows the host.
+    public mutating func endMiniApp() {
         miniApp = nil
     }
 }

@@ -47,6 +47,13 @@ final class MiniAppPresentationTests: XCTestCase {
         XCTAssertEqual(p.miniApp, "c")
     }
 
+    func testEndingTheMiniAppShowsTheHost() {
+        var p = P()
+        p.openFromWidget("habits")
+        p.endMiniApp()
+        XCTAssertNil(p.miniApp)
+    }
+
     func testCloseSheetNeverEndsAMiniApp() {
         var p = P()
         p.openFromWidget("habits")

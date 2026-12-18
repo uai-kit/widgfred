@@ -61,7 +61,7 @@ struct RootView: View {
                 PairView()
             } else if let route = model.presentation.miniApp {
                 // Opened from a widget: the mini app is the app, with no close button.
-                ScreenHost(root: route, closable: false)
+                ScreenHost(root: route, closable: false, exit: { model.presentation.endMiniApp() })
                     .id(route.id)
             } else {
                 MainTabView()
