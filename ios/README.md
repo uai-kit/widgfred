@@ -106,6 +106,15 @@ Or open the **Widgets** tab and tap a headline in the rendered news widget. `swi
 `packages/schema/fixtures/screens/*`, `OpenLink` build/parse (checked against a URL computed by `links.ts` rules), the
 first-`open` selection and the screens request.
 
+### Check buttons (built-in lists)
+
+A node with `check: { list, item, done }` (docs/api.md → *Check today*) is wrapped by the `checkStrategy` environment value
+(without one it renders unwrapped). In widgets (interactive widgets, iOS 17) it becomes `Button(intent: CheckTodayIntent(...))`;
+the intent calls `APIClient.check(done: !done)` (`POST /v1/device/checks`) and WidgetKit then reloads the timeline. A
+`Button(intent:)` inside a `Link` takes its own taps. In screens a tap sends the same request, reloads the screen and all
+widget timelines, ignores taps while the request runs, and shows "Couldn't save your check-in. Try again." on failure,
+leaving the state as it was. The `Heatmap` node is drawn natively with `Canvas`.
+
 ### Known limitation: `fullBleed`
 
 The schema's `fullBleed` maps to `contentMarginsDisabled()`, which is a `WidgetConfiguration` modifier and cannot change per

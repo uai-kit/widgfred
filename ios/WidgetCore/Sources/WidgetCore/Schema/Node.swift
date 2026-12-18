@@ -19,6 +19,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
     case progress(ProgressNode)
     case chart(ChartNode)
     case shape(ShapeNode)
+    case heatmap(HeatmapNode)
     case unsupported(String)
 
     private enum TypeKey: String, CodingKey { case type }
@@ -38,6 +39,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         case "Progress": self = .progress(try ProgressNode(from: decoder))
         case "Chart": self = .chart(try ChartNode(from: decoder))
         case "Rectangle", "RoundedRectangle", "Circle", "Capsule": self = .shape(try ShapeNode(from: decoder))
+        case "Heatmap": self = .heatmap(try HeatmapNode(from: decoder))
         default: self = .unsupported(type)
         }
     }
@@ -56,6 +58,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         case .progress(let n): try n.encode(to: encoder)
         case .chart(let n): try n.encode(to: encoder)
         case .shape(let n): try n.encode(to: encoder)
+        case .heatmap(let n): try n.encode(to: encoder)
         case .unsupported(let type):
             var c = encoder.container(keyedBy: TypeKey.self)
             try c.encode(type, forKey: .type)
@@ -77,6 +80,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         case .progress(let n): n.common
         case .chart(let n): n.common
         case .shape(let n): n.common
+        case .heatmap(let n): n.common
         case .unsupported: nil
         }
     }

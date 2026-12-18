@@ -157,6 +157,8 @@ public struct Frame: Equatable, Sendable, Codable {
 public struct CommonProps: Equatable, Sendable, Codable {
     /// Tap target: opens a full screen in the app (see OpenLink).
     public var open: OpenAction?
+    /// "Check today" button on a built-in list item (see CheckStrategy). Never together with `open`.
+    public var check: CheckAction?
     public var padding: Padding?
     public var background: WidgetColor?
     public var frame: Frame?
@@ -169,12 +171,12 @@ public struct CommonProps: Equatable, Sendable, Codable {
     public var accentable: Bool?
 
     public init(
-        open: OpenAction? = nil,
+        open: OpenAction? = nil, check: CheckAction? = nil,
         padding: Padding? = nil, background: WidgetColor? = nil, frame: Frame? = nil,
         cornerRadius: Double? = nil, opacity: Double? = nil, hidden: Bool? = nil,
         privacy: Bool? = nil, accentable: Bool? = nil
     ) {
-        self.open = open
+        self.open = open; self.check = check
         self.padding = padding; self.background = background; self.frame = frame
         self.cornerRadius = cornerRadius; self.opacity = opacity; self.hidden = hidden
         self.privacy = privacy; self.accentable = accentable

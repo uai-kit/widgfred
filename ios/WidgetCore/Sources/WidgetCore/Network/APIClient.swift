@@ -146,6 +146,16 @@ public struct APIClient: Sendable {
         return try decode(ScreenSnapshot.self, from: result)
     }
 
+    /// POST /v1/device/checks: sets (`done: true`) or clears today's check-in of `item` in the built-in list `list`.
+    /// The caller sends the wanted state (`!current`), so a retry or double tap can't flip it twice. The server re-resolves
+    /// the snapshots before answering, so the next snapshot GET already shows the new state. Non-2xx throws (401 → `.revoked`,
+    /// 404 → `.notFound`); nothing is stored locally here.
+    public func check(definitionId: String, list: String, item: String, done: Bool) async throws -> CheckResult {
+        struct Body: Encodable { let definitionId: String; let list: String; let item: String; let done: Bool }
+        let body = Body(definitionId: definitionId, list: list, item: item, done: done)
+        return try await decode(CheckResult.self, from: send(method: "POST", path: "v1/device/checks", body: body))
+    }
+
     // MARK: Plumbing
 
     func makeRequest(
