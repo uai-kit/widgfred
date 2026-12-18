@@ -168,13 +168,26 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
   );
 }
 
-/** A stack that grows along `axis` because a visible Spacer pushes along it, here or in a nested stack. */
+/**
+ * A stack that grows along `axis` because a visible child does, as in SwiftUI: a Spacer along the stack's own axis, a
+ * shape/chart/heatmap without a fixed size on that axis, a child framed to `infinity` on it, or a nested stack that does.
+ */
 function flexibleAlong(node: Node, axis: "row" | "column", depth = 0): boolean {
   if (depth > 8 || !node || node.hidden === true) return false;
   if (node.type !== "HStack" && node.type !== "VStack" && node.type !== "ZStack") return false;
   const own = (node.type === "HStack" && axis === "row") || (node.type === "VStack" && axis === "column");
   if (!Array.isArray(node.children)) return false;
-  return node.children.some((c) => c && c.hidden !== true && ((own && c.type === "Spacer") || flexibleAlong(c, axis, depth + 1)));
+  return node.children.some((c) => c && c.hidden !== true && childFlexible(c, axis, own, depth));
+}
+
+function childFlexible(c: Node, axis: "row" | "column", own: boolean, depth: number): boolean {
+  const f = hasFrame(c.frame) ? c.frame : undefined;
+  const fixed = axis === "row" ? f?.width !== undefined : f?.height !== undefined;
+  if (fixed) return false;
+  if ((axis === "row" ? f?.maxWidth : f?.maxHeight) === "infinity") return true;
+  if (c.type === "Spacer") return own;
+  if (FLEXIBLE.has(c.type)) return true;
+  return flexibleAlong(c, axis, depth + 1);
 }
 
 /** A shape's own fill wins over the common `background` modifier. */

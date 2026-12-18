@@ -153,6 +153,19 @@ describe("a framed stack with a Spacer fills its frame (as in SwiftUI)", () => {
     expect(() => render({ type: "VStack", frame: { maxWidth: "infinity" } } as unknown as Node)).not.toThrow();
     expect(() => render({ type: "HStack" } as unknown as Node)).not.toThrow();
   });
+  it("a framed ZStack tile fills its frame, so the shape behind the icon is the whole tile", () => {
+    const tile = { type: "ZStack", frame: { width: 26, height: 26 }, children: [{ type: "RoundedRectangle", radius: 7, fill: "green" }, { type: "Icon", name: "star", size: 13 }] } as unknown as Node;
+    expect(innerOf(render(tile))).toMatch(/flex:1 1 auto/);
+    expect(innerOf(render(tile))).toMatch(/align-self:stretch/);
+  });
+  it("a stack holding a child that wants all the height (maxHeight infinity) grows down its frame", () => {
+    const col = { type: "VStack", frame: { maxWidth: "infinity", maxHeight: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Heatmap", values: [1, 0], frame: { maxWidth: "infinity", maxHeight: "infinity" } }] } as unknown as Node;
+    expect(innerOf(render(col))).toMatch(/align-self:stretch/);
+  });
+  it("a child with a fixed size on an axis doesn't make its stack flexible on that axis", () => {
+    const col = { type: "VStack", frame: { maxWidth: "infinity", maxHeight: "infinity" }, children: [{ type: "Rectangle", fill: "green", frame: { width: 10, height: 8 } }] } as unknown as Node;
+    expect(innerOf(render(col))).not.toMatch(/align-self:stretch|flex:1 1 auto/);
+  });
   it("a stack without a Spacer keeps its content size", () => {
     const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }] } as unknown as Node;
     expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);

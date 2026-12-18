@@ -2,7 +2,7 @@
 // Each item has a name, a note, an icon and a color; items can be added, removed and reordered. The item ids are made
 // from the names (see `setTrackerItem`), so nobody has to type them.
 import { ICONS, TRACKER_LIMITS, type ColorLiteral, type ValidationIssue } from "@widgfred/schema";
-import { ArrowDown, ArrowUp, ListChecks, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, type RefObject } from "react";
 import {
   addTrackerItem, moveTrackerItem, removeTrackerItem, setTrackerItem, type DraftCheck, type TrackerDraft,
@@ -165,9 +165,9 @@ export function TrackerEditor({ draft, check, originalName, onChange, issues, at
                     data-rid={r.rid} data-part="down" disabled={i === draft.items.length - 1} onClick={() => move(i, 1)}
                   ><ArrowDown size={14} /></button>
                   <button
-                    type="button" className="icon-btn" title="Remove" aria-label={`Remove ${label.toLowerCase()}${what}`}
+                    type="button" className="icon-btn" title="Remove item" aria-label={`Remove ${label.toLowerCase()}${what}`}
                     onClick={() => remove(i)}
-                  ><X size={14} /></button>
+                  ><Trash2 size={14} /></button>
                 </div>
                 {error && <div id={errorId} className="help help-error tracker-error" role="alert">{error}</div>}
               </div>
