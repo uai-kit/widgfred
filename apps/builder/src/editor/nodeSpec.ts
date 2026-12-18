@@ -56,6 +56,18 @@ export const PALETTE: PaletteEntry[] = [
   { type: "Capsule", label: "Capsule", group: "Shapes", hint: "A filled pill shape" },
 ];
 
+/** Not a node type: "List" opens a window that builds a repeating column from the user's data. */
+export interface DataPaletteEntry {
+  type: "List";
+  label: string;
+  group: "Data";
+  hint: string;
+}
+
+export const DATA_PALETTE: DataPaletteEntry[] = [
+  { type: "List", label: "List", group: "Data", hint: "Repeats a row for every item in a list from your data" },
+];
+
 /** Only offered while editing a screen: widgets can't scroll. */
 export const SCREEN_PALETTE: PaletteEntry[] = [
   { type: "ScrollView", label: "Scrolling column", group: "Layout", hint: "A column that scrolls when it is taller than the screen (ScrollView)" },

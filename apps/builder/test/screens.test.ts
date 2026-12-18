@@ -255,7 +255,7 @@ describe("editor pieces", () => {
     const node = getAt(d, ["families", "systemMedium", "root", "children", 1]) as Record<string, unknown>;
     const out = html(createElement(PropertyPanel, { node, path: [], scope: [], screens: ["article"], onSet: () => {} }));
     expect(out).toContain("On tap");
-    expect(out).toContain("Repeat for each");
+    expect(out).toContain("Repeats for each item in news.items"); // the summary at the top; it opens the same editor
     expect(out).toContain(repeatHint());
     const text = html(createElement(PropertyPanel, { node: { type: "Text", text: "x" }, path: [], scope: [], onSet: () => {} }));
     expect(text).toContain("On tap");

@@ -29,6 +29,8 @@ interface Props {
   issues?: ValidationIssue[];
   /** Where focus goes on close when the row that opened the modal is gone (the source was deleted). */
   returnFocus?: ReturnFocus;
+  /** Show a list of this source in the layout. The modal closes first; only offered for a saved, unchanged source. */
+  onShowList?: (path: string) => void;
 }
 
 /** Step 1 of adding: what kind of data? */
@@ -69,7 +71,7 @@ export function KindPicker({ sources, sourcesError, blockedReason, onPickWeb, on
   );
 }
 
-export function SourceModal({ mode, def, sources, sourcesError, secrets, secretsError, onChange, onClose, issues, returnFocus }: Props) {
+export function SourceModal({ mode, def, sources, sourcesError, secrets, secretsError, onChange, onClose, issues, returnFocus, onShowList }: Props) {
   const editIndex = mode.type === "edit" ? mode.index : null;
   const original = editIndex !== null ? def.dataSources[editIndex] : undefined;
   const taken = useMemo(
@@ -132,6 +134,12 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
     onClose();
   };
 
+  // A list can only be shown once the source is saved as it appears here (the layout reads the saved source).
+  const showList = onShowList && !adding && !dirty ? (path: string) => { onClose(); onShowList(path); } : undefined;
+  const listHint = !onShowList ? undefined
+    : adding ? "To show a list from this data, add the data source first, then open it again."
+    : dirty ? "Save your changes to show a list from this data." : undefined;
+
   // One Modal instance for both steps, so focus returns to the button that opened it however far the user went.
   const step1 = !draft;
   const title = step1
@@ -172,9 +180,10 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
           <WebApiEditor
             draft={draft} check={check!} taken={taken} originalName={original?.id} onChange={setDraft}
             secrets={secrets} secretsError={secretsError} urlRef={urlRef} issues={issues} attempt={attempt}
+            onShowList={showList} listHint={listHint}
           />
         ) : (
-          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} attempt={attempt} />
+          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} attempt={attempt} onShowList={showList} listHint={listHint} />
         )}
       </Modal>
       {dialog}

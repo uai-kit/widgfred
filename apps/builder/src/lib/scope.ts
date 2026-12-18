@@ -101,6 +101,18 @@ export function evalPath(scope: unknown, expression: string): unknown {
  * The node's own `repeat` does not count: it only applies to its children.
  */
 export function repeatScope(def: unknown, path: Path, scope: unknown): ScopeField[] {
+  const { ctx, names } = repeatContext(def, path, scope);
+  if (names.length === 0) return [];
+  const out: ScopeField[] = [{ path: "index", type: "number", sample: "0" }];
+  for (const as of names) out.push(...flattenScope({ [as]: ctx[as] }));
+  return out;
+}
+
+/**
+ * The values a node at `path` can read: the scope plus, for each ancestor `repeat`, its name bound to the first item
+ * (and `index`). `names` are those repeat names, outermost first. The node's own `repeat` does not count.
+ */
+export function repeatContext(def: unknown, path: Path, scope: unknown): { ctx: Record<string, unknown>; names: string[] } {
   let ctx: Record<string, unknown> = isObject(scope) ? scope : {};
   const names: string[] = [];
   for (let i = 1; i < path.length; i++) {
@@ -113,10 +125,7 @@ export function repeatScope(def: unknown, path: Path, scope: unknown): ScopeFiel
     ctx = { ...ctx, [as]: first ?? {}, index: 0 };
     if (!names.includes(as)) names.push(as);
   }
-  if (names.length === 0) return [];
-  const out: ScopeField[] = [{ path: "index", type: "number", sample: "0" }];
-  for (const as of names) out.push(...flattenScope({ [as]: ctx[as] }));
-  return out;
+  return { ctx, names };
 }
 
 /** Fields for a screen's `params`, taken from the first `open` that targets it (when the scope has none). */

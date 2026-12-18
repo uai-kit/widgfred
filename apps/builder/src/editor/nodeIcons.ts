@@ -1,6 +1,6 @@
 import {
   ChartColumn, Circle, Columns3, Gauge, Layers, Minus, Pill, Rows3, Shapes, SlidersHorizontal, Square, SquareRoundCorner,
-  StretchHorizontal, StretchVertical, Type, Star, type LucideIcon,
+  List, StretchHorizontal, StretchVertical, Type, Star, type LucideIcon,
 } from "lucide-react";
 
 export const NODE_ICONS: Record<string, LucideIcon> = {
@@ -19,6 +19,7 @@ export const NODE_ICONS: Record<string, LucideIcon> = {
   RoundedRectangle: SquareRoundCorner,
   Circle,
   Capsule: Pill,
+  List,
 };
 
 export const FALLBACK_NODE_ICON = Shapes;

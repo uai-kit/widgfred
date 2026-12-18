@@ -125,6 +125,9 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
 
   // A frame is its own box: padding goes inside it, background/clip/opacity outside it.
   const [h, v] = alignmentParts(frame.alignment);
+  // As in SwiftUI, a stack holding a Spacer is flexible along its axis, so it fills the frame instead of hugging its content.
+  const spacerInside = (node.type === "HStack" || node.type === "VStack") && node.children.some((c) => c?.type === "Spacer" && c.hidden !== true);
+  const grow: CSSProperties = !spacerInside ? {} : type === "HStack" ? { flex: "1 1 auto" } : type === "VStack" ? { alignSelf: "stretch" } : {};
   return (
     <div
       {...dataProps}
@@ -145,6 +148,7 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
           ...pad,
           ...innerStyle,
           background: undefined,
+          ...grow,
           ...(flexible ? { flex: "1 1 auto", alignSelf: "stretch" } : {}),
         }}
       >
@@ -207,8 +211,12 @@ function renderContent(node: Node, path: string, axis: Axis, ctx: PreviewContext
           : { width: 1, background: bg, alignSelf: "stretch", flexShrink: 0 },
       ];
     }
-    case "Text":
-      return [<TextContent node={node} />, textStyle(node, mode)];
+    case "Text": {
+      // SwiftUI gives the least flexible text its full width first, so in a row a short value ("1525") stays whole and
+      // the long title next to it truncates. Approximation: short text in a row doesn't shrink.
+      const shrink = axis === "row" ? { flexShrink: String(node.text ?? "").length <= 12 ? 0 : 1 } : {};
+      return [<TextContent node={node} />, { ...textStyle(node, mode), ...shrink }];
+    }
     case "Icon": {
       const Icon = ICON_COMPONENTS[node.name];
       const size = num(node.size) ?? 17;

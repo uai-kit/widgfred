@@ -20,9 +20,11 @@ interface Props {
   /** Issues of the last preview; a source with problems gets a chip. */
   issues?: ValidationIssue[];
   onChange: (next: WidgetDefinition) => void;
+  /** Show a list from a source's result in the layout (the source window closes first). */
+  onShowList?: (path: string) => void;
 }
 
-export function DefinitionSettings({ def, sources, sourcesError, secrets, secretsError, issues, onChange }: Props) {
+export function DefinitionSettings({ def, sources, sourcesError, secrets, secretsError, issues, onChange, onShowList }: Props) {
   const set = (patch: Partial<WidgetDefinition>) => onChange({ ...def, ...patch });
   const setRefresh = (patch: Partial<RefreshPolicy>) => set({ refresh: { ...def.refresh, ...patch } });
   // `uid` makes every opening a fresh modal, so state (draft, test results) never carries over to another source.
@@ -166,7 +168,7 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
       {modal && (
         <SourceModal
           key={modal.uid} mode={modal.mode} def={def} sources={sources} sourcesError={sourcesError}
-          secrets={secrets} secretsError={secretsError} onChange={onChange} onClose={() => setModal(undefined)}
+          secrets={secrets} secretsError={secretsError} onChange={onChange} onClose={() => setModal(undefined)} onShowList={onShowList}
           issues={modal.mode.type === "edit" ? issuesForSource(issues, modal.mode.index) : undefined}
           returnFocus={returnFocusTo(modal.mode.type === "edit" ? modal.mode.index : null)}
         />

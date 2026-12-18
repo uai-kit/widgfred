@@ -1,7 +1,8 @@
 // Right column "Design" tab: a form generated from the selected node's type.
-import { BINDING_RE, type Color } from "@widgfred/schema";
-import { X } from "lucide-react";
+import { BINDING_RE, type Color, type Repeat } from "@widgfred/schema";
+import { Repeat as RepeatIcon, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { repeatSummary } from "../lib/listNode.ts";
 import type { ScopeField } from "../lib/scope.ts";
 import { toPointer, type Path } from "../lib/tree.ts";
 import {
@@ -31,13 +32,9 @@ export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props)
   );
   return (
     <div className="props">
+      {REPEATABLE.includes(type) && <RepeatBox type={type} repeat={node.repeat} scope={scope} onChange={(v) => onSet("repeat", v)} />}
       {content.length > 0 && <Section title="Content">{content.map(field)}</Section>}
       {style.length > 0 && <Section title="Style">{style.map(field)}</Section>}
-      {REPEATABLE.includes(type) && (
-        <Section title="Repeat for each" open={node.repeat !== undefined}>
-          <RepeatEditor value={node.repeat} scope={scope} onChange={(v) => onSet("repeat", v)} />
-        </Section>
-      )}
       <Section title="Layout">
         <Row label="Padding" help="Space inside the node">
           <PaddingEditor value={node.padding} onChange={(v) => onSet("padding", v)} />
@@ -57,6 +54,32 @@ export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props)
       </Section>
       <Section title="Behaviour">{COMMON_FLAGS.map(field)}</Section>
     </div>
+  );
+}
+
+const KIND_NAME: Record<string, string> = { VStack: "column", HStack: "row", ScrollView: "scrolling column" };
+
+/**
+ * Right at the top of a Column / Row / Scrolling column: the way to show a list. Without a repeat it is a call to action,
+ * with one it is a one-line summary; either way it opens the same Repeat editor. One element in both states, so the
+ * editor keeps focus while the first list is being typed.
+ */
+function RepeatBox({ type, repeat, scope, onChange }: { type: string; repeat: unknown; scope: ScopeField[]; onChange: (v: Repeat | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const rep = repeat && typeof repeat === "object" && !Array.isArray(repeat) ? (repeat as { items?: unknown; limit?: unknown }) : undefined;
+  return (
+    <details className={`repeat-box${rep ? " is-set" : ""}`} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <RepeatIcon size={14} aria-hidden="true" />
+        <span className="repeat-box-text">
+          <strong>{rep ? repeatSummary(rep) : "Repeat for each item in a list"}</strong>
+          {!rep && <span className="help">Shows one copy of this {KIND_NAME[type] ?? "layer"}’s contents for every item in your data.</span>}
+        </span>
+      </summary>
+      <div className="repeat-box-body">
+        <RepeatEditor value={repeat} scope={scope} onChange={onChange} />
+      </div>
+    </details>
   );
 }
 
