@@ -137,6 +137,15 @@ public struct APIClient: Sendable {
         return .modified(snapshot, etag: response.value(forHTTPHeaderField: "ETag"))
     }
 
+    /// GET /v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON>. Always fresh (no ETag). 404 → `.notFound`.
+    public func screen(definitionId: String, screen: String, params: [String: ScalarValue] = [:]) async throws -> ScreenSnapshot {
+        let result = try await send(
+            method: "GET", path: "v1/device/screens/\(definitionId)/\(screen)",
+            query: [URLQueryItem(name: "params", value: OpenLink.paramsJSON(params))]
+        )
+        return try decode(ScreenSnapshot.self, from: result)
+    }
+
     // MARK: Plumbing
 
     func makeRequest(
@@ -147,7 +156,10 @@ public struct APIClient: Sendable {
         for component in path.split(separator: "/") { url.appendPathComponent(String(component)) }
         if !query.isEmpty {
             guard var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw APIError.invalidResponse }
-            comps.queryItems = query
+            // Strict encoding (JSON braces, quotes, colons and unicode included), never `+` for spaces.
+            comps.percentEncodedQuery = query
+                .map { "\(OpenLink.percentEncode($0.name))=\(OpenLink.percentEncode($0.value ?? ""))" }
+                .joined(separator: "&")
             guard let withQuery = comps.url else { throw APIError.invalidResponse }
             url = withQuery
         }

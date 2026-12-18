@@ -10,6 +10,7 @@ It exists to validate three hypotheses before we invest in the MVP (see [`docs/m
 | **H1** | Server-defined widgets can update within ~1 minute of a data change, inside iOS budgets | The full pipeline: webhook → resolve → diff → debounced push → snapshot fetch, with an **Activity** view that measures push → fetch latency |
 | **H2** | A non-engineer can build and publish a widget in minutes | Templates + a layer tree + a property panel with point-and-click data bindings, live preview at real point sizes |
 | **H3** | The layout can be data, not code | One declarative schema rendered by React (preview) and SwiftUI (device), checked against shared golden fixtures |
+| **H4** | A widget can open into a simple full-screen "artifact app", also designed in the builder | **Screens**: tap a headline in the *News reader* widget → the article opens full screen in the companion app |
 
 ```
 ┌──────────────────┐  publish   ┌───────────────────────────┐  APNs push   ┌─────────────────────────┐
@@ -41,6 +42,26 @@ Then open http://localhost:5173 and:
 2. **Publish.** Validation runs (schema, budgets, contrast); a version is created and snapshots are resolved.
 3. **Activity → Simulate a booking.** Watch `event.received → snapshot.resolved → push.scheduled → push.sent`.
    Without APNs credentials the dispatcher uses a *log transport*, so the whole pipeline is visible with no Apple account.
+4. **New widget → News reader.** Switch the preview to *Interact* and click a headline: the *article* screen opens with
+   that story. Edit the screen like a widget (Screens tabs); **Activity → Publish a news story** updates the headlines.
+
+## Widgets that open into apps (screens)
+
+A widget definition can include **screens**: full-screen layouts built from the same nodes (plus `ScrollView`),
+resolved on the server with the tap's params. Any node can carry `open: { screen, params }`:
+
+```jsonc
+// widget (medium): one row per story, generated from data with `repeat`
+{ "type": "VStack", "repeat": { "items": "{{ news.items }}", "as": "item", "limit": 3 },
+  "children": [{ "type": "Text", "text": "{{ item.title }}",
+                 "open": { "screen": "article", "params": { "id": "{{ item.id }}" } } }] }
+// screen "article": params are in scope
+{ "type": "Text", "text": "{{ news.items[id = $$.params.id].body }}" }
+```
+
+On iOS the tap becomes a deep link (`widgfred://open?definition=…&screen=article&params=…`). Medium/large widgets get
+one link per node; **small widgets support only one whole-widget tap** (iOS rule). The app fetches the screen and shows
+it full screen; links inside a screen push the next one. Screens are always fetched fresh when opened, never pushed.
 
 ## On a phone or simulator
 
@@ -85,7 +106,8 @@ These keep the repo a one-command clone. Each maps to an MVP choice in [`docs/mv
 | Single demo user, no builder login | Web app SSO |
 | Mock web app inside the API process, called over HTTP with a service token + `X-Acting-User` | Same pattern against the real web app; OAuth token exchange before customers |
 | Opaque device token in the Keychain | Secure Enclave key + signed requests |
-| One data source, Home Screen families only, no buttons | More sources, Lock Screen, App Intent actions (M3) |
+| Two mock data sources (bookings, news), Home Screen families only, no buttons | Real sources, Lock Screen, App Intent actions (M3) |
+| Screens are read-only layouts | Images, forms/actions inside screens if the pilot asks for them |
 
 ## Findings so far
 

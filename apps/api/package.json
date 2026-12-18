@@ -8,6 +8,7 @@
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "start": "tsx --env-file-if-exists=.env src/main.ts",
     "demo:booking": "tsx --env-file-if-exists=.env scripts/demo-booking.ts",
+    "demo:news": "tsx --env-file-if-exists=.env scripts/demo-news.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

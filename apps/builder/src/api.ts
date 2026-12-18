@@ -1,5 +1,5 @@
 // Typed client for the builder endpoints in docs/api.md. All URLs are relative: Vite proxies /v1 to the API.
-import type { Family, Snapshot, ValidationIssue, WidgetDefinition } from "@widgfred/schema";
+import type { Family, ScreenSnapshot, Snapshot, ValidationIssue, WidgetDefinition } from "@widgfred/schema";
 import type { EventLogEntry } from "./lib/events.ts";
 
 export type { EventLogEntry } from "./lib/events.ts";
@@ -46,6 +46,8 @@ export interface PublishResult { version: number; issues: ValidationIssue[] }
 
 export interface PreviewResponse {
   snapshots: Partial<Record<Family, Snapshot>>;
+  /** Resolved screens by id (with `screenParams`, else the params of the first `open` that targets them). */
+  screens?: Record<string, ScreenSnapshot>;
   issues: ValidationIssue[];
   scope: Record<string, unknown>;
 }
@@ -63,6 +65,8 @@ export interface DeviceInfo {
   tokens: { widget: boolean; apns: boolean };
   push: { sent: number; failed: number; lastSentAt: string | null };
 }
+
+export type ScreenParams = Record<string, Record<string, string | number | boolean>>;
 
 export type NewDefinition = { templateId: string } | Omit<WidgetDefinition, "id"> | Record<string, never>;
 
@@ -116,8 +120,12 @@ export const api = {
   rollback: (id: string, version: number) =>
     request<{ version: number }>("POST", `/v1/builder/definitions/${enc(id)}/rollback`, { version }),
 
-  preview: (definition: WidgetDefinition, data: "sample" | "live", signal?: AbortSignal) =>
-    request<PreviewResponse>("POST", "/v1/builder/preview", { definition, data }, signal),
+  preview: (
+    definition: WidgetDefinition,
+    data: "sample" | "live",
+    signal?: AbortSignal,
+    screenParams?: ScreenParams,
+  ) => request<PreviewResponse>("POST", "/v1/builder/preview", screenParams && Object.keys(screenParams).length > 0 ? { definition, data, screenParams } : { definition, data }, signal),
 
   createPairingCode: () => request<PairingCode>("POST", "/v1/builder/pairing-codes"),
   devices: (signal?: AbortSignal) => request<DeviceInfo[]>("GET", "/v1/builder/devices", undefined, signal),
@@ -131,4 +139,6 @@ export const api = {
   },
   createBooking: (guest?: string) =>
     request<{ booking: Record<string, unknown> }>("POST", "/v1/builder/demo/bookings", guest ? { guest } : {}),
+  createNews: (title?: string) =>
+    request<{ story: Record<string, unknown> }>("POST", "/v1/builder/demo/news", title ? { title } : {}),
 };

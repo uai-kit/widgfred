@@ -1,7 +1,7 @@
 // Pure React renderer of a resolved Snapshot node tree with SwiftUI-like layout semantics.
 // Every node's outermost element carries `data-path` (JSON pointer into the definition) so the
 // canvas can map clicks back to the layer tree.
-import { colorToCss, type Appearance, type Color, type Node } from "@widgfred/schema";
+import { colorToCss, type Appearance, type Color, type Node, type OpenAction } from "@widgfred/schema";
 import { createContext, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { formatDateStyle } from "../lib/dateFormat.ts";
 import { ICON_COMPONENTS } from "./icons.ts";
@@ -45,6 +45,18 @@ const FLEXIBLE = new Set(["Spacer", "Chart", "Rectangle", "RoundedRectangle", "C
 const SHAPES = new Set(["Rectangle", "RoundedRectangle", "Circle", "Capsule"]);
 const ACCENT = "#3b6cf6";
 
+/** The `open` action of the closest node under a click target (nodes with `open` carry `data-open`). */
+export function openActionOf(target: EventTarget | null): OpenAction | undefined {
+  const el = (target as HTMLElement | null)?.closest?.<HTMLElement>("[data-open]");
+  if (!el?.dataset.open) return undefined;
+  try {
+    const o = JSON.parse(el.dataset.open) as OpenAction;
+    return typeof o?.screen === "string" ? o : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const gridPos = (v: string) => (v === "flex-start" ? "start" : v === "flex-end" ? "end" : "center");
 
 export function NodeView({ node, path, axis }: { node: Node; path: string; axis: Axis }): ReactNode {
@@ -69,6 +81,10 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
     flexH ||= frame?.height === undefined;
   } else if (isBar) {
     flexW ||= frame?.width === undefined;
+  } else if (type === "ScrollView") {
+    // A scroll view takes all the room it is given and scrolls inside it.
+    flexW = true;
+    flexH = true;
   }
   const item = flexItemStyle(axis, flexW, flexH, flexible);
 
@@ -94,6 +110,7 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
   const dataProps = {
     "data-path": path,
     "data-type": type,
+    "data-open": node.open ? JSON.stringify(node.open) : undefined,
     "data-privacy": node.privacy === true ? "true" : undefined,
     title: ctx.debug && node.privacy === true ? "privacy: redacted on the Lock Screen" : undefined,
   };
@@ -160,6 +177,14 @@ function renderContent(node: Node, path: string, axis: Axis, ctx: PreviewContext
       return [
         renderChildren(node.children, path, "row"),
         { display: "flex", flexDirection: "row", alignItems: vAlignToFlex(node.align), gap: num(node.spacing) ?? 8 },
+      ];
+    case "ScrollView":
+      return [
+        renderChildren(node.children, path, "column"),
+        {
+          display: "flex", flexDirection: "column", alignItems: hAlignToFlex(node.align), gap: num(node.spacing) ?? 8,
+          overflowY: "auto", minHeight: 0,
+        },
       ];
     case "ZStack": {
       const [h, v] = alignmentParts(node.align);

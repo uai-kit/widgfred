@@ -18,6 +18,8 @@ final class AppModel {
     /// Set by `widgfred://pair?...`; consumed by PairView.
     var pairPrefill: PairPrefill?
     var notice: String?
+    /// Set by `widgfred://open?...` or a tap in the gallery; presented full screen by RootView.
+    var screenRoute: ScreenRoute?
 
     @ObservationIgnored private let store = CredentialStore.shared
     @ObservationIgnored private let cache = SnapshotCache.shared
@@ -37,7 +39,12 @@ final class AppModel {
     // MARK: Deep link
 
     /// widgfred://pair?code=XXXX&api=<url-encoded API base URL>
+    /// widgfred://open?definition=<id>&screen=<screen>&params=<URL-encoded JSON>
     func handle(url: URL) {
+        if url.scheme == OpenLink.scheme, url.host == OpenLink.host {
+            handleOpen(url: url)
+            return
+        }
         guard url.scheme == AppConfig.urlScheme, url.host == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         else { return }
@@ -46,6 +53,22 @@ final class AppModel {
         // Prefill only: pairing to an arbitrary server on a tap would be a phishing vector.
         pairPrefill = PairPrefill(code: code.uppercased(), api: api)
         notice = nil
+    }
+
+    private func handleOpen(url: URL) {
+        guard let target = OpenLink.parse(url) else { return }
+        guard isPaired else {
+            // RootView shows the pairing screen; links are never replayed after pairing.
+            notice = "Pair this device to open that screen."
+            return
+        }
+        screenRoute = ScreenRoute(target)
+    }
+
+    /// A tap on a node with `open` in the gallery (same presentation as a widget tap).
+    func present(definitionId: String, open: OpenAction) {
+        guard isPaired else { return }
+        screenRoute = ScreenRoute(definitionId: definitionId, open: open)
     }
 
     // MARK: Pairing
@@ -119,6 +142,7 @@ final class AppModel {
     func handleRevoked() {
         Session.wipeLocalData()
         credentials = nil
+        screenRoute = nil
         notice = "This device was unpaired from the server. Pair it again."
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -128,7 +152,10 @@ final class AppModel {
         let stored = store.load()
         if stored != credentials {
             credentials = stored
-            if stored == nil { notice = "This device was unpaired. Pair it again." }
+            if stored == nil {
+                screenRoute = nil
+                notice = "This device was unpaired. Pair it again."
+            }
         }
     }
 
@@ -136,6 +163,7 @@ final class AppModel {
         if let client = client() { try? await client.unpair() }
         Session.wipeLocalData()
         credentials = nil
+        screenRoute = nil
         notice = nil
         WidgetCenter.shared.reloadAllTimelines()
     }

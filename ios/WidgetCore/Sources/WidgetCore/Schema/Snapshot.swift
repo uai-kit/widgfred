@@ -27,6 +27,9 @@ public struct Snapshot: Equatable, Sendable, Codable {
     /// "update the app" placeholder instead of guessing.
     public var isSupported: Bool { schemaVersion <= maxSupportedSchemaVersion }
 
+    /// First `open` in tree order, skipping hidden nodes (the systemSmall whole-widget tap target).
+    public var firstOpen: OpenAction? { root.firstOpen }
+
     public var generatedAtDate: Date? { ISODate.parse(generatedAt) }
     public var nextRefreshDate: Date? { ISODate.parse(nextRefresh) }
 }

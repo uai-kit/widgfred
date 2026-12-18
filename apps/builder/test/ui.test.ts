@@ -83,7 +83,8 @@ describe("controls", () => {
 });
 
 describe("editor panes", () => {
-  const def: WidgetDefinition = { ...TEMPLATES[0]! };
+  // The bookings template (it is no longer first: the news reader is).
+  const def: WidgetDefinition = { ...TEMPLATES.find((t) => t.id === "tpl_bookings_today")! };
   it("renders the layer tree", () => {
     const out = html(createElement(LayerTree, {
       definition: def, rootPath: ROOT, selected: ROOT, onSelect: () => {}, onAdd: () => {}, onDelete: () => {}, onMove: () => {}, onDuplicate: () => {},

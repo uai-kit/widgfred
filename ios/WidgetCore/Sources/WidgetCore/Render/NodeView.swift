@@ -8,7 +8,9 @@ public struct NodeView: View {
 
     public var body: some View {
         if let common = node.common, common.hidden != true {
-            NodeContent(node: node).modifier(CommonModifier(props: common))
+            NodeContent(node: node)
+                .modifier(CommonModifier(props: common))
+                .modifier(OpenModifier(open: common.open))
         }
     }
 }
@@ -32,6 +34,13 @@ private struct NodeContent: View {
         case .hStack(let n):
             HStack(alignment: n.align?.vertical ?? .center, spacing: n.spacing.map { CGFloat($0) }) {
                 ChildrenView(children: n.children)
+            }
+        case .scrollView(let n):
+            ScrollView {
+                VStack(alignment: n.align?.horizontal ?? .center, spacing: n.spacing.map { CGFloat($0) }) {
+                    ChildrenView(children: n.children)
+                }
+                .frame(maxWidth: .infinity, alignment: (n.align ?? .center).frameAlignment)
             }
         case .zStack(let n):
             ZStack(alignment: n.align?.swiftUI ?? .center) {

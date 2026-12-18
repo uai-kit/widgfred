@@ -4,7 +4,7 @@
 
 export type Path = readonly (string | number)[];
 
-const CONTAINERS = new Set(["VStack", "HStack", "ZStack"]);
+const CONTAINERS = new Set(["VStack", "HStack", "ZStack", "ScrollView"]);
 
 export function isContainerType(type: unknown): boolean {
   return typeof type === "string" && CONTAINERS.has(type);

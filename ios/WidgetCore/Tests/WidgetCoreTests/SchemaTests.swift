@@ -105,6 +105,7 @@ final class SchemaTests: XCTestCase {
         case .unsupported: true
         case .vStack(let n): n.children.contains(where: containsUnsupported)
         case .hStack(let n): n.children.contains(where: containsUnsupported)
+        case .scrollView(let n): n.children.contains(where: containsUnsupported)
         case .zStack(let n): n.children.contains(where: containsUnsupported)
         default: false
         }
@@ -176,5 +177,92 @@ final class IconTests: XCTestCase {
         }
         // No stale extras in the Swift table.
         XCTAssertEqual(Set(IconMap.sfSymbols.keys), Set(entries.map(\.name)))
+    }
+}
+
+final class ScreenSchemaTests: XCTestCase {
+    func testDecodesEveryScreenFixtureAndRoundTrips() throws {
+        let files = try Repo.screenFiles()
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let screen = try JSONDecoder().decode(ScreenSnapshot.self, from: Data(contentsOf: file))
+            XCTAssertTrue(screen.isSupported, file.lastPathComponent)
+            XCTAssertFalse(screen.root.containsUnsupported, "\(file.lastPathComponent) has an unsupported node")
+            let again = try JSONDecoder().decode(ScreenSnapshot.self, from: JSONEncoder().encode(screen))
+            XCTAssertEqual(screen, again, file.lastPathComponent)
+        }
+    }
+
+    func testArticleFixtureDetails() throws {
+        let screen = try JSONDecoder().decode(
+            ScreenSnapshot.self, from: Data(contentsOf: Repo.screensDir.appendingPathComponent("article.json"))
+        )
+        XCTAssertEqual(screen.definitionId, "wd_fixture_news")
+        XCTAssertEqual(screen.screen, "article")
+        XCTAssertEqual(screen.params, ["id": .string("n1")])
+        XCTAssertEqual(screen.title, "City")
+        guard case .scrollView(let root) = screen.root else { return XCTFail("ScrollView root") }
+        XCTAssertEqual(root.align, .leading)
+        XCTAssertEqual(root.spacing, 14)
+        XCTAssertEqual(root.children.count, 9)
+        XCTAssertEqual(screen.root.firstOpen, OpenAction(screen: "article", params: ["id": .string("n2")]))
+    }
+
+    func testNewsSnapshotKeepsOpenOnNodes() throws {
+        let s = try JSONDecoder().decode(
+            Snapshot.self, from: Data(contentsOf: Repo.fixturesDir.appendingPathComponent("news-medium.json"))
+        )
+        XCTAssertEqual(s.family, .systemMedium)
+        XCTAssertEqual(s.firstOpen, OpenAction(screen: "article", params: ["id": .string("n1")]))
+        XCTAssertEqual(IconMap.sfSymbol(for: "newspaper"), "newspaper")
+        XCTAssertEqual(IconMap.sfSymbol(for: "chevron-right"), "chevron.right")
+    }
+
+    func testParamsKeepJSONTypes() throws {
+        let json = #"{"screen":"s","params":{"s":"1","n":1.5,"i":2,"b":true,"f":false}}"#
+        let open = try JSONDecoder().decode(OpenAction.self, from: Data(json.utf8))
+        XCTAssertEqual(open.params, ["s": .string("1"), "n": .number(1.5), "i": .number(2), "b": .bool(true), "f": .bool(false)])
+        XCTAssertEqual(try JSONDecoder().decode(OpenAction.self, from: JSONEncoder().encode(open)), open)
+        XCTAssertNil(try JSONDecoder().decode(OpenAction.self, from: Data(#"{"screen":"s"}"#.utf8)).params.first)
+    }
+
+    func testScrollViewNodeRoundTripAndCommonOpen() throws {
+        let json = #"""
+        {"type":"ScrollView","align":"leading","spacing":3,"open":{"screen":"a","params":{"id":"x"}},"children":[{"type":"Divider"}]}
+        """#
+        let node = try JSONDecoder().decode(Node.self, from: Data(json.utf8))
+        guard case .scrollView(let n) = node else { return XCTFail() }
+        XCTAssertEqual(n.spacing, 3)
+        XCTAssertEqual(n.common.open, OpenAction(screen: "a", params: ["id": .string("x")]))
+        XCTAssertEqual(try JSONDecoder().decode(Node.self, from: JSONEncoder().encode(node)), node)
+    }
+
+    func testFirstOpenSkipsHiddenNodesAndTheirSubtrees() throws {
+        let json = #"""
+        {"type":"VStack","children":[
+          {"type":"Text","text":"a","hidden":true,"open":{"screen":"hidden-self"}},
+          {"type":"HStack","hidden":true,"children":[{"type":"Text","text":"b","open":{"screen":"hidden-child"}}]},
+          {"type":"Text","text":"no open"},
+          {"type":"HStack","children":[
+            {"type":"Text","text":"c","open":{"screen":"first","params":{"id":"1"}}}]},
+          {"type":"Text","text":"d","open":{"screen":"second"}}]}
+        """#
+        let node = try JSONDecoder().decode(Node.self, from: Data(json.utf8))
+        XCTAssertEqual(node.firstOpen, OpenAction(screen: "first", params: ["id": .string("1")]))
+
+        // A parent's own open comes before its children's.
+        let parent = Node.vStack(VStackNode(children: [.text(TextNode(common: CommonProps(open: OpenAction(screen: "child"))))],
+                                            common: CommonProps(open: OpenAction(screen: "parent"))))
+        XCTAssertEqual(parent.firstOpen?.screen, "parent")
+
+        XCTAssertNil(Node.vStack(VStackNode(children: [.text(TextNode(text: "x"))])).firstOpen)
+        XCTAssertNil(Node.unsupported("Hologram").firstOpen)
+    }
+}
+
+extension Node {
+    fileprivate var containsUnsupported: Bool {
+        if case .unsupported = self { return true }
+        return childNodes.contains { $0.containsUnsupported }
     }
 }

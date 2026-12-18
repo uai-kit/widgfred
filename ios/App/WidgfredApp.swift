@@ -53,10 +53,16 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.isPaired {
-            MainTabView()
-        } else {
-            PairView()
+        @Bindable var model = model
+        Group {
+            if model.isPaired {
+                MainTabView()
+            } else {
+                PairView()
+            }
+        }
+        .fullScreenCover(item: $model.screenRoute) { route in
+            ScreenHost(root: route)
         }
     }
 }

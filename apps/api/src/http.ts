@@ -33,4 +33,10 @@ export function zodIssuesToValidation(issues: { path: PropertyKey[]; message: st
   return issues.map((i) => ({ level: "error", path: `/${i.path.map(String).join("/")}`, message: i.message }));
 }
 
+/** A plain JSON object whose values are all strings, numbers or booleans (screen params). */
+export function isScalarRecord(v: unknown): v is Record<string, string | number | boolean> {
+  return !!v && typeof v === "object" && !Array.isArray(v) &&
+    Object.values(v).every((x) => typeof x === "string" || typeof x === "number" || typeof x === "boolean");
+}
+
 export const hasErrors = (issues: ValidationIssue[]): boolean => issues.some((i) => i.level === "error");

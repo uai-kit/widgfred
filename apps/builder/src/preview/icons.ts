@@ -1,8 +1,8 @@
 // Bundled icon set: icons.json maps our neutral names to SF Symbols (iOS) and lucide (web preview).
 // Explicit imports keep the bundle small; test/preview.test.ts checks this map against icons.json.
 import {
-  ArrowDown, ArrowUp, Bell, BedDouble, Building2, Calendar, ChartColumn, CircleCheck, CircleDollarSign,
-  Clock, Cloud, Euro, Flag, Heart, House, Info, Key, Mail, MapPin, MessageSquare, Moon, Package, Phone,
+  ArrowDown, ArrowUp, Bell, BedDouble, Building2, Calendar, ChartColumn, ChevronRight, CircleCheck, CircleDollarSign,
+  Clock, Cloud, Euro, Flag, Heart, House, Info, Key, Mail, MapPin, MessageSquare, Moon, Newspaper, Package, Phone,
   ShoppingCart, Sparkles, Star, Sun, TrendingDown, TrendingUp, Truck, TriangleAlert, User, Users, Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -42,4 +42,6 @@ export const ICON_COMPONENTS: Record<string, LucideIcon> = {
   flag: Flag,
   info: Info,
   sparkles: Sparkles,
+  newspaper: Newspaper,
+  "chevron-right": ChevronRight,
 };

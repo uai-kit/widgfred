@@ -66,6 +66,41 @@ Make targets (from `ios/`):
   cache size, and buttons to reload widgets, clear the cache, verify the credential, and unpair.
 - **Revocation**: any `401` from the API → credential, cache and diagnostics flags are wiped and the app returns to pairing.
 
+### Screens (widget → full-screen app)
+
+Any node may carry `open: { screen, params? }` (contract: `docs/api.md` → *Screens*). The resolved snapshot keeps it and the
+device turns it into a deep link, built exactly like `openUrl()` in `packages/schema/src/links.ts` (`OpenLink` in WidgetCore):
+
+```
+widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded JSON>
+```
+
+- **Medium/large widgets**: each node with `open` is wrapped in `Link(destination: OpenLink.url(...))`.
+- **systemSmall**: WidgetKit only supports a whole-widget tap, so per-node links are **not** rendered; `SnapshotView` applies
+  `.widgetURL(...)` with the **first `open` in tree order** (hidden nodes and their subtrees skipped). Other targets in a
+  small widget are ignored on the device (the builder validator warns about it).
+- **App** (`onOpenURL`): `widgfred://open?...` presents `ScreenHost` full screen when paired (pairing links keep working;
+  when unpaired the pairing screen is shown and the link is dropped). `ScreenHost` is a `NavigationStack`: it calls
+  `GET /v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON>` (always fresh, not cached or pushed), shows a
+  loading state, an error state with **Retry** (404 → "no longer exists"; 401 → unpaired like everywhere else), the screen
+  rendered by `ScreenView` (title in the nav bar, close button), and a node with `open` pushes the next screen.
+- **Renderer**: `ScrollView` → `ScrollView { VStack }` (screens only). The tap strategy comes from the environment
+  (`openStrategy`: `.link` in widgets, `.button` in the app, `.none` for small) and the app supplies the `openScreen` action.
+  The **Widgets** tab uses `.button`: tapping a node with `open` in a rendered widget opens its screen, so the feature is
+  testable without placing a widget.
+- Params keep their JSON types (`ScalarValue`: string / number / bool). The parser accepts both `+` and `%20` for spaces
+  (`URLSearchParams` writes `+`) and tolerates malformed `params` (the screen opens without them).
+
+**Testing in the simulator** (app installed, paired, API running with a published definition that has an `article` screen):
+
+```sh
+xcrun simctl openurl booted 'widgfred://open?definition=wd_xxx&screen=article&params=%7B%22id%22%3A%22n1%22%7D'
+```
+
+Or open the **Widgets** tab and tap a headline in the rendered news widget. `swift test` covers decoding of
+`packages/schema/fixtures/screens/*`, `OpenLink` build/parse (checked against a URL computed by `links.ts` rules), the
+first-`open` selection and the screens request.
+
 ### Known limitation: `fullBleed`
 
 The schema's `fullBleed` maps to `contentMarginsDisabled()`, which is a `WidgetConfiguration` modifier and cannot change per
@@ -113,4 +148,6 @@ Could not be tested on this Intel Mac (Xcode 16.4, iOS 18.5 SDK, no Apple accoun
   app target compiles in Swift 6 language mode, but no widget has been placed on a Home Screen.
 - **Pairing against the real API**: the client was tested against a URLProtocol stub following `docs/api.md`, not against the
   running server.
+- **Taps inside a real widget** (`Link` on medium/large, `.widgetURL` on small) and the `ScreenHost` UI flow were built and
+  unit-tested (`OpenLink`, first-`open` selection, rendering) but not exercised on a running widget or simulator.
 - **Swift Charts / Gauge appearance** vs. the web preview (only checked for "renders without crashing").

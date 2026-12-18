@@ -20,6 +20,36 @@ final class RenderTests: XCTestCase {
     }
 
     @MainActor
+    func testRendersScreenFixturesWithoutCrashing() throws {
+        let files = try Repo.screenFiles()
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let screen = try JSONDecoder().decode(ScreenSnapshot.self, from: Data(contentsOf: file))
+            for scheme in [ColorScheme.light, .dark] {
+                let view = ScreenView(screen: screen)
+                    .frame(width: 390, height: 700)
+                    .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 1
+                XCTAssertEqual(renderer.cgImage?.width, 390, "\(file.lastPathComponent) \(scheme)")
+                XCTAssertEqual(renderer.cgImage?.height, 700, "\(file.lastPathComponent) \(scheme)")
+            }
+        }
+    }
+
+    @MainActor
+    func testRendersOpenNodesInEveryStrategy() throws {
+        let node = Node.vStack(VStackNode(children: [
+            .text(TextNode(text: "tap me", common: CommonProps(open: OpenAction(screen: "article", params: ["id": .string("n1")])))),
+            .scrollView(ScrollViewNode(spacing: 4, children: [.text(TextNode(text: "scroll"))])),
+        ]))
+        for strategy in [OpenStrategy.none, .link(definitionId: "wd_1"), .button] {
+            let renderer = ImageRenderer(content: NodeView(node: node).frame(width: 200, height: 100).environment(\.openStrategy, strategy))
+            XCTAssertNotNil(renderer.cgImage, "\(strategy)")
+        }
+    }
+
+    @MainActor
     func testPlaceholderAndUnsupportedRender() throws {
         for family in Family.allCases {
             let renderer = ImageRenderer(content: SnapshotView(snapshot: PlaceholderSnapshot.make(family: family)))

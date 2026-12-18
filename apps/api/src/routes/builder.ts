@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { TEMPLATES } from "@widgfred/schema";
 import { DEMO_USER } from "../db.ts";
-import { HttpError, readJson } from "../http.ts";
+import { HttpError, isScalarRecord, readJson } from "../http.ts";
+import type { ScreenParams } from "../resolver/index.ts";
 import { parseDefinition } from "../services/definitions.ts";
 import type { Services } from "../services/index.ts";
 
@@ -39,9 +40,9 @@ export function builderRoutes(s: Services) {
     // The builder previews unsaved drafts, which may not have an id yet.
     const candidate = body.definition && typeof body.definition === "object" ? { id: "preview", ...body.definition } : body.definition;
     const { definition, issues } = parseDefinition(candidate);
-    if (!definition) return c.json({ snapshots: {}, issues, scope: {} });
-    const result = await s.resolver.resolve({ definition, version: 0, user, data });
-    return c.json({ snapshots: result.snapshots, issues: result.issues, scope: result.scope });
+    if (!definition) return c.json({ snapshots: {}, screens: {}, issues, scope: {} });
+    const result = await s.resolver.resolve({ definition, version: 0, user, data, screens: { params: parseScreenParams(body.screenParams) } });
+    return c.json({ snapshots: result.snapshots, screens: result.screens, issues: result.issues, scope: result.scope });
   });
 
   app.post("/pairing-codes", (c) => c.json(s.devices.createPairingCode(user.id), 201));
@@ -72,5 +73,31 @@ export function builderRoutes(s: Services) {
     return c.json(await res.json(), 201);
   });
 
+  // Demo trigger: publishes a story in the mock news feed, which then sends the signed `news.published` webhook.
+  app.post("/demo/news", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown };
+    const res = await s.fetch(`${s.config.webAppUrl}/api/news/top`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${s.config.serviceToken}`,
+        "x-acting-user": user.id,
+      },
+      body: JSON.stringify({ title: typeof body.title === "string" ? body.title : undefined }),
+    });
+    if (!res.ok) throw new HttpError(502, "web_app_error", `the web app answered ${res.status}`);
+    return c.json(await res.json(), 201);
+  });
+
   return app;
+}
+
+/** `screenParams` is optional and best-effort: entries that aren't objects of scalars are ignored. */
+function parseScreenParams(value: unknown): Record<string, ScreenParams> {
+  const out: Record<string, ScreenParams> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [screen, params] of Object.entries(value)) {
+    if (isScalarRecord(params)) out[screen] = params;
+  }
+  return out;
 }

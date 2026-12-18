@@ -32,6 +32,8 @@ public struct SnapshotView: View {
         case .widget:
             content
                 .environment(\.isWidgetRendering, true)
+                .environment(\.openStrategy, widgetOpenStrategy)
+                .widgetURL(snapshot.family == .systemSmall ? snapshot.firstOpen.map { OpenLink.url(snapshot.definitionId, $0) } : nil)
                 .containerBackground(for: .widget) { ColorFill(color: background) }
         case .preview:
             let size = snapshot.family.referenceSize
@@ -40,7 +42,13 @@ public struct SnapshotView: View {
                 .background { ColorFill(color: background) }
                 .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
                 .environment(\.isWidgetRendering, false)
+                .environment(\.openStrategy, .button)
         }
+    }
+
+    /// systemSmall supports only a whole-widget tap, so per-node links are off there (`.widgetURL` instead).
+    private var widgetOpenStrategy: OpenStrategy {
+        snapshot.family == .systemSmall ? .none : .link(definitionId: snapshot.definitionId)
     }
 
     @ViewBuilder

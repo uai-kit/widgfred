@@ -9,6 +9,7 @@ import Foundation
 public indirect enum Node: Equatable, Sendable, Codable {
     case vStack(VStackNode)
     case hStack(HStackNode)
+    case scrollView(ScrollViewNode)
     case zStack(ZStackNode)
     case spacer(SpacerNode)
     case divider(DividerNode)
@@ -27,6 +28,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         switch type {
         case "VStack": self = .vStack(try VStackNode(from: decoder))
         case "HStack": self = .hStack(try HStackNode(from: decoder))
+        case "ScrollView": self = .scrollView(try ScrollViewNode(from: decoder))
         case "ZStack": self = .zStack(try ZStackNode(from: decoder))
         case "Spacer": self = .spacer(try SpacerNode(from: decoder))
         case "Divider": self = .divider(try DividerNode(from: decoder))
@@ -44,6 +46,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         switch self {
         case .vStack(let n): try n.encode(to: encoder)
         case .hStack(let n): try n.encode(to: encoder)
+        case .scrollView(let n): try n.encode(to: encoder)
         case .zStack(let n): try n.encode(to: encoder)
         case .spacer(let n): try n.encode(to: encoder)
         case .divider(let n): try n.encode(to: encoder)
@@ -64,6 +67,7 @@ public indirect enum Node: Equatable, Sendable, Codable {
         switch self {
         case .vStack(let n): n.common
         case .hStack(let n): n.common
+        case .scrollView(let n): n.common
         case .zStack(let n): n.common
         case .spacer(let n): n.common
         case .divider(let n): n.common
@@ -125,6 +129,34 @@ public struct HStackNode: Equatable, Sendable, Codable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
         try c.encode("HStack", forKey: .type)
+        try c.encodeIfPresent(align, forKey: .align)
+        try c.encodeIfPresent(spacing, forKey: .spacing)
+        try c.encode(children, forKey: .children)
+        try common.encode(to: encoder)
+    }
+}
+
+/// Vertical scrolling stack. Screens only: widgets can't scroll.
+public struct ScrollViewNode: Equatable, Sendable, Codable {
+    public var align: HAlign?
+    public var spacing: Double?
+    public var children: [Node]
+    public var common: CommonProps
+
+    public init(align: HAlign? = nil, spacing: Double? = nil, children: [Node], common: CommonProps = .init()) {
+        self.align = align; self.spacing = spacing; self.children = children; self.common = common
+    }
+    private enum Keys: String, CodingKey { case type, align, spacing, children }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        align = try c.decodeIfPresent(HAlign.self, forKey: .align)
+        spacing = try c.decodeIfPresent(Double.self, forKey: .spacing)
+        children = try c.decodeIfPresent([Node].self, forKey: .children) ?? []
+        common = try CommonProps(from: decoder)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode("ScrollView", forKey: .type)
         try c.encodeIfPresent(align, forKey: .align)
         try c.encodeIfPresent(spacing, forKey: .spacing)
         try c.encode(children, forKey: .children)
@@ -440,5 +472,29 @@ public struct ShapeNode: Equatable, Sendable, Codable {
         try c.encodeIfPresent(fill, forKey: .fill)
         try c.encodeIfPresent(radius, forKey: .radius)
         try common.encode(to: encoder)
+    }
+}
+
+extension Node {
+    /// Children in tree order (empty for leaves).
+    var childNodes: [Node] {
+        switch self {
+        case .vStack(let n): n.children
+        case .hStack(let n): n.children
+        case .scrollView(let n): n.children
+        case .zStack(let n): n.children
+        default: []
+        }
+    }
+
+    /// The first `open` in tree order (a node before its children), skipping hidden nodes and their subtrees.
+    /// systemSmall widgets only support one whole-widget tap, so this becomes `.widgetURL`.
+    public var firstOpen: OpenAction? {
+        guard let common, common.hidden != true else { return nil }
+        if let open = common.open { return open }
+        for child in childNodes {
+            if let open = child.firstOpen { return open }
+        }
+        return nil
     }
 }

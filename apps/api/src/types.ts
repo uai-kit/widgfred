@@ -36,6 +36,7 @@ export const EVENT_TYPES = [
   "push.failed",
   "snapshot.fetched",
   "snapshot.not_modified",
+  "screen.opened",
   "device.paired",
   "device.revoked",
   "definition.published",

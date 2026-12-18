@@ -1,11 +1,11 @@
 // Left column: the layer tree of the selected family plus the add / move / duplicate / delete toolbar.
 import type { NodeType } from "@widgfred/schema";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, EyeOff, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, EyeOff, MousePointerClick, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { canMove, childrenOf, getAt, isChildPath, isContainerType, nodeSummary, toPointer, type Path } from "../lib/tree.ts";
 import { Popover } from "./controls.tsx";
 import { FALLBACK_NODE_ICON, NODE_ICONS } from "./nodeIcons.ts";
-import { PALETTE } from "./nodeSpec.ts";
+import { paletteFor } from "./nodeSpec.ts";
 
 interface Props {
   definition: unknown;
@@ -16,9 +16,12 @@ interface Props {
   onDelete: () => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
+  /** The tree being edited is a screen: the palette also offers the scrolling column. */
+  inScreen?: boolean;
 }
 
-export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onDelete, onMove, onDuplicate }: Props) {
+export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onDelete, onMove, onDuplicate, inScreen = false }: Props) {
+  const palette = paletteFor(inScreen);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (p: Path) =>
     setCollapsed((s) => {
@@ -63,6 +66,8 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onD
           <span className="layer-type">{String(node.type)}</span>
           {summary && <span className="layer-summary">{summary}</span>}
           {isContainerType(node.type) && kids.length === 0 && <span className="layer-summary">(empty)</span>}
+          {node.repeat !== undefined && <Repeat size={12} className="layer-flag" aria-label="repeats" />}
+          {node.open !== undefined && <MousePointerClick size={12} className="layer-flag" aria-label="opens a screen" />}
           {(hidden || typeof node.hidden === "string") && <EyeOff size={12} className="layer-flag" aria-label="hidden" />}
         </div>
         {kids.length > 0 && open && <ul role="group">{kids.map((_, i) => row([...path, "children", i], depth + 1))}</ul>}
@@ -85,7 +90,7 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onD
                 <div key={g} className="palette-group">
                   <div className="palette-title">{g}</div>
                   <div className="palette-items">
-                    {PALETTE.filter((p) => p.group === g).map((p) => {
+                    {palette.filter((p) => p.group === g).map((p) => {
                       const Icon = NODE_ICONS[p.type] ?? FALLBACK_NODE_ICON;
                       return (
                         <button key={p.type} type="button" className="palette-item" disabled={!target} title={p.hint} onClick={() => { onAdd(p.type); close(); }}>

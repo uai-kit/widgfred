@@ -6,10 +6,11 @@ import {
   WIDGET_CONTENT_MARGIN,
   WIDGET_CORNER_RADIUS,
   type Appearance,
+  type OpenAction,
   type Snapshot,
 } from "@widgfred/schema";
 import { useMemo, type MouseEvent } from "react";
-import { NodeView, PreviewContext, type PreviewContextValue } from "./Renderer.tsx";
+import { NodeView, openActionOf, PreviewContext, type PreviewContextValue } from "./Renderer.tsx";
 
 export interface WidgetPreviewProps {
   snapshot: Snapshot;
@@ -19,13 +20,16 @@ export interface WidgetPreviewProps {
   selectedPath?: string;
   debug?: boolean;
   onSelect?: (path: string) => void;
+  /** Interact mode: clicking a node with `open` calls `onOpen` instead of selecting. */
+  interact?: boolean;
+  onOpen?: (open: OpenAction) => void;
 }
 
 export function rootPathOf(snapshot: Pick<Snapshot, "family">): string {
   return `/families/${snapshot.family}/root`;
 }
 
-export function WidgetPreview({ snapshot, deviceId, appearance, zoom = 1, selectedPath, debug, onSelect }: WidgetPreviewProps) {
+export function WidgetPreview({ snapshot, deviceId, appearance, zoom = 1, selectedPath, debug, onSelect, interact, onOpen }: WidgetPreviewProps) {
   const size = familySize(snapshot.family, deviceId);
   const margin = snapshot.fullBleed ? 0 : WIDGET_CONTENT_MARGIN;
   const root = rootPathOf(snapshot);
@@ -35,12 +39,19 @@ export function WidgetPreview({ snapshot, deviceId, appearance, zoom = 1, select
   );
   const background = snapshot.background ? colorToCss(snapshot.background, appearance) : WIDGET_BACKGROUND[appearance];
 
-  const click = onSelect
-    ? (e: MouseEvent<HTMLDivElement>) => {
-        const el = (e.target as HTMLElement).closest<HTMLElement>("[data-path]");
-        onSelect(el?.dataset.path ?? root);
-      }
-    : undefined;
+  const selectable = !!onSelect && !interact;
+  const click =
+    interact && onOpen
+      ? (e: MouseEvent<HTMLDivElement>) => {
+          const open = openActionOf(e.target);
+          if (open) onOpen(open);
+        }
+      : selectable
+        ? (e: MouseEvent<HTMLDivElement>) => {
+            const el = (e.target as HTMLElement).closest<HTMLElement>("[data-path]");
+            onSelect(el?.dataset.path ?? root);
+          }
+        : undefined;
 
   const over = (e: MouseEvent<HTMLDivElement>) => {
     const host = e.currentTarget;
@@ -51,11 +62,11 @@ export function WidgetPreview({ snapshot, deviceId, appearance, zoom = 1, select
   return (
     <div className="wf-zoom" style={{ width: size.width * zoom, height: size.height * zoom }}>
       <div
-        className={`wf-widget${onSelect ? " wf-selectable" : ""}`}
+        className={`wf-widget${selectable ? " wf-selectable" : ""}${interact ? " wf-interact" : ""}`}
         data-family={snapshot.family}
         onClick={click}
-        onMouseOver={onSelect ? over : undefined}
-        onMouseLeave={onSelect ? (e) => e.currentTarget.querySelector("[data-hover]")?.removeAttribute("data-hover") : undefined}
+        onMouseOver={selectable ? over : undefined}
+        onMouseLeave={selectable ? (e) => e.currentTarget.querySelector("[data-hover]")?.removeAttribute("data-hover") : undefined}
         style={{
           width: size.width,
           height: size.height,

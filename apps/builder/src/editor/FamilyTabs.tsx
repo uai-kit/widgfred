@@ -7,7 +7,8 @@ import { FAMILY_NAMES } from "./nodeSpec.ts";
 
 interface Props {
   def: WidgetDefinition;
-  family: Family;
+  /** null while a screen is being edited */
+  family: Family | null;
   onSelect: (f: Family) => void;
   onAdd: (family: Family, copyFrom: Family) => void;
   onRemove: (family: Family) => void;
@@ -34,7 +35,7 @@ export function FamilyTabs({ def, family, onSelect, onAdd, onRemove }: Props) {
       {missing.length > 0 && (
         <Popover
           trigger={(_, t) => (
-            <button className="family-add" onClick={() => { setTarget(missing[0]!); setFrom(family); t(); }}>
+            <button className="family-add" onClick={() => { setTarget(missing[0]!); setFrom(family ?? defined[0] ?? "systemSmall"); t(); }}>
               <Plus size={13} /> Add size
             </button>
           )}

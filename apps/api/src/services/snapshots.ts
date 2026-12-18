@@ -1,8 +1,8 @@
-import { FAMILIES, type Family, type Snapshot, type ValidationIssue } from "@widgfred/schema";
+import { FAMILIES, type Family, type ScreenSnapshot, type Snapshot, type ValidationIssue } from "@widgfred/schema";
 import type { Db, DeviceRow, PublishedRow } from "../db.ts";
 import type { EventLog } from "../events.ts";
 import { HttpError } from "../http.ts";
-import type { Resolver } from "../resolver/index.ts";
+import type { Resolver, ScreenParams } from "../resolver/index.ts";
 import { iso, type Clock, type User } from "../types.ts";
 
 export interface RefreshResult {
@@ -68,6 +68,20 @@ export function createSnapshotService(deps: { db: Db; resolver: Resolver; events
         if (!row) throw new HttpError(502, "resolve_failed", "could not resolve the snapshot", issues);
       }
       return row.snapshot;
+    },
+
+    /** A screen resolved live for the device's user, or undefined when the definition isn't published or has no such screen. */
+    async screenForDevice(
+      device: DeviceRow, definitionId: string, screen: string, params: ScreenParams,
+    ): Promise<ScreenSnapshot | undefined> {
+      const published = db.getPublished(definitionId);
+      if (!published || published.userId !== device.userId || !published.content.screens?.[screen]) return undefined;
+      const user = db.getUser(device.userId)!;
+      const { snapshot, issues } = await resolver.resolveScreen({
+        definition: published.content, version: published.version, user, data: "live", screen, params,
+      });
+      if (!snapshot) throw new HttpError(502, "resolve_failed", "could not resolve the screen", issues);
+      return snapshot;
     },
   };
 }

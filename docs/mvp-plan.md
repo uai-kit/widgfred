@@ -18,6 +18,7 @@ Status: agreed direction, 2026-12-18. Source: [`widget-platform-spec.md`](widget
 | H1 | Server-defined widgets update within ~60 s of a data change, within iOS budgets, without opening the app | Push reloads deferred or capped so hard widgets feel stale |
 | H2 | A non-engineer publishes a useful widget in < 15 min | Every pilot user needs an engineer or JSON |
 | H3 | People keep the widget and it changes behaviour | Widgets removed within a week (snapshot fetches stop) |
+| H4 | Widgets that open into a simple full-screen view ("artifact app", e.g. news reader) are worth building and are authorable | Pilot users rarely tap through (`screen.opened` per widget view), or can't build screens without help |
 
 ## Corrections to the spec
 
@@ -47,6 +48,9 @@ with `npm install && npm run dev`.
 · one data source · event → resolve → hash diff → debounced push → ETag fetch · nodes: stacks, Spacer, Divider, Text (incl.
 live date styles), Icon, Gauge, Progress, Chart (bar/line/area), shapes · validation: schema, 400-node budget, 64 KB cap,
 contrast · linear versions with rollback · in-app gallery + diagnostics · event log with push → fetch latency.
+
+**Added 2026-12-18:** screens (full-screen layouts opened from a widget tap via deep link), `open` on any node, `repeat`
+for data-driven lists, `ScrollView` in screens.
 
 **Deferred:** Lock Screen, App Intent actions (M3) · Secure Enclave / DPoP · server-side layout fit · multiple sources,
 GraphQL introspection · version pinning, extraLarge, StandBy · drag-and-drop canvas · images (needs a resizing proxy) ·

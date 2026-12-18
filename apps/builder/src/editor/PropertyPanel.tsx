@@ -7,19 +7,23 @@ import { toPointer, type Path } from "../lib/tree.ts";
 import {
   BindButton, ColorField, FrameEditor, IconPicker, NumInput, PaddingEditor, Select, Toggle, isBinding,
 } from "./controls.tsx";
+import { OnTapEditor, RepeatEditor } from "./ActionEditors.tsx";
 import {
-  COMMON_FLAGS, COMMON_NUMBER_FIELDS, TEXT_STYLES, fieldsFor, type FieldSpec,
+  COMMON_FLAGS, COMMON_NUMBER_FIELDS, REPEATABLE, TEXT_STYLES, fieldsFor, type FieldSpec,
 } from "./nodeSpec.ts";
 
 type Props = {
   node: Record<string, unknown>;
   path: Path;
+  /** Fields the bind picker offers for this node (data scope plus repeat item fields / screen params). */
   scope: ScopeField[];
+  /** Ids of the definition's screens, for "On tap". */
+  screens?: string[];
   /** Set (or with undefined remove) a prop of the selected node. */
   onSet: (key: string, value: unknown) => void;
 };
 
-export function PropertyPanel({ node, path, scope, onSet }: Props) {
+export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props) {
   const type = String(node.type);
   const { content, style } = fieldsFor(type);
   const field = (spec: FieldSpec) => (
@@ -29,6 +33,11 @@ export function PropertyPanel({ node, path, scope, onSet }: Props) {
     <div className="props">
       {content.length > 0 && <Section title="Content">{content.map(field)}</Section>}
       {style.length > 0 && <Section title="Style">{style.map(field)}</Section>}
+      {REPEATABLE.includes(type) && (
+        <Section title="Repeat for each" open={node.repeat !== undefined}>
+          <RepeatEditor value={node.repeat} scope={scope} onChange={(v) => onSet("repeat", v)} />
+        </Section>
+      )}
       <Section title="Layout">
         <Row label="Padding" help="Space inside the node">
           <PaddingEditor value={node.padding} onChange={(v) => onSet("padding", v)} />
@@ -43,14 +52,17 @@ export function PropertyPanel({ node, path, scope, onSet }: Props) {
         </Row>
         {COMMON_NUMBER_FIELDS.map(field)}
       </Section>
+      <Section title="On tap" open={node.open !== undefined}>
+        <OnTapEditor value={node.open} screens={screens} scope={scope} onChange={(v) => onSet("open", v)} />
+      </Section>
       <Section title="Behaviour">{COMMON_FLAGS.map(field)}</Section>
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, open = true }: { title: string; children: ReactNode; open?: boolean }) {
   return (
-    <details className="section" open>
+    <details className="section" open={open}>
       <summary>{title}</summary>
       <div className="section-body">{children}</div>
     </details>

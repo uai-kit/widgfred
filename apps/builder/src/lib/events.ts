@@ -3,7 +3,7 @@
 export type EventType =
   | "event.received" | "snapshot.resolved" | "snapshot.unchanged" | "push.scheduled" | "push.sent"
   | "push.failed" | "snapshot.fetched" | "snapshot.not_modified" | "device.paired" | "device.revoked"
-  | "definition.published";
+  | "definition.published" | "screen.opened";
 
 export interface EventLogEntry {
   id: string | number;

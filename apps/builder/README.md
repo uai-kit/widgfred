@@ -31,7 +31,7 @@ npx vitest run apps/builder                      # tests (node environment, no D
 | **Widgets** | List of widgets (draft or published version). **New widget** opens a gallery of templates, each a live mini preview rendered from sample data, plus **Blank**. |
 | **Editor** | Layer tree · preview canvas · property panel (see below). Autosave after 1 s, **Publish**, version history with **Roll back**. |
 | **Devices** | **Add device** shows a QR code, the 8-character code, a countdown and the API URL to type in the app; the dialog confirms when the phone pairs. Table with token and push health, **Unpair**. Polls every 5 s. |
-| **Activity** | Event timeline (polls every 3 s), device filter, type badges, measured `push → fetch` latency, and a big **Simulate a booking** button. |
+| **Activity** | Event timeline (polls every 3 s), device filter, type badges, measured `push → fetch` latency, and big **Simulate a booking** / **Publish a news story** buttons. `screen.opened` events show the screen name. |
 
 ### The editor
 
@@ -43,6 +43,21 @@ npx vitest run apps/builder                      # tests (node environment, no D
 - **Properties (right).** A form generated per node type: text and number inputs that take `{{ bindings }}`, selects for enums, color picker
   (semantic names, hex, light/dark pair, gradient), icon grid, toggles, padding and frame editors. Every field has a **bind** button
   that lists the fields of the preview `scope` (`bookings.count`, `bookings.nextArrival.guest`, …) and inserts `{{ path }}`.
+- **Screens (tap → full screen).** Next to the size tabs, **Screens** lists the definition's screens: **Add screen** (the id must be an
+  identifier; the new screen is a padded scrolling column with one text), rename (updates every layer that opens it) and delete (warns
+  when layers open it). Selecting a screen edits its tree with the same layer tree, property panel and JSON view (paths look like
+  `/screens/article/root/children/1`); the *Screen* section holds its title (bindable) and background. The palette adds **Scrolling column**
+  (ScrollView) only while editing a screen.
+  - **On tap** (every layer): *Nothing* or *Open screen* + a screen picker + name/value params. Values take `{{ bindings }}` through the
+    usual bind picker; inside a screen the picker also offers `params.<name>`.
+  - **Repeat for each** (Column, Row, Scrolling column): items binding (the picker lists only arrays when the data is known), the name
+    to call each one (default `item`) and a maximum. The picker of every layer inside then offers `item.<field>` (fields come from the
+    first element of the list in the preview scope) and `index`.
+  - **Preview.** A screen renders in an iPhone-sized frame (the device's `screen` size, scaled to fit) with a status bar, a navigation
+    bar (resolved title, back, ✕) and `preview.screens[id]`. The **Select / Interact** toggle decides what a click does: *Select* (default)
+    picks a layer; *Interact* follows `open` like on the phone, so tapping a headline in the widget opens the article with those params
+    (sent as `screenParams` to `POST /v1/builder/preview`), and tapping a node with `open` inside a screen pushes the next screen
+    (back button). Small widgets show a note: they open one screen for the whole widget.
 - **Data & settings.** Name, description, data sources (picked from `GET /v1/builder/sources`, with id and params), refresh policy.
 - **JSON.** Monaco (bundled locally, lazy-loaded, works offline) validating against `widget-definition.schema.json`. Valid JSON
   round-trips into the tree; invalid JSON shows an error and never overwrites the tree.
@@ -51,8 +66,8 @@ npx vitest run apps/builder                      # tests (node environment, no D
 
 ```
 src/api.ts            typed fetch client; errors surface the API's { error, message, issues }
-src/lib/              pure, tested logic: tree ops, scope flattening, date styles, event/latency pairing, definition helpers
-src/preview/          the SwiftUI-like renderer (Renderer.tsx), widget container (WidgetPreview.tsx), CSS helpers (style.ts)
+src/lib/              pure, tested logic: tree ops, scope flattening + repeat scope, screens/open helpers, date styles, event/latency pairing, definition helpers
+src/preview/          the SwiftUI-like renderer (Renderer.tsx), widget container (WidgetPreview.tsx), screen frame (ScreenPreview.tsx), CSS helpers (style.ts)
 src/editor/           layer tree, property panel + controls, settings, JSON view, preview pane
 src/pages/            Widgets, Editor, Devices, Activity
 test/                 vitest (node): lib modules, golden fixtures through the renderer, UI render smoke tests
@@ -76,6 +91,9 @@ the widget container (16 pt content margin unless `fullBleed`, 22 pt corner radi
 | `Gauge` / `Progress` | circular gauge as a 270° SVG arc, linear gauge and progress as a bar |
 | `Chart` | bar / line / area as stretched SVG; optional x labels |
 | shapes | filled `div`s (`Circle` 50%, `Capsule` pill, `RoundedRectangle` with `radius`) |
+| `ScrollView` (screens only) | flex column that scrolls vertically inside the screen body; `align` and `spacing` like `VStack` |
+| `open` | the node carries `data-open`; in Interact mode a click calls the editor, which resolves the screen with those params |
+| `repeat` | never rendered: the API expands it, so resolved trees have no `repeat` (the editor only uses it for bind suggestions) |
 | `hidden` | the node is not rendered (the templates use it for "show only when…") |
 | `privacy` | renders normally; "Show privacy" outlines those nodes |
 

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { FAMILIES, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
-import { HttpError, notFound, readJson } from "../http.ts";
+import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
 import { iso } from "../types.ts";
 
@@ -103,6 +103,30 @@ export function deviceRoutes(s: Services) {
     }
     s.events.record("snapshot.fetched", log);
     return c.json(snapshot, 200, { ETag: etag });
+  });
+
+  app.get("/screens/:definitionId/:screen", async (c) => {
+    const device = c.get("device");
+    const definitionId = c.req.param("definitionId");
+    const screen = c.req.param("screen");
+    const published = s.db.getPublished(definitionId);
+    if (!published || published.userId !== device.userId || !published.content.screens?.[screen]) throw notFound("screen");
+
+    let params: unknown = {};
+    const raw = c.req.query("params");
+    if (raw !== undefined) {
+      try {
+        params = JSON.parse(raw);
+      } catch {
+        params = undefined;
+      }
+    }
+    if (!isScalarRecord(params)) throw new HttpError(400, "invalid_params", "`params` must be a JSON object of strings, numbers and booleans");
+
+    const snapshot = await s.snapshots.screenForDevice(device, definitionId, screen, params);
+    if (!snapshot) throw notFound("screen");
+    s.events.record("screen.opened", { deviceId: device.id, definitionId, detail: { screen, params } });
+    return c.json(snapshot);
   });
 
   return app;

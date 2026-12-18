@@ -38,6 +38,8 @@ public enum IconMap {
         "flag": "flag",
         "info": "info.circle",
         "sparkles": "sparkles",
+        "newspaper": "newspaper",
+        "chevron-right": "chevron.right",
     ]
 
     public static func sfSymbol(for name: String) -> String? { sfSymbols[name] }

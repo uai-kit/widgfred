@@ -11,6 +11,7 @@ TypeScript, ESM, Node >= 22.13, [Hono](https://hono.dev), `node:sqlite`, JSONata
 ```sh
 npm run dev:api                 # from the repo root: tsx watch, http://localhost:8787
 npm run demo:booking            # creates a booking in the mock web app -> webhook -> re-resolve -> push
+npm run demo:news               # publishes a story in the mock news feed -> news.published webhook -> re-resolve -> push
 npm test -w @widgfred/api       # vitest (or `npx vitest run apps/api` from the root)
 npm run typecheck -w @widgfred/api
 ```
@@ -48,10 +49,10 @@ src/
     devices.ts       pairing codes (hashed, 5 min, single use), pairing, device auth, revoke
     snapshots.ts     re-resolve + store + diff by hash; the snapshot a device should render
     pipeline.ts      webhook -> affected definitions -> re-resolve -> notify devices
-  sources/           DataSource interface, the ds_bookings_today source, TTL cache + request coalescing
+  sources/           DataSource interface, ds_bookings_today and ds_news_top, TTL cache + request coalescing
   resolver/          bindings.ts (JSONata evaluator + `{{ }}` walker), formatters.ts (Intl), index.ts (snapshots)
   push/              dispatcher.ts (per-device debounce), apns.ts (HTTP/2 + ES256 JWT), transport.ts (log transport)
-scripts/demo-booking.ts
+scripts/demo-booking.ts, scripts/demo-news.ts
 test/                vitest, in-process, one in-memory database per test
 ```
 
@@ -69,6 +70,25 @@ checks them each time it enters an AST node, so a runaway loop is stopped even t
 only non-tail recursion reaches the depth limit; endless tail loops end at the timeout instead.
 Custom functions (`$number`, `$currency`, `$percent`, `$compact`, `$date`, `$time`) format with the **user's**
 locale and time zone. `$number` replaces JSONata's built-in string-to-number `$number`.
+
+**Repeat** (`bindings.ts`). Authored `VStack`/`HStack`/`ScrollView` with `repeat: { items, as?, limit? }` are expanded by
+the same walker: `items` is evaluated, each of the first `limit` items (a single object counts as one, `undefined` as
+none) resolves *all* children with `{ [as]: item, index }` added to the scope, and `repeat` is stripped. A failing
+`items` expression is an error issue at `.../repeat/items` and yields no children. `open.params` resolve like any
+prop; `open.screen` stays literal.
+
+**Screens** (`resolver/index.ts`). `definition.screens` resolve like families with `params` at the scope root
+(`$$.params.id`), producing a `ScreenSnapshot` (hash = sha256 of `canonicalJson({ title, root, background })`)
+validated with `validateResolvedScreen`. Every place that validates families also passes the screen ids, so an
+`open` to a missing screen is an error (publish answers 422). Preview and publish resolve every screen with
+`screenParams[id]`, else the params of the first `open` targeting it (small, medium, large), else `{}`; a screen no
+widget opens gets a warning. Devices fetch screens on tap via `GET /v1/device/screens/:definitionId/:screen?params=`
+(always live, never stored or pushed) and the call is logged as `screen.opened`.
+
+**News.** `ds_news_top` (`section` param, key `news:<section>`) calls `GET /mock-webapp/api/news/:section` with the
+service token and acting user, like bookings. The mock keeps ~8 seeded stories (newest first, max 20);
+`POST /mock-webapp/api/news/:section` adds one on top and sends a signed `news.published` webhook, which
+`POST /v1/builder/demo/news` (and `npm run demo:news`) triggers. The `tpl_news_reader` template uses both.
 
 **Snapshots** are stored per (user, definition, family), tagged with the version, and shared by that user's
 devices. Hash = sha256 of `canonicalJson({ root, background, fullBleed })`, so `generatedAt`/`nextRefresh` never

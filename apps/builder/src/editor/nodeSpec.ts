@@ -56,6 +56,16 @@ export const PALETTE: PaletteEntry[] = [
   { type: "Capsule", label: "Capsule", group: "Shapes", hint: "A filled pill shape" },
 ];
 
+/** Only offered while editing a screen: widgets can't scroll. */
+export const SCREEN_PALETTE: PaletteEntry[] = [
+  { type: "ScrollView", label: "Scrolling column", group: "Layout", hint: "A column that scrolls when it is taller than the screen (ScrollView)" },
+];
+
+/** The palette for the thing being edited: screens also get the scrolling column. */
+export function paletteFor(inScreen: boolean): PaletteEntry[] {
+  return inScreen ? [...PALETTE.slice(0, 3), ...SCREEN_PALETTE, ...PALETTE.slice(3)] : PALETTE;
+}
+
 const placeholder = (): AuthoredNode => ({ type: "Text", text: "New text", font: "body" });
 
 /** A fresh node with sensible defaults. Containers start with one child so they are visible. */
@@ -63,6 +73,7 @@ export function defaultNode(type: NodeType): AuthoredNode {
   switch (type) {
     case "VStack": return { type, align: "leading", spacing: 4, children: [placeholder()] };
     case "HStack": return { type, align: "center", spacing: 6, children: [placeholder()] };
+    case "ScrollView": return { type, align: "leading", spacing: 12, padding: 20, children: [placeholder()] };
     case "ZStack": return { type, align: "center", children: [placeholder()] };
     case "Spacer": return { type };
     case "Divider": return { type };
@@ -93,6 +104,12 @@ const NODE_FIELDS: Record<NodeType, { content: FieldSpec[]; style?: FieldSpec[] 
   HStack: {
     content: [
       { key: "align", label: "Align children", kind: "select", options: V_ALIGN },
+      { key: "spacing", label: "Spacing", kind: "number", min: 0 },
+    ],
+  },
+  ScrollView: {
+    content: [
+      { key: "align", label: "Align children", kind: "select", options: H_ALIGN },
       { key: "spacing", label: "Spacing", kind: "number", min: 0 },
     ],
   },
@@ -172,6 +189,9 @@ export const COMMON_FLAGS: FieldSpec[] = [
   { key: "privacy", label: "Privacy sensitive", kind: "boolean", help: "Redacted on the Lock Screen." },
   { key: "accentable", label: "Tints in accented mode", kind: "boolean", help: "Follows the Home Screen tint (widgetAccentable)." },
 ];
+
+/** Node types that may carry `repeat` (authored only). */
+export const REPEATABLE: readonly string[] = ["VStack", "HStack", "ScrollView"];
 
 export const FAMILY_ORDER: Family[] = ["systemSmall", "systemMedium", "systemLarge"];
 export const FAMILY_NAMES: Record<Family, string> = { systemSmall: "Small", systemMedium: "Medium", systemLarge: "Large" };

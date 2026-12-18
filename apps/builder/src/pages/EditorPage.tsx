@@ -1,17 +1,20 @@
-import { DEFAULT_DEVICE_ID, type Family, type NodeType, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
+import { DEFAULT_DEVICE_ID, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
 import { ArrowLeft, Check, CircleAlert, Cloud, History, Loader2, Rocket } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type DefinitionVersion, type SourceInfo } from "../api.ts";
+import { api, ApiError, type DefinitionVersion, type ScreenParams, type SourceInfo } from "../api.ts";
 import { ColorField, Popover, Toggle } from "../editor/controls.tsx";
 import { DefinitionSettings } from "../editor/DefinitionSettings.tsx";
 import { LayerTree } from "../editor/LayerTree.tsx";
 import { defaultNode, FAMILY_NAMES } from "../editor/nodeSpec.ts";
 import { PreviewPane, type PreviewPrefs } from "../editor/PreviewPane.tsx";
-import { PropertyPanel } from "../editor/PropertyPanel.tsx";
+import { PropertyPanel, PropField } from "../editor/PropertyPanel.tsx";
 import { usePreview } from "../editor/usePreview.ts";
-import { addFamily, breadcrumb, definedFamilies, familyOfPath, nearestNodePath, nodeAt, removeFamily, rootPathFor } from "../lib/definition.ts";
+import {
+  addFamily, breadcrumb, definedFamilies, familyOfPath, nearestNodePath, nodeAt, removeFamily, rootPathFor, screenOfPath, screenRootPath,
+} from "../lib/definition.ts";
+import { addScreen, deleteScreen, renameScreen, screenIds } from "../lib/screens.ts";
 import { timeAgo } from "../lib/format.ts";
-import { flattenScope } from "../lib/scope.ts";
+import { flattenScope, scopeForNode } from "../lib/scope.ts";
 import { duplicateNode, insertNear, moveNode, parsePointer, removeNode, setAt, toPointer, type Path } from "../lib/tree.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
 import { errorMessage } from "../ui/hooks.ts";
@@ -26,8 +29,10 @@ type SaveState = { state: "saved" | "dirty" | "saving" | "error"; message?: stri
 type RightTab = "design" | "settings" | "json";
 
 const DEFAULT_PREFS: PreviewPrefs = {
-  deviceId: DEFAULT_DEVICE_ID, appearance: "light", data: "sample", zoom: 1, view: "selected", debug: false,
+  deviceId: DEFAULT_DEVICE_ID, appearance: "light", data: "sample", zoom: 1, view: "selected", debug: false, mode: "select",
 };
+
+type Nav = { screen: string; params: Record<string, string | number | boolean> };
 
 export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   const toast = useToast();
@@ -39,6 +44,13 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   const [sourcesError, setSourcesError] = useState<Error>();
   const [family, setFamily] = useState<Family>("systemSmall");
   const [selected, setSelected] = useState<string>("");
+  /** The screen being edited; null while a widget size is. */
+  const [screenId, setScreenId] = useState<string | null>(null);
+  /** Params each screen is previewed with (set by tapping in Interact mode). */
+  const [screenParams, setScreenParams] = useState<ScreenParams>({});
+  /** Screens we navigated through by tapping, for the back button. */
+  const [nav, setNav] = useState<Nav[]>([]);
+  const [returnFamily, setReturnFamily] = useState<Family | null>(null);
   const [rightTab, setRightTab] = useState<RightTab>("design");
   const [prefs, setPrefs] = usePref<PreviewPrefs>("widgfred.preview", DEFAULT_PREFS);
   const [save, setSave] = useState<SaveState>({ state: "saved" });
@@ -122,19 +134,27 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   // ----------------------------------------------------------------------- derived selection state
   const defined = useMemo(() => (def ? definedFamilies(def) : []), [def]);
   const activeFamily: Family = def?.families[family] ? family : defined[0] ?? "systemSmall";
-  const rootPath = rootPathFor(activeFamily);
+  const activeScreen = screenId && def?.screens?.[screenId] ? screenId : null;
+  const screenLayout = activeScreen ? def?.screens?.[activeScreen] : undefined;
+  const rootPath = activeScreen ? screenRootPath(activeScreen) : rootPathFor(activeFamily);
   const selectedPath: Path = useMemo(() => {
     const p = parsePointer(selected);
-    return def && nodeAt(def, p) && familyOfPath(p) === activeFamily ? p : rootPath;
+    const inContext = activeScreen ? screenOfPath(p) === activeScreen : familyOfPath(p) === activeFamily;
+    return def && nodeAt(def, p) && inContext ? p : rootPath;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [def, selected, activeFamily]);
+  }, [def, selected, activeFamily, activeScreen]);
   const selectedPointer = toPointer(selectedPath);
   const selectedNode = def ? nodeAt(def, selectedPath) : undefined;
 
   const select = useCallback(
     (path: Path) => {
-      const f = familyOfPath(path);
-      if (f) setFamily(f);
+      const s = screenOfPath(path);
+      if (s) setScreenId(s);
+      else {
+        setScreenId(null);
+        const f = familyOfPath(path);
+        if (f) setFamily(f);
+      }
       setSelected(toPointer(path));
     },
     [],
@@ -149,13 +169,77 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   );
 
   // --------------------------------------------------------------------------------------- preview
-  const preview = usePreview(def, prefs.data);
+  const preview = usePreview(def, prefs.data, screenParams);
   const scopeFields = useMemo(() => flattenScope(preview.scope), [preview.scope]);
+  // What the bind picker offers for the selected node: repeat item fields and screen params come first.
+  const nodeScope = useMemo(
+    () => (def ? scopeForNode(def, selectedPath, preview.scope, scopeFields) : scopeFields),
+    [def, selectedPath, preview.scope, scopeFields],
+  );
+  const screenScope = useMemo(
+    () => (def && activeScreen ? scopeForNode(def, screenRootPath(activeScreen), preview.scope, scopeFields) : scopeFields),
+    [def, activeScreen, preview.scope, scopeFields],
+  );
 
   // ------------------------------------------------------------------------------------ operations
   const setProp = (key: string, value: unknown) => update((d) => setAt(d, [...selectedPath, key], value));
   const setFamilyProp = (key: "background" | "fullBleed", value: unknown) =>
     update((d) => setAt(d, ["families", activeFamily, key], value));
+
+  const setScreenProp = (key: "title" | "background", value: unknown) => {
+    if (activeScreen) update((d) => setAt(d, ["screens", activeScreen, key], value));
+  };
+
+  // ------------------------------------------------------------------------------------- screens
+  const selectScreen = (id: string) => {
+    setNav([]);
+    select(screenRootPath(id));
+  };
+  const selectFamily = (f: Family) => {
+    setNav([]);
+    select(rootPathFor(f));
+  };
+  const addScreenOp = (id: string) => {
+    update((d) => addScreen(d, id));
+    selectScreen(id);
+  };
+  const renameScreenOp = (from: string, to: string) => {
+    update((d) => renameScreen(d, from, to));
+    setScreenParams(({ [from]: moved, ...rest }) => (moved ? { ...rest, [to]: moved } : rest));
+    selectScreen(to);
+  };
+  const deleteScreenOp = (id: string) => {
+    update((d) => deleteScreen(d, id));
+    setScreenParams(({ [id]: _gone, ...rest }) => rest);
+    selectFamily(defined[0] ?? "systemSmall");
+  };
+  /** A node with `open` was tapped in Interact mode: show that screen with the tapped params. */
+  const openScreen = (open: OpenAction) => {
+    if (!def?.screens?.[open.screen]) {
+      toast.push("info", `There is no screen called “${open.screen}”. Pick one in the layer's “On tap” section.`);
+      return;
+    }
+    if (activeScreen) {
+      const params = preview.screens?.[activeScreen]?.params ?? screenParams[activeScreen] ?? {};
+      setNav((n) => [...n, { screen: activeScreen, params }]);
+    } else {
+      setNav([]);
+      setReturnFamily(activeFamily);
+    }
+    setScreenParams((p) => ({ ...p, [open.screen]: open.params ?? {} }));
+    select(screenRootPath(open.screen));
+  };
+  const goBack = () => {
+    const last = nav[nav.length - 1];
+    if (!last) return;
+    setNav((n) => n.slice(0, -1));
+    setScreenParams((p) => ({ ...p, [last.screen]: last.params }));
+    select(screenRootPath(last.screen));
+  };
+  const closeScreen = () => {
+    const back = returnFamily && def?.families[returnFamily] ? returnFamily : defined[0] ?? "systemSmall";
+    selectFamily(back);
+  };
 
   const add = (type: NodeType) => {
     if (!def) return;
@@ -277,7 +361,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
 
       <div className="editor-body">
         <aside className="col col-left">
-          <div className="col-title">Layers <span className="muted small">{FAMILY_NAMES[activeFamily]}</span></div>
+          <div className="col-title">Layers <span className="muted small">{activeScreen ? `Screen · ${activeScreen}` : FAMILY_NAMES[activeFamily]}</span></div>
           <LayerTree
             definition={def}
             rootPath={rootPath}
@@ -287,6 +371,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             onDelete={remove}
             onMove={move}
             onDuplicate={duplicate}
+            inScreen={!!activeScreen}
           />
         </aside>
 
@@ -297,11 +382,20 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             prefs={prefs}
             onPrefs={setPrefs}
             snapshots={preview.snapshots}
+            screens={preview.screens}
+            screen={activeScreen}
+            onSelectScreen={selectScreen}
+            onAddScreen={addScreenOp}
+            onRenameScreen={renameScreenOp}
+            onDeleteScreen={deleteScreenOp}
+            onOpen={openScreen}
+            onBack={activeScreen && nav.length > 0 ? goBack : undefined}
+            onClose={activeScreen ? closeScreen : undefined}
             issues={preview.issues}
             loading={preview.loading}
             error={preview.error}
             selectedPointer={selectedPointer}
-            onSelectFamily={(f) => select(rootPathFor(f))}
+            onSelectFamily={selectFamily}
             onAddFamily={(f, from) => {
               update((d) => addFamily(d, f, from));
               select(rootPathFor(f));
@@ -314,6 +408,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             onSelectPath={selectPointer}
             onSelectIssue={(issue) => {
               if (issue.family && def.families[issue.family] && !familyOfPath(parsePointer(issue.path))) select(rootPathFor(issue.family));
+              else if (issue.screen && def.screens?.[issue.screen] && !screenOfPath(parsePointer(issue.path))) select(screenRootPath(issue.screen));
               selectPointer(issue.path);
               setRightTab("design");
             }}
@@ -337,6 +432,25 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                     <span key={i} className={i === all.length - 1 ? "is-last" : ""}>{c}</span>
                   ))}
                 </div>
+                {activeScreen && screenLayout && (
+                  <details className="section family-section" open={selectedPath.length === 3}>
+                    <summary>Screen ({activeScreen})</summary>
+                    <div className="section-body">
+                      <PropField
+                        spec={{ key: "title", label: "Title", kind: "text", placeholder: "Shown in the navigation bar", help: "Use {{ … }} to show live data, for example the story’s section." }}
+                        value={screenLayout.title}
+                        scope={screenScope}
+                        onChange={(v) => setScreenProp("title", v)}
+                      />
+                      <div className="field">
+                        <div className="field-head"><label>Background</label></div>
+                        <ColorField value={screenLayout.background} onChange={(v) => setScreenProp("background", v)} fallback="white" />
+                        <div className="help">Default: white in light mode, black in dark mode.</div>
+                      </div>
+                    </div>
+                  </details>
+                )}
+                {!activeScreen && (
                 <details className="section family-section" open={selectedPath.length === 3}>
                   <summary>Widget ({FAMILY_NAMES[activeFamily]})</summary>
                   <div className="section-body">
@@ -354,8 +468,9 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                     </div>
                   </div>
                 </details>
+                )}
                 {selectedNode ? (
-                  <PropertyPanel key={selectedPointer} node={selectedNode} path={selectedPath} scope={scopeFields} onSet={setProp} />
+                  <PropertyPanel key={selectedPointer} node={selectedNode} path={selectedPath} scope={nodeScope} screens={screenIds(def)} onSet={setProp} />
                 ) : (
                   <div className="muted pad">Select a layer to edit it.</div>
                 )}

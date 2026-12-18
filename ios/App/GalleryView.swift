@@ -101,6 +101,7 @@ struct GalleryView: View {
 
 private struct DefinitionSection: View {
     let entry: GalleryEntry
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -118,6 +119,10 @@ private struct DefinitionSection: View {
                 }
             }
         }
+        // Tapping a node with `open` in a rendered widget opens its screen, like tapping the real widget.
+        .environment(\.openScreen, OpenScreenAction { [definitionId = entry.definition.id, app] open in
+            app.present(definitionId: definitionId, open: open)
+        })
     }
 }
 

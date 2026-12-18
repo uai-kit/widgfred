@@ -1,5 +1,5 @@
 import jsonata from "jsonata";
-import type { ValidationIssue } from "@widgfred/schema";
+import type { Repeat, ValidationIssue } from "@widgfred/schema";
 import { createFormatters } from "./formatters.ts";
 
 // A guard against runaway expressions, not a latency target: JSONata's timebox is wall-clock, so it
@@ -93,8 +93,8 @@ function stringify(v: unknown): string {
  * - `undefined` drops the prop; a failing expression becomes an issue and also drops the prop
  * - Chart `data` that resolves to a single object is wrapped in an array
  */
-export function createBindingResolver(evaluate: Evaluate, scope: object, issues: ValidationIssue[]) {
-  async function resolveString(value: string, path: string): Promise<unknown> {
+export function createBindingResolver(evaluate: Evaluate, rootScope: object, issues: ValidationIssue[]) {
+  async function resolveString(value: string, path: string, scope: object): Promise<unknown> {
     const parts = splitTemplate(value);
     if (!parts.some((p) => "expression" in p)) return value;
     try {
@@ -109,20 +109,65 @@ export function createBindingResolver(evaluate: Evaluate, scope: object, issues:
     }
   }
 
-  async function resolve(value: unknown, path: string): Promise<unknown> {
-    if (typeof value === "string") return resolveString(value, path);
+  /**
+   * Evaluates `repeat.items` and resolves every authored child once per item, with `{ [as]: item, index }` added
+   * to the scope. Returns no children when the items expression fails (the issue is recorded at `.../repeat/items`).
+   */
+  async function expandRepeat(repeat: Repeat, children: unknown[], path: string, scope: object): Promise<unknown[]> {
+    const itemsPath = `${path}/repeat/items`;
+    const before = issues.length;
+    const raw = await resolveString(repeat.items, itemsPath, scope);
+    if (issues.length > before) return [];
+    if (raw === undefined || raw === null) return [];
+    if (typeof raw === "string" && raw === repeat.items) {
+      issues.push({ level: "error", path: itemsPath, message: "repeat items must be a `{{ }}` binding" });
+      return [];
+    }
+    let items = Array.isArray(raw) ? raw : [raw];
+    if (typeof repeat.limit === "number" && Number.isFinite(repeat.limit)) items = items.slice(0, Math.max(0, Math.floor(repeat.limit)));
+    const as = repeat.as || "item";
+    const out: unknown[] = [];
+    for (const [index, item] of items.entries()) {
+      const itemScope = { ...scope, [as]: item, index };
+      for (const [i, child] of children.entries()) {
+        const r = await resolve(child, `${path}/children/${i}`, itemScope);
+        if (r !== undefined) out.push(r);
+      }
+    }
+    return out;
+  }
+
+  async function resolve(value: unknown, path: string, scope: object = rootScope): Promise<unknown> {
+    if (typeof value === "string") return resolveString(value, path, scope);
     if (Array.isArray(value)) {
       const items: unknown[] = [];
       for (const [i, item] of value.entries()) {
-        const r = await resolve(item, `${path}/${i}`);
+        const r = await resolve(item, `${path}/${i}`, scope);
         if (r !== undefined) items.push(r);
       }
       return items;
     }
     if (value && typeof value === "object") {
+      const { repeat: rawRepeat, ...rest } = value as Record<string, unknown>;
+      const repeat = isRepeat(rawRepeat) ? rawRepeat : undefined;
       const out: Record<string, unknown> = {};
-      for (const [key, v] of Object.entries(value)) {
-        const r = await resolve(v, `${path}/${key}`);
+      if (rawRepeat !== undefined && !repeat) out.repeat = rawRepeat; // malformed: let schema validation report it
+      if (repeat && !Array.isArray(rest.children)) {
+        issues.push({ level: "error", path: `${path}/repeat`, message: "`repeat` needs `children` to repeat" });
+      }
+      for (const [key, v] of Object.entries(rest)) {
+        if (key === "children" && repeat && Array.isArray(v)) {
+          out.children = await expandRepeat(repeat, v, path, scope);
+          continue;
+        }
+        if (key === "open" && isPlainObject(v)) {
+          // `open.screen` is a literal; only the params are bindings.
+          const params = v.params === undefined ? undefined : await resolve(v.params, `${path}/open/params`, scope);
+          out.open = { ...v, ...(params === undefined ? {} : { params }) };
+          if (params === undefined) delete (out.open as Record<string, unknown>).params;
+          continue;
+        }
+        const r = await resolve(v, `${path}/${key}`, scope);
         if (r !== undefined) out[key] = r;
       }
       if (out.type === "Chart" && out.data && typeof out.data === "object" && !Array.isArray(out.data)) {
@@ -135,3 +180,6 @@ export function createBindingResolver(evaluate: Evaluate, scope: object, issues:
 
   return resolve;
 }
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const isRepeat = (v: unknown): v is Repeat => isPlainObject(v) && typeof v.items === "string";

@@ -1,11 +1,17 @@
 // Center column: family tabs, preview controls, the canvas and the issues list.
-import { familySize, REFERENCE_DEVICES, type Appearance, type Family, type Snapshot, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
-import { Moon, RefreshCw, Sun } from "lucide-react";
+import {
+  familySize, REFERENCE_DEVICES, type Appearance, type Family, type OpenAction, type ScreenSnapshot, type Snapshot, type ValidationIssue, type WidgetDefinition,
+} from "@widgfred/schema";
+import { MousePointer, MousePointerClick, Moon, RefreshCw, Sun } from "lucide-react";
 import { definedFamilies } from "../lib/definition.ts";
-import { WidgetPreview } from "../preview/index.ts";
+import { screenIds } from "../lib/screens.ts";
+import { ScreenPreview, screenSizeOf, WidgetPreview } from "../preview/index.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
 import { FamilyTabs } from "./FamilyTabs.tsx";
 import { FAMILY_NAMES } from "./nodeSpec.ts";
+import { ScreenTabs } from "./ScreenTabs.tsx";
+
+export const SMALL_WIDGET_NOTE = "Small widgets open one screen for the whole widget";
 
 export interface PreviewPrefs {
   deviceId: string;
@@ -14,6 +20,8 @@ export interface PreviewPrefs {
   zoom: 1 | 2;
   view: "selected" | "all";
   debug: boolean;
+  /** "select" (default): clicking selects a layer. "interact": clicking a node with `open` opens its screen. */
+  mode?: "select" | "interact";
 }
 
 interface Props {
@@ -22,6 +30,19 @@ interface Props {
   prefs: PreviewPrefs;
   onPrefs: (patch: Partial<PreviewPrefs>) => void;
   snapshots?: Partial<Record<Family, Snapshot>>;
+  /** Resolved screens (preview.screens). */
+  screens?: Record<string, ScreenSnapshot>;
+  /** The screen being edited; null/undefined while editing a widget size. */
+  screen?: string | null;
+  onSelectScreen?: (id: string) => void;
+  onAddScreen?: (id: string) => void;
+  onRenameScreen?: (from: string, to: string) => void;
+  onDeleteScreen?: (id: string) => void;
+  /** A node with `open` was clicked in Interact mode. */
+  onOpen?: (open: OpenAction) => void;
+  /** Set when the screen was reached by tapping (shows a back button). */
+  onBack?: () => void;
+  onClose?: () => void;
   issues: ValidationIssue[];
   loading: boolean;
   error?: Error;
@@ -41,11 +62,24 @@ export function PreviewPane(p: Props) {
   const shown = prefs.view === "all" ? defined : [p.family];
   const errors = p.issues.filter((i) => i.level === "error").length;
   const warnings = p.issues.length - errors;
+  const screen = p.screen ?? null;
+  const interact = prefs.mode === "interact";
+  const hasScreens = screenIds(p.def).length > 0;
+  const screenSnap = screen ? p.screens?.[screen] : undefined;
+  const screenSize = screenSizeOf(prefs.deviceId);
 
   return (
     <div className="center">
       <div className="center-bar">
-        <FamilyTabs def={p.def} family={p.family} onSelect={p.onSelectFamily} onAdd={p.onAddFamily} onRemove={p.onRemoveFamily} />
+        <FamilyTabs def={p.def} family={screen ? null : p.family} onSelect={p.onSelectFamily} onAdd={p.onAddFamily} onRemove={p.onRemoveFamily} />
+        <ScreenTabs
+          def={p.def}
+          screen={screen}
+          onSelect={(id) => p.onSelectScreen?.(id)}
+          onAdd={(id) => p.onAddScreen?.(id)}
+          onRename={(a, b) => p.onRenameScreen?.(a, b)}
+          onDelete={(id) => p.onDeleteScreen?.(id)}
+        />
         <div className="spacer" />
         {p.loading && <Spinner />}
         <button className="icon-btn" title="Refresh preview" aria-label="Refresh preview" onClick={p.onReload}><RefreshCw size={14} /></button>
@@ -69,10 +103,18 @@ export function PreviewPane(p: Props) {
           <button className={prefs.zoom === 1 ? "is-on" : ""} onClick={() => p.onPrefs({ zoom: 1 })}>1×</button>
           <button className={prefs.zoom === 2 ? "is-on" : ""} onClick={() => p.onPrefs({ zoom: 2 })}>2×</button>
         </div>
-        <div className="seg" aria-label="Sizes">
-          <button className={prefs.view === "selected" ? "is-on" : ""} onClick={() => p.onPrefs({ view: "selected" })}>This size</button>
-          <button className={prefs.view === "all" ? "is-on" : ""} onClick={() => p.onPrefs({ view: "all" })} disabled={defined.length < 2}>All sizes</button>
-        </div>
+        {!screen && (
+          <div className="seg" aria-label="Sizes">
+            <button className={prefs.view === "selected" ? "is-on" : ""} onClick={() => p.onPrefs({ view: "selected" })}>This size</button>
+            <button className={prefs.view === "all" ? "is-on" : ""} onClick={() => p.onPrefs({ view: "all" })} disabled={defined.length < 2}>All sizes</button>
+          </div>
+        )}
+        {(hasScreens || screen) && (
+          <div className="seg" aria-label="Click mode">
+            <button className={!interact ? "is-on" : ""} onClick={() => p.onPrefs({ mode: "select" })} title="Click a layer to edit it"><MousePointer size={13} /> Select</button>
+            <button className={interact ? "is-on" : ""} onClick={() => p.onPrefs({ mode: "interact" })} title="Click like on the phone: layers with an “On tap” open their screen"><MousePointerClick size={13} /> Interact</button>
+          </div>
+        )}
         <label className="check" title="Outline nodes marked privacy-sensitive">
           <input type="checkbox" checked={prefs.debug} onChange={(e) => p.onPrefs({ debug: e.target.checked })} /> Show privacy
         </label>
@@ -80,7 +122,31 @@ export function PreviewPane(p: Props) {
 
       <div className={`stage${prefs.appearance === "dark" ? " stage-dark" : ""}`}>
         <div className="stage-inner">
-          {shown.map((f) => {
+          {screen && (
+            <figure className="stage-item">
+              {screenSnap ? (
+                <ScreenPreview
+                  snapshot={screenSnap}
+                  deviceId={prefs.deviceId}
+                  appearance={prefs.appearance}
+                  debug={prefs.debug}
+                  selectedPath={p.selectedPointer}
+                  interact={interact}
+                  onSelect={(path) => p.onSelectPath(path)}
+                  onOpen={p.onOpen}
+                  onBack={p.onBack}
+                  onClose={p.onClose}
+                />
+              ) : (
+                <div className="widget-skeleton" style={{ width: screenSize.width * 0.5, height: screenSize.height * 0.5 }}>
+                  {p.loading ? <Spinner /> : <span className="muted small">No preview for this screen yet</span>}
+                </div>
+              )}
+              <figcaption>Screen · {screen} <span>{screenSize.width}×{screenSize.height} pt</span></figcaption>
+              {interact && <div className="stage-note">Interact mode: click a layer that opens a screen, like on the phone.</div>}
+            </figure>
+          )}
+          {!screen && shown.map((f) => {
             const snap = p.snapshots?.[f];
             const size = familySize(f, prefs.deviceId);
             return (
@@ -95,6 +161,8 @@ export function PreviewPane(p: Props) {
                     debug={prefs.debug}
                     selectedPath={f === p.family ? p.selectedPointer : undefined}
                     onSelect={(path) => p.onSelectPath(path)}
+                    interact={interact}
+                    onOpen={p.onOpen}
                   />
                 ) : (
                   <div className="widget-skeleton" style={{ width: size.width * prefs.zoom, height: size.height * prefs.zoom }}>
@@ -102,6 +170,7 @@ export function PreviewPane(p: Props) {
                   </div>
                 )}
                 {prefs.view === "selected" && <figcaption>{FAMILY_NAMES[f]} <span>{size.width}×{size.height} pt</span></figcaption>}
+                {f === "systemSmall" && hasScreens && <div className="stage-note">{SMALL_WIDGET_NOTE}</div>}
               </figure>
             );
           })}

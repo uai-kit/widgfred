@@ -1,4 +1,4 @@
-import { ArrowRight, Zap } from "lucide-react";
+import { ArrowRight, Newspaper, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type EventLogEntry } from "../api.ts";
 import { pairPushLatencies } from "../lib/events.ts";
@@ -16,6 +16,7 @@ const BADGES: Record<string, { label: string; tone: string }> = {
   "push.failed": { label: "Push failed", tone: "red" },
   "snapshot.fetched": { label: "Fetched", tone: "teal" },
   "snapshot.not_modified": { label: "Not modified", tone: "gray" },
+  "screen.opened": { label: "Screen opened", tone: "teal" },
   "device.paired": { label: "Paired", tone: "green" },
   "device.revoked": { label: "Unpaired", tone: "red" },
   "definition.published": { label: "Published", tone: "purple" },
@@ -40,7 +41,9 @@ export function ActivityPage() {
   const toast = useToast();
   const [deviceId, setDeviceId] = useState("");
   const [guest, setGuest] = useState("");
+  const [headline, setHeadline] = useState("");
   const [sending, setSending] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const events = usePolling((signal) => api.events({ deviceId: deviceId || undefined, limit: 100 }, signal), 3000, [deviceId]);
   const devices = usePolling((signal) => api.devices(signal), 10_000);
 
@@ -82,6 +85,20 @@ export function ActivityPage() {
     }
   };
 
+  const publishNews = async () => {
+    setPublishing(true);
+    try {
+      const r = await api.createNews(headline.trim() || undefined);
+      const title = typeof r.story?.title === "string" ? r.story.title : "a story";
+      toast.push("success", `Published “${title}”. Watch the timeline below.`);
+      events.reload();
+    } catch (e) {
+      toast.push("error", errorMessage(e));
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   return (
     <div className="page">
       <div className="page-head">
@@ -94,7 +111,7 @@ export function ActivityPage() {
       <div className="simulate">
         <div className="simulate-text">
           <h2>See it work</h2>
-          <p>Create a booking in the demo web app. Watch it travel through the pipeline, then check the widget on your phone.</p>
+          <p>Create a booking or publish a news story in the demo web app. Watch it travel through the pipeline, then check the widget on your phone. Tap a headline there and the opened screen shows up below.</p>
           <div className="pipeline">
             <span>Booking</span><ArrowRight size={14} /><span>Event</span><ArrowRight size={14} /><span>Resolve</span><ArrowRight size={14} /><span>Push</span><ArrowRight size={14} /><span>Widget fetches</span>
           </div>
@@ -102,6 +119,8 @@ export function ActivityPage() {
         <div className="simulate-action">
           <input className="input" placeholder="Guest name (optional)" value={guest} onChange={(e) => setGuest(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void simulate()} />
           <button className="btn btn-primary btn-xl" onClick={simulate} disabled={sending}><Zap size={18} /> Simulate a booking</button>
+          <input className="input" placeholder="Headline (optional)" value={headline} onChange={(e) => setHeadline(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void publishNews()} />
+          <button className="btn btn-xl" onClick={publishNews} disabled={publishing}><Newspaper size={18} /> Publish a news story</button>
         </div>
       </div>
 
@@ -117,7 +136,7 @@ export function ActivityPage() {
 
       <ErrorBanner error={events.error} onRetry={events.reload} />
       {events.loading && !events.data && <Spinner label="Loading events…" />}
-      {events.data && events.data.length === 0 && <div className="empty"><h3>Nothing yet</h3><p>Press “Simulate a booking” to generate some activity.</p></div>}
+      {events.data && events.data.length === 0 && <div className="empty"><h3>Nothing yet</h3><p>Press “Simulate a booking” or “Publish a news story” to generate some activity.</p></div>}
 
       <ul className="timeline">
         {(events.data ?? []).map((e) => {
@@ -133,6 +152,7 @@ export function ActivityPage() {
                 <div className="event-line">
                   {e.deviceId && <span className="event-device">{names.get(e.deviceId) ?? e.deviceId}</span>}
                   {e.definitionId && <span className="muted">{e.definitionId}{e.family ? ` · ${e.family.replace("system", "")}` : ""}</span>}
+                  {e.type === "screen.opened" && typeof e.detail?.screen === "string" && <span className="event-screen">screen: {e.detail.screen}</span>}
                   {push && <span className="latency" title="Time from push sent to the next snapshot fetch on that device">push → fetch {formatLatency(push.ms)}</span>}
                   {fetch && <span className="latency latency-soft">{formatLatency(fetch.ms)} after push</span>}
                 </div>

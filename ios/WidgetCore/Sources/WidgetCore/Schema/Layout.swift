@@ -155,6 +155,8 @@ public struct Frame: Equatable, Sendable, Codable {
 
 /// Props every node accepts (CommonProps in types.ts).
 public struct CommonProps: Equatable, Sendable, Codable {
+    /// Tap target: opens a full screen in the app (see OpenLink).
+    public var open: OpenAction?
     public var padding: Padding?
     public var background: WidgetColor?
     public var frame: Frame?
@@ -167,10 +169,12 @@ public struct CommonProps: Equatable, Sendable, Codable {
     public var accentable: Bool?
 
     public init(
+        open: OpenAction? = nil,
         padding: Padding? = nil, background: WidgetColor? = nil, frame: Frame? = nil,
         cornerRadius: Double? = nil, opacity: Double? = nil, hidden: Bool? = nil,
         privacy: Bool? = nil, accentable: Bool? = nil
     ) {
+        self.open = open
         self.padding = padding; self.background = background; self.frame = frame
         self.cornerRadius = cornerRadius; self.opacity = opacity; self.hidden = hidden
         self.privacy = privacy; self.accentable = accentable

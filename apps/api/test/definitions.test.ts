@@ -12,9 +12,10 @@ const json = async (res: Response) => (await res.json()) as any;
 describe("catalog", () => {
   it("lists sources with schema and sample, and the templates", async () => {
     const sources = await json(await h.req("GET", "/v1/builder/sources"));
-    expect(sources).toHaveLength(1);
+    expect(sources.map((s: any) => s.ref)).toEqual(["ds_bookings_today", "ds_news_top"]);
     expect(sources[0]).toMatchObject({ ref: "ds_bookings_today", sample: { hotel: { id: "h_mirador" } } });
     expect(sources[0].schema.type).toBe("object");
+    expect(sources[1].sample.items.length).toBeGreaterThanOrEqual(6);
     const templates = await json(await h.req("GET", "/v1/builder/templates"));
     expect(templates.map((t: any) => t.id)).toEqual(TEMPLATES.map((t) => t.id));
   });

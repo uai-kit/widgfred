@@ -183,4 +183,50 @@ final class APIClientTests: XCTestCase {
         let r = try c.makeRequest(method: "GET", path: "v1/device/me")
         XCTAssertEqual(r.url?.absoluteString, "https://example.com/api/v1/device/me")
     }
+
+    func testScreenRequestEncodesParams() async throws {
+        let body = try Data(contentsOf: Repo.screensDir.appendingPathComponent("article.json"))
+        StubURLProtocol.install { _ in (200, [:], body) }
+        let screen = try await client().screen(definitionId: "wd_fixture_news", screen: "article", params: ["id": .string("n1")])
+        XCTAssertEqual(screen.screen, "article")
+        XCTAssertEqual(screen.params, ["id": .string("n1")])
+        XCTAssertEqual(screen.title, "City")
+
+        let req = try XCTUnwrap(StubURLProtocol.seen.last)
+        XCTAssertEqual(req.httpMethod, "GET")
+        XCTAssertEqual(
+            req.url?.absoluteString,
+            "http://localhost:8787/v1/device/screens/wd_fixture_news/article?params=%7B%22id%22%3A%22n1%22%7D"
+        )
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer tok123")
+        XCTAssertNil(req.value(forHTTPHeaderField: "If-None-Match"))
+    }
+
+    func testScreenParamsKeepTypesAndSpaces() async throws {
+        let body = try Data(contentsOf: Repo.screensDir.appendingPathComponent("article.json"))
+        StubURLProtocol.install { _ in (200, [:], body) }
+        _ = try await client().screen(definitionId: "wd_1", screen: "s", params: ["q": .string("a b")])
+        XCTAssertEqual(
+            StubURLProtocol.seen.last?.url?.query,
+            "params=%7B%22q%22%3A%22a%20b%22%7D"
+        )
+    }
+
+    func testScreen404IsNotFoundAnd401Revoked() async {
+        StubURLProtocol.install { _ in (404, [:], Data(#"{"error":"not_found"}"#.utf8)) }
+        do {
+            _ = try await client().screen(definitionId: "wd_1", screen: "nope")
+            XCTFail("should throw")
+        } catch let e as APIError {
+            guard case .notFound = e else { return XCTFail("got \(e)") }
+        } catch { XCTFail("\(error)") }
+
+        StubURLProtocol.install { _ in (401, [:], Data(#"{"error":"revoked"}"#.utf8)) }
+        do {
+            _ = try await client().screen(definitionId: "wd_1", screen: "article")
+            XCTFail("should throw")
+        } catch let e as APIError {
+            guard case .revoked = e else { return XCTFail("got \(e)") }
+        } catch { XCTFail("\(error)") }
+    }
 }

@@ -19,6 +19,12 @@ export function checkDefinitionShape(value: unknown, expectedId?: string): strin
     const layout = (value.families as Record<string, unknown>)[k];
     if (!isObject(layout) || !isObject(layout.root) || typeof layout.root.type !== "string") return `families.${k}.root must be a node with a "type".`;
   }
+  if (value.screens !== undefined) {
+    if (!isObject(value.screens)) return '"screens" must be an object keyed by screen id.';
+    for (const [id, s] of Object.entries(value.screens)) {
+      if (!isObject(s) || !isObject(s.root) || typeof s.root.type !== "string") return `screens.${id}.root must be a node with a "type".`;
+    }
+  }
   if (!Array.isArray(value.dataSources)) return 'Missing "dataSources" list.';
   if (!isObject(value.refresh)) return 'Missing "refresh" object.';
   if (typeof value.name !== "string") return 'Missing "name".';
@@ -48,6 +54,16 @@ export function familyOfPath(path: Path): Family | undefined {
 
 export function rootPathFor(family: Family): Path {
   return ["families", family, "root"];
+}
+
+/** The screen id when `path` points into `screens/<id>/…`. */
+export function screenOfPath(path: Path): string | undefined {
+  const s = path[0] === "screens" ? path[1] : undefined;
+  return typeof s === "string" ? s : undefined;
+}
+
+export function screenRootPath(screen: string): Path {
+  return ["screens", screen, "root"];
 }
 
 /** Nearest existing node at or above a pointer (issue paths may point at a prop of a node). */

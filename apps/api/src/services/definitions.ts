@@ -118,7 +118,7 @@ export function createDefinitionService(deps: {
       const { draft } = requireDefinition(user, id);
       const { definition, issues } = parseDefinition(draft);
       if (definition) {
-        const sample = await resolver.resolve({ definition, version: 0, user, data: "sample" });
+        const sample = await resolver.resolve({ definition, version: 0, user, data: "sample", screens: {} });
         issues.push(...sample.issues);
       }
       if (hasErrors(issues) || !definition) {

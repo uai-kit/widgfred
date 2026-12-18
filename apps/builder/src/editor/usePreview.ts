@@ -1,6 +1,6 @@
 import type { ValidationIssue, WidgetDefinition } from "@widgfred/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type PreviewResponse } from "../api.ts";
+import { api, ApiError, type PreviewResponse, type ScreenParams } from "../api.ts";
 import { useDebounced } from "../ui/hooks.ts";
 
 export interface PreviewState extends Partial<PreviewResponse> {
@@ -11,20 +11,27 @@ export interface PreviewState extends Partial<PreviewResponse> {
 
 /**
  * Resolves the draft through POST /v1/builder/preview, ~300 ms after the last edit.
+ * `screenParams` picks the params each screen is resolved with (else the API uses the first `open` that targets it).
  * Keeps the last good snapshots visible while a new request is in flight or when it fails.
  */
-export function usePreview(def: WidgetDefinition | null, data: "sample" | "live", debounceMs = 300): PreviewState & { reload: () => void } {
+export function usePreview(
+  def: WidgetDefinition | null,
+  data: "sample" | "live",
+  screenParams?: ScreenParams,
+  debounceMs = 300,
+): PreviewState & { reload: () => void } {
   const debounced = useDebounced(def, debounceMs);
   const [state, setState] = useState<PreviewState>({ issues: [], loading: !!def });
   const [tick, setTick] = useState(0);
+  const paramsKey = JSON.stringify(screenParams ?? {});
 
   useEffect(() => {
     if (!debounced) return;
     const ctrl = new AbortController();
     setState((s) => ({ ...s, loading: true }));
     api
-      .preview(debounced, data, ctrl.signal)
-      .then((r) => setState({ snapshots: r.snapshots, issues: r.issues, scope: r.scope, loading: false }))
+      .preview(debounced, data, ctrl.signal, JSON.parse(paramsKey) as ScreenParams)
+      .then((r) => setState({ snapshots: r.snapshots, screens: r.screens ?? {}, issues: r.issues, scope: r.scope, loading: false }))
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === "AbortError") return;
         const err = e instanceof Error ? e : new Error(String(e));
@@ -37,7 +44,7 @@ export function usePreview(def: WidgetDefinition | null, data: "sample" | "live"
         }));
       });
     return () => ctrl.abort();
-  }, [debounced, data, tick]);
+  }, [debounced, data, tick, paramsKey]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { ...state, reload };
