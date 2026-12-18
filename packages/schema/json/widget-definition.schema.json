@@ -115,7 +115,7 @@
       "type": "object",
       "propertyNames": {
         "type": "string",
-        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
       },
       "additionalProperties": {
         "type": "object",
@@ -291,7 +291,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -627,7 +627,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -963,7 +963,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -1270,7 +1270,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -1560,7 +1560,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -1849,7 +1849,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -2323,7 +2323,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -2697,7 +2697,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -3063,7 +3063,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -3377,7 +3377,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -3724,7 +3724,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -4027,7 +4027,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -4328,7 +4328,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -4629,7 +4629,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",
@@ -4930,7 +4930,7 @@
               "properties": {
                 "screen": {
                   "type": "string",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
                 },
                 "params": {
                   "type": "object",

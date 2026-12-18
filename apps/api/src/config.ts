@@ -23,6 +23,14 @@ export interface Config {
 
 const DEFAULT_DB_PATH = fileURLToPath(new URL("../data/widgfred.db", import.meta.url));
 
+/** Fails at startup on a bad value: NaN or 0 would otherwise abort every source call with an unrelated-looking error. */
+function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number, got "${raw}"`);
+  return n;
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const publicApiUrl = (env.PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/+$/, "");
   const { APNS_KEY_PATH: keyPath, APNS_KEY_ID: keyId, APNS_TEAM_ID: teamId, APNS_BUNDLE_ID: bundleId } = env;
@@ -34,7 +42,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     serviceToken: env.SERVICE_TOKEN ?? "dev-service-token",
     webAppUrl: (env.WEB_APP_URL ?? `${publicApiUrl}/mock-webapp`).replace(/\/+$/, ""),
     pushMinIntervalSeconds: Number(env.PUSH_MIN_INTERVAL_SECONDS ?? 10),
-    sourceTimeoutMs: Number(env.SOURCE_TIMEOUT_MS ?? 5000),
+    sourceTimeoutMs: positiveNumber("SOURCE_TIMEOUT_MS", env.SOURCE_TIMEOUT_MS, 5000),
     apns: keyPath && keyId && teamId && bundleId ? { keyPath, keyId, teamId, bundleId } : undefined,
   };
 }

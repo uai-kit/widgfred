@@ -91,6 +91,12 @@ describe("screens", () => {
     const def = TEMPLATES.find((t) => t.id === "tpl_news_reader")!;
     expect(WidgetDefinitionSchema.safeParse({ ...def, screens: { "bad id": screenLayout } }).success).toBe(false);
   });
+
+  it("caps screen ids at 64 characters, the limit deep links accept", () => {
+    const def = TEMPLATES.find((t) => t.id === "tpl_news_reader")!;
+    expect(WidgetDefinitionSchema.safeParse({ ...def, screens: { ...def.screens, ["s".repeat(65)]: screenLayout } }).success).toBe(false);
+    expect(ResolvedNode.safeParse({ type: "Text", text: "x", open: { screen: "s".repeat(65) } }).success).toBe(false);
+  });
 });
 
 describe("news reader template", () => {

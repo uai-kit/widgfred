@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createApnsTransport } from "../src/push/apns.ts";
+import { loadConfig } from "../src/config.ts";
+import { createResolver } from "../src/resolver/index.ts";
+import { createSources } from "../src/sources/index.ts";
+import { systemClock } from "../src/types.ts";
 import { createDefinition, events, makeHarness, pairDevice, placeWidget, publish } from "./helpers.ts";
 
 describe("screen lookup uses own keys only (R3-001)", () => {
@@ -34,9 +38,32 @@ describe("upstream source fetches are bounded (R4-001)", () => {
     expect(Date.now() - started).toBeLessThan(3000);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { issues: { level: string; message: string }[] };
-    expect(body.issues.some((i) => i.level === "error")).toBe(true);
+    // the error must come from the abort, not from some unrelated failure
+    expect(body.issues).toContainEqual(expect.objectContaining({
+      level: "error", message: expect.stringMatching(/data source "bookings" failed: .*(abort|timeout|timed out)/i),
+    }));
   }, 10_000);
+
+  it.each(["abc", "0", "-5"])("rejects SOURCE_TIMEOUT_MS=%s at startup", (value) => {
+    expect(() => loadConfig({ SOURCE_TIMEOUT_MS: value })).toThrow(/SOURCE_TIMEOUT_MS/);
+  });
 });
+
+describe("resolver screen lookup uses own keys only (round 2)", () => {
+  it.each(["constructor", "toString", "__proto__"])("resolveScreen(%s) reports a missing screen", async (screen) => {
+    const h = makeHarness();
+    const { TEMPLATES } = await import("@widgfred/schema");
+    const definition = TEMPLATES.find((t) => t.id === "tpl_news_reader")!;
+    const resolver = createResolver({ sources: createSources({ ...sourceDeps(h), clock: systemClock }), clock: systemClock });
+    const out = await resolver.resolveScreen({ definition, version: 1, user: h.db.getUser("demo-user")!, data: "sample", screen, params: {} });
+    expect(out.snapshot).toBeUndefined();
+    expect(out.issues).toContainEqual(expect.objectContaining({ level: "error", message: `no screen "${screen}"` }));
+  });
+});
+
+function sourceDeps(h: ReturnType<typeof makeHarness>) {
+  return { webAppUrl: h.config.webAppUrl, serviceToken: h.config.serviceToken, timeoutMs: 1000, fetch: (i: any, init: any) => h.app.request(i, init) as any };
+}
 
 describe("APNs signing key load is retried after a failure (R4-002)", () => {
   it("recovers once the key file becomes readable", async () => {

@@ -49,6 +49,8 @@ export const FontDesign = z.enum(["default", "rounded", "monospaced", "serif"]);
 
 const Infinity_ = z.literal("infinity");
 const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+/** Screen ids: identifiers of at most 64 characters, the limit deep links accept (links.ts). */
+const SCREEN_ID = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 
 type Bind = (s: z.ZodType) => z.ZodType;
 
@@ -81,7 +83,7 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
   }).strict();
 
   const open = z.object({
-    screen: z.string().regex(IDENTIFIER, "must be a screen id"),
+    screen: z.string().regex(SCREEN_ID, "must be a screen id (identifier, max 64 characters)"),
     params: z.record(z.string(), bind(z.union([z.string(), z.number(), z.boolean()]))).optional(),
   }).strict();
 
@@ -183,7 +185,7 @@ export const WidgetDefinitionSchema = z.object({
     systemLarge: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
   }).strict().refine((f) => Object.keys(f).length > 0, "at least one family is required"),
   screens: z.record(
-    z.string().regex(IDENTIFIER, "screen ids must be identifiers"),
+    z.string().regex(SCREEN_ID, "screen ids must be identifiers of at most 64 characters"),
     screenLayout(AuthoredNodeSchema, z.union([Color, Binding]), z.string()),
   ).optional(),
   dataSources: z.array(DataSourceRef),

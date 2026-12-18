@@ -110,7 +110,8 @@ export function createResolver({ sources, clock }: { sources: Sources; clock: Cl
     params: ScreenParams,
   ): Promise<{ snapshot?: ScreenSnapshot; issues: ValidationIssue[] }> {
     const { definition, version, user, scope, nowMs } = ctx;
-    const authored = definition.screens?.[screenId];
+    // Own keys only: `screenId` comes from the client, and inherited members (`constructor`) are truthy.
+    const authored = Object.hasOwn(definition.screens ?? {}, screenId) ? definition.screens![screenId] : undefined;
     if (!authored) return { issues: [{ level: "error", screen: screenId, path: `/screens/${screenId}`, message: `no screen "${screenId}"` }] };
     const base = `/screens/${screenId}`;
     const found: ValidationIssue[] = [];
