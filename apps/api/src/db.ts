@@ -259,15 +259,16 @@ export function openDb(path: string) {
     },
 
     // --- check-ins: one row per (user, definition, list, item, day) that is done; `day` is the user's local date
-    /** Idempotent: a second call for the same day keeps the first row. */
-    setCheckin(userId: string, definitionId: string, list: string, item: string, day: string, at: string): void {
-      run(
+    /** Idempotent: a second call for the same day keeps the first row. True when a row was added. */
+    setCheckin(userId: string, definitionId: string, list: string, item: string, day: string, at: string): boolean {
+      return Number(run(
         "INSERT OR IGNORE INTO checkins (user_id, definition_id, list, item, day, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         userId, definitionId, list, item, day, at,
-      );
+      ).changes) > 0;
     },
-    clearCheckin(userId: string, definitionId: string, list: string, item: string, day: string): void {
-      run("DELETE FROM checkins WHERE user_id = ? AND definition_id = ? AND list = ? AND item = ? AND day = ?", userId, definitionId, list, item, day);
+    /** True when a row was removed. */
+    clearCheckin(userId: string, definitionId: string, list: string, item: string, day: string): boolean {
+      return Number(run("DELETE FROM checkins WHERE user_id = ? AND definition_id = ? AND list = ? AND item = ? AND day = ?", userId, definitionId, list, item, day).changes) > 0;
     },
     /** Done days of a list, oldest first per item. `from`/`to` (inclusive `YYYY-MM-DD`) bound the range; none gives the full history (streaks). */
     listCheckins: (

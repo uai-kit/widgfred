@@ -76,12 +76,31 @@ final class HeatmapLayoutTests: XCTestCase {
         let l = HeatmapLayout(count: 10, rows: 7, spacing: 1, width: 100, height: 100)
         XCTAssertEqual(l.columns, 2)
         let first = l.origin(of: 0), second = l.origin(of: 1), eighth = l.origin(of: 7)
-        XCTAssertEqual(first.x, 0)
-        XCTAssertEqual(first.y, 0)
-        XCTAssertEqual(second.x, 0)
-        XCTAssertEqual(second.y, l.cell + 1, accuracy: 1e-9)
-        XCTAssertEqual(eighth.x, l.cell + 1, accuracy: 1e-9)
-        XCTAssertEqual(eighth.y, 0)
+        // Relative to the first cell (the grid is centred in its box).
+        XCTAssertEqual(second.x, first.x)
+        XCTAssertEqual(second.y - first.y, l.cell + 1, accuracy: 1e-9)
+        XCTAssertEqual(eighth.x - first.x, l.cell + 1, accuracy: 1e-9)
+        XCTAssertEqual(eighth.y, first.y)
+    }
+
+    func testGridIsCentredInItsBoxLikeThePreview() {
+        // Height-limited: 2 columns in a 300pt-wide box, so the grid sits in the middle horizontally.
+        let l = HeatmapLayout(count: 14, rows: 7, spacing: 2, width: 300, height: 50)
+        let gridWidth = 2 * l.cell + 2
+        XCTAssertEqual(l.origin(of: 0).x, (300 - gridWidth) / 2, accuracy: 1e-9)
+        XCTAssertEqual(l.origin(of: 0).y, 0, accuracy: 1e-9)
+        // Width-limited: centred vertically.
+        let w = HeatmapLayout(count: 168, rows: 7, spacing: 2, width: 300, height: 200)
+        let gridHeight = 7 * w.cell + 6 * 2
+        XCTAssertEqual(w.origin(of: 0).y, (200 - gridHeight) / 2, accuracy: 1e-9)
+        XCTAssertEqual(w.origin(of: 0).x, 0, accuracy: 1e-9)
+    }
+
+    func testVoiceOverSummaryCountsDoneDays() {
+        let node = HeatmapNode(values: [true, false, true, true])
+        XCTAssertEqual(node.accessibilitySummary, "3 of 4 days done")
+        XCTAssertEqual(CheckAction(list: "habits", item: "run", done: true).accessibilityValue, "Done today")
+        XCTAssertEqual(CheckAction(list: "habits", item: "run", done: false).accessibilityValue, "Not done today")
     }
 
     func testDegenerateInputsNeverGoNegativeOrCrash() {

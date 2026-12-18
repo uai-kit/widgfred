@@ -8,6 +8,8 @@ struct HeatmapLayout: Equatable {
     let columns: Int
     let spacing: Double
     let cell: Double
+    /// Offset that centres the grid in its box, as the builder preview does (`xMidYMid meet`).
+    let offset: CGPoint
 
     init(count: Int, rows: Int, spacing: Double, width: Double, height: Double) {
         let rows = Swift.max(rows, 1)
@@ -25,13 +27,18 @@ struct HeatmapLayout: Equatable {
             let byHeight = (height - Double(rows - 1) * gap) / Double(rows)
             cell = Swift.max(Swift.min(byWidth, byHeight), 0)
         }
+        let gridWidth = Double(columns) * cell + Double(Swift.max(columns - 1, 0)) * gap
+        let gridHeight = Double(rows) * cell + Double(rows - 1) * gap
+        offset = cell > 0
+            ? CGPoint(x: Swift.max((width - gridWidth) / 2, 0), y: Swift.max((height - gridHeight) / 2, 0))
+            : .zero
     }
 
     /// Top-left corner of cell `index` (0 = oldest, top of the first column).
     func origin(of index: Int) -> CGPoint {
         CGPoint(
-            x: Double(index / rows) * (cell + spacing),
-            y: Double(index % rows) * (cell + spacing)
+            x: offset.x + Double(index / rows) * (cell + spacing),
+            y: offset.y + Double(index % rows) * (cell + spacing)
         )
     }
 }
@@ -66,5 +73,19 @@ struct HeatmapNodeView: View {
                 }
             }
         }
+        .accessibilityElement()
+        .accessibilityLabel(node.accessibilitySummary)
     }
+}
+
+extension HeatmapNode {
+    /// What VoiceOver reads for the grid, e.g. "41 of 168 days done" (the preview's aria-label).
+    public var accessibilitySummary: String {
+        "\(values.filter { $0 }.count) of \(values.count) days done"
+    }
+}
+
+extension CheckAction {
+    /// What VoiceOver reads as the value of a check button.
+    public var accessibilityValue: String { done ? "Done today" : "Not done today" }
 }

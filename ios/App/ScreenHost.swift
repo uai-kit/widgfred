@@ -63,15 +63,18 @@ final class ScreenModel {
     }
 
     /// `refreshing`: reload in place (no spinner, keeps the current screen if the reload fails), used after a check-in.
-    func load(route: ScreenRoute, app: AppModel, refreshing: Bool = false) async {
+    /// Returns whether the screen loaded.
+    @discardableResult
+    func load(route: ScreenRoute, app: AppModel, refreshing: Bool = false) async -> Bool {
         guard let client = app.client() else {
             state = .failed(APIError.notPaired.localizedDescription)
-            return
+            return false
         }
         if !refreshing { state = .loading }
         do {
             let screen = try await client.screen(definitionId: route.definitionId, screen: route.screen, params: route.params)
             state = .loaded(screen)
+            return true
         } catch APIError.revoked {
             app.handleRevoked()
         } catch APIError.notFound {
@@ -81,6 +84,7 @@ final class ScreenModel {
         } catch {
             if !refreshing { state = .failed(error.localizedDescription) }
         }
+        return false
     }
 
     /// Tap on a node with `check`: sets the opposite of today's state, then reloads this screen and the widgets.
@@ -102,8 +106,12 @@ final class ScreenModel {
             checkFailed = true
             return
         }
-        await load(route: route, app: app, refreshing: true)
         WidgetCenter.shared.reloadAllTimelines()
+        // The check-in is saved. If the quiet reload fails, load normally so the screen shows the error and Retry
+        // instead of the old state (a second tap on a stale button would send the same state again).
+        if !(await load(route: route, app: app, refreshing: true)) {
+            await load(route: route, app: app)
+        }
     }
 }
 

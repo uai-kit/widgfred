@@ -1,4 +1,4 @@
-import { isTrackerSource } from "@widgfred/schema";
+import { FAMILIES, isTrackerSource } from "@widgfred/schema";
 import type { Db, DeviceRow } from "../db.ts";
 import type { EventLog } from "../events.ts";
 import { notFound } from "../http.ts";
@@ -42,15 +42,24 @@ export function createCheckService(deps: { db: Db; events: EventLog; clock: Cloc
 
       return serialized(`${user.id}|${published.definitionId}`, async () => {
         const day = localDay(clock.now(), user.timeZone);
-        if (req.done) db.setCheckin(user.id, published.definitionId, req.list, req.item, day, iso(clock.now()));
-        else db.clearCheckin(user.id, published.definitionId, req.list, req.item, day);
-        // The next GET /v1/device/snapshots must already show the new state.
-        const { changed } = await snapshots.refresh(user, published);
+        const wrote = req.done
+          ? db.setCheckin(user.id, published.definitionId, req.list, req.item, day, iso(clock.now()))
+          : db.clearCheckin(user.id, published.definitionId, req.list, req.item, day);
+        // Already in that state (a repeated tap, a second device): the stored snapshots already show it.
+        if (!wrote) return { done: req.done, day };
         events.record("check.set", {
           deviceId: device.id, definitionId: published.definitionId,
           detail: { list: req.list, item: req.item, done: req.done, day },
         });
-        if (changed.length > 0) pipeline.notifyDevices(user, published.definitionId, "snapshot.changed", changed);
+        // The next GET /v1/device/snapshots must already show the new state.
+        try {
+          const { changed } = await snapshots.refresh(user, published);
+          if (changed.length > 0) pipeline.notifyDevices(user, published.definitionId, "snapshot.changed", changed);
+        } catch {
+          // The check-in is saved, so the answer stays 200. Drop the stored snapshots instead, so the next fetch
+          // resolves them again with it rather than serving the old state.
+          for (const family of FAMILIES) db.deleteSnapshot(user.id, published.definitionId, family);
+        }
         return { done: req.done, day };
       });
     },

@@ -353,6 +353,31 @@ describe("POST /v1/device/checks", () => {
     expect(h.db.listCheckins("demo-user", id, "habits")).toHaveLength(0);
   });
 
+  it("a request that changes nothing doesn't re-resolve the widget (no work for repeated taps)", async () => {
+    const { h, id, device } = await trackerHarness();
+    const body = { definitionId: id, list: "habits", item: "run", done: true };
+    await check(h, device.token, body);
+    const original = h.db.listCheckins.bind(h.db);
+    let reads = 0;
+    h.db.listCheckins = ((...a: Parameters<typeof original>) => { reads++; return original(...a); }) as typeof original;
+    expect(await (await check(h, device.token, body)).json()).toEqual({ done: true, day: "2026-12-19" });
+    expect(await (await check(h, device.token, { ...body, item: "read", done: false })).json()).toEqual({ done: false, day: "2026-12-19" });
+    expect(reads).toBe(0);
+    h.db.listCheckins = original;
+  });
+
+  it("when the widget can't be refreshed after saving, the check-in still counts and the next fetch shows it", async () => {
+    const { h, id, device } = await trackerHarness();
+    expect(checkOf(await snapshot(h, device.token, id), "run").done).toBe(false);
+    const put = h.db.putSnapshot;
+    h.db.putSnapshot = (() => { throw new Error("disk full"); }) as typeof put;
+    const res = await check(h, device.token, { definitionId: id, list: "habits", item: "run", done: true });
+    h.db.putSnapshot = put;
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ done: true, day: "2026-12-19" });
+    expect(checkOf(await snapshot(h, device.token, id), "run").done).toBe(true);
+  });
+
   it("uses the user's day, which changes at the user's midnight", async () => {
     const { h, clock, id, device } = await trackerHarness();
     await check(h, device.token, { definitionId: id, list: "habits", item: "run", done: true });
@@ -432,10 +457,10 @@ describe("POST /v1/device/checks", () => {
     expect(set[0]).toMatchObject({ deviceId: device.deviceId, definitionId: id, detail: { list: "habits", item: "run", done: true, day: "2026-12-19" } });
     expect(log.filter((e) => e.type === "push.scheduled" && e.deviceId === device.deviceId)).toHaveLength(1);
 
-    // Same state again: the snapshot doesn't change, so nothing more is scheduled.
+    // Same state again: nothing changes, so nothing more is logged or scheduled.
     await check(h, device.token, { definitionId: id, list: "habits", item: "run", done: true });
     expect((await events(h)).filter((e) => e.type === "push.scheduled")).toHaveLength(1);
-    expect(await countEvents(h, "check.set")).toBe(2);
+    expect(await countEvents(h, "check.set")).toBe(1);
   });
 
   it("stores snapshots in request order when POSTs overlap", async () => {

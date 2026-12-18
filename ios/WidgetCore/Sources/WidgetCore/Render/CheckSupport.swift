@@ -31,7 +31,10 @@ struct CheckModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let check {
+            // VoiceOver hears the state, which the content only shows as a colour.
             strategy(check, AnyView(content))
+                .accessibilityValue(check.accessibilityValue)
+                .accessibilityAddTraits(check.done ? .isSelected : [])
         } else {
             content
         }
