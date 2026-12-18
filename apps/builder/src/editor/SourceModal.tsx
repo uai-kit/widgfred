@@ -8,7 +8,7 @@ import {
   addSourceBlockedReason, applyDraft, backNeedsConfirm, checkDraft, draftFromSource, isDraftDirty, locateSource, newHttpDraft, newRegisteredDraft,
   removeSourceAt, type SourceDraft,
 } from "../lib/sourceDraft.ts";
-import { Spinner } from "../ui/Common.tsx";
+import { FootNote, Spinner } from "../ui/Common.tsx";
 import type { ReturnFocus } from "../ui/focusReturn.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { RegisteredEditor } from "./RegisteredEditor.tsx";
@@ -79,6 +79,8 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
   const [draft, setDraft] = useState<SourceDraft | null>(() => (original ? draftFromSource(original) : null));
   const initial = useRef<SourceDraft | null>(draft);
   const urlRef = useRef<HTMLInputElement>(null);
+  // Pressing a blocked Save leads to the first problem instead of doing nothing.
+  const [attempt, setAttempt] = useState(0);
   const { ask, dialog } = useConfirm();
 
   const start = (d: SourceDraft) => {
@@ -94,7 +96,11 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
   const reason = blockedByLimit ?? check?.blocker ?? (!adding && !dirty ? "Nothing has changed yet." : null);
 
   const save = () => {
-    if (!draft || reason) return;
+    if (!draft) return;
+    if (reason) {
+      setAttempt((n) => n + 1);
+      return;
+    }
     const at = original && editIndex !== null ? locateSource(def, editIndex, original.id) : null;
     onChange(applyDraft(def, draft, at));
     onClose();
@@ -148,9 +154,9 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
           : <button type="button" className="btn btn-danger-ghost" onClick={() => void remove()}><Trash2 size={15} /> Delete</button>}
         footer={!draft ? <CancelButton /> : (
           <>
-            {reason && <span id="foot-note" className="foot-note" role="status">{reason}</span>}
+            {reason && <FootNote id="foot-note">{reason}</FootNote>}
             <CancelButton />
-            <button type="button" className="btn btn-primary" disabled={!!reason} aria-describedby={reason ? "foot-note" : undefined} onClick={save}>
+            <button type="button" className="btn btn-primary" aria-disabled={reason ? true : undefined} aria-describedby={reason ? "foot-note" : undefined} onClick={save}>
               {adding ? "Add data source" : "Save changes"}
             </button>
           </>
@@ -165,10 +171,10 @@ export function SourceModal({ mode, def, sources, sourcesError, secrets, secrets
         ) : draft.kind === "http" ? (
           <WebApiEditor
             draft={draft} check={check!} taken={taken} originalName={original?.id} onChange={setDraft}
-            secrets={secrets} secretsError={secretsError} urlRef={urlRef} issues={issues}
+            secrets={secrets} secretsError={secretsError} urlRef={urlRef} issues={issues} attempt={attempt}
           />
         ) : (
-          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} />
+          <RegisteredEditor draft={draft} check={check!} info={info} loading={!sources && !sourcesError} originalName={original?.id} onChange={setDraft} issues={issues} attempt={attempt} />
         )}
       </Modal>
       {dialog}

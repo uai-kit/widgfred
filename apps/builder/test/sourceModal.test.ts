@@ -67,7 +67,7 @@ describe("draft validation", () => {
     expect(c.rows[headers[2]!.rid]).toMatch(/Another header/);
     expect(c.rows["novalue"]).toMatch(/Give this header a name/);
     expect(c.rows["blank"]).toBeUndefined();
-    expect(c.blocker).toMatch(/^Headers:/);
+    expect(c.blocker).toMatch(/^Fix header 1:/);
     const dup = checkDraft(reg({ name: "b", params: rowsFromRecord({ x: "1" }).concat(rowsFromRecord({ x: "2" })) }), none);
     expect(Object.values(dup.rows)).toEqual(["Another parameter already has this name."]);
   });
@@ -288,7 +288,7 @@ describe("add data source modal", () => {
     expect(out).toContain("Response");
     expect(out).toContain("Test request");
     expect(out).toContain("To test, fix this first: Enter the web address"); // disabled with its reason
-    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Test request/s);
+    expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Test request/s);
   });
   it("editing a web API source is prefilled, in an xl dialog, with Delete and a Save button that waits for a change", () => {
     const d: WidgetDefinition = { ...base(), dataSources: [{ id: "weather", http: { url: "https://api.example.com/w", headers: { Authorization: "x" } }, sample: { a: 1 } }] };
@@ -300,7 +300,7 @@ describe("add data source modal", () => {
     expect(out).toContain("Delete");
     expect(out).toContain("Save changes");
     expect(out).toContain("Nothing has changed yet.");
-    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Save changes/);
+    expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Save changes/);
   });
   it("a registered source shows its description, parameters and a sample preview", () => {
     const d: WidgetDefinition = { ...base(), dataSources: [{ id: "bookings", ref: "ds_bookings_today", params: { hotelId: "h1" } }] };

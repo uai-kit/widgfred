@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import {
   checkScreenId, openersOf, SCREEN_STARTERS, screenIds, suggestScreenId, type ScreenStarter,
 } from "../lib/screens.ts";
+import { FootNote } from "../ui/Common.tsx";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { Popover } from "./controls.tsx";
 
@@ -81,7 +82,7 @@ function AddScreenModal({ def, onAdd, onClose }: { def: WidgetDefinition; onAdd:
       dirty={id !== initialId || starter !== "blank"} onClose={onClose}
       footer={
         <>
-          {problem && <span id="screen-note" className="foot-note" role="status">{problem}</span>}
+          {problem && <FootNote id="screen-note">{problem}</FootNote>}
           <CancelButton />
           <button type="submit" form="add-screen-form" className="btn btn-primary" disabled={!!problem} aria-describedby={problem ? "screen-note" : undefined}>Add screen</button>
         </>

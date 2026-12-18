@@ -188,7 +188,11 @@ export function checkUrl(raw: string): string | null {
   if (!url.startsWith("https://")) return "The address must start with https://";
   const host = /^https:\/\/([^/?#]*)/.exec(url)![1]!;
   if (host === "") return "Add the site after https://, for example https://api.example.com/data";
-  if (/\s/.test(host)) return "The site name can’t contain spaces.";
+  if (/\s/.test(host)) {
+    return host.includes("{{")
+      ? "Bindings in the site address can't contain spaces: write {{user.region}} without spaces"
+      : "The site name can’t contain spaces.";
+  }
   if (url.length > HTTP_LIMITS.urlLength) return `This address is too long (${url.length} of ${HTTP_LIMITS.urlLength} characters).`;
   return null;
 }
@@ -199,6 +203,8 @@ export interface DraftCheck {
   transform: string | null;
   /** Problems per header/parameter row id. */
   rows: Record<string, string>;
+  /** The first row problem in plain words ("Fix header 2: …"); null when every row is fine. */
+  rowBlocker: string | null;
   /** The first thing stopping the draft from being saved, in plain words; null when it can be saved. */
   blocker: string | null;
 }
@@ -206,9 +212,11 @@ export interface DraftCheck {
 /** `taken` = names of the OTHER sources in the widget. */
 export function checkDraft(d: SourceDraft, taken: ReadonlySet<string>): DraftCheck {
   const rows: Record<string, string> = {};
+  const position: Record<string, number> = {};
   const seen = new Set<string>();
   const list = d.kind === "http" ? d.headers : d.params;
-  for (const r of list) {
+  for (const [i, r] of list.entries()) {
+    position[r.rid] = i + 1;
     if (isBlank(r)) continue;
     const name = r.name.trim();
     const key = d.kind === "http" ? name.toLowerCase() : name;
@@ -224,10 +232,12 @@ export function checkDraft(d: SourceDraft, taken: ReadonlySet<string>): DraftChe
     transform: d.kind === "http" && d.transform.length > HTTP_LIMITS.transformLength
       ? `Too long (${d.transform.length} of ${HTTP_LIMITS.transformLength} characters).` : null,
     rows,
+    rowBlocker: null,
     blocker: null,
   };
-  const rowProblem = Object.values(rows)[0];
-  check.blocker = check.name ?? check.url ?? (rowProblem ? `${d.kind === "http" ? "Headers" : "Parameters"}: ${rowProblem}` : null) ?? check.transform;
+  const [rowId, rowProblem] = Object.entries(rows)[0] ?? [];
+  if (rowId && rowProblem) check.rowBlocker = `Fix ${d.kind === "http" ? "header" : "parameter"} ${position[rowId]}: ${rowProblem}`;
+  check.blocker = check.name ?? check.url ?? check.rowBlocker ?? check.transform;
   if (!check.blocker && d.kind === "http" && d.sample !== undefined && jsonBytes(d.sample) > SAMPLE_MAX_BYTES) {
     check.blocker = "The saved sample is larger than 64 KB. Remove it or test again.";
   }

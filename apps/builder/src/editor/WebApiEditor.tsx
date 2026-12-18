@@ -2,7 +2,7 @@
 // Everything edits the LOCAL draft held by SourceModal; test results are remembered together with the request they answer.
 import { HTTP_LIMITS, type ValidationIssue } from "@widgfred/schema";
 import { AlertTriangle, ChevronRight, Loader2, Play, SearchCode } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, ApiError, type SecretInfo, type SourceTestResult } from "../api.ts";
 import { checkSample, formatBytes, SAMPLE_MAX_BYTES } from "../lib/httpSource.ts";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../lib/sourceDraft.ts";
 import { IssueList } from "../ui/Common.tsx";
 import { Tabs } from "../ui/Tabs.tsx";
+import { focusFirstInvalid } from "./focusInvalid.ts";
 import { JsonTree } from "./JsonTree.tsx";
 import { KeyValueRows } from "./KeyValueRows.tsx";
 import { SourceIssues } from "./SourceIssues.tsx";
@@ -34,12 +35,24 @@ interface Props {
   urlRef?: RefObject<HTMLInputElement | null>;
   /** What the last preview found wrong with this source (shown first). */
   issues?: readonly ValidationIssue[];
+  /** Goes up each time the user presses a blocked Save: the first field with a problem gets focus. */
+  attempt?: number;
 }
 
-function Disclosure({ title, badge, defaultOpen, children }: { title: string; badge?: ReactNode; defaultOpen: boolean; children: ReactNode }) {
+/** A disclosure that can't be closed while `forceOpen` (it holds a problem the user has to see). */
+function Disclosure({ title, badge, defaultOpen, forceOpen = false, children }: {
+  title: string; badge?: ReactNode; defaultOpen: boolean; forceOpen?: boolean; children: ReactNode;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <details className="disclosure" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details
+      className="disclosure" open={open || forceOpen}
+      onToggle={(e) => {
+        // The browser already closed it; React won't re-open an attribute it believes is still set.
+        if (forceOpen && !e.currentTarget.open) e.currentTarget.open = true;
+        else setOpen(e.currentTarget.open);
+      }}
+    >
       <summary><ChevronRight size={14} className="disclosure-chevron" /> <span>{title}</span> {badge}</summary>
       <div className="disclosure-body">{children}</div>
     </details>
@@ -50,15 +63,22 @@ const Counter = ({ n, max }: { n: number; max: number }) => (
   <span className={n > max ? "help-error" : undefined}>{n} / {max} characters</span>
 );
 
-export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef, issues }: Props) {
+export function WebApiEditor({ draft, check, taken, originalName, onChange, secrets, secretsError, urlRef, issues, attempt = 0 }: Props) {
   const [urlTouched, setUrlTouched] = useState(false);
+  // A blocked Save (from the modal) or a blocked Test request (from the panel) leads to the first problem.
+  const [testAttempts, setTestAttempts] = useState(0);
+  const attempts = attempt + testAttempts;
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attempts > 0) focusFirstInvalid(form.current);
+  }, [attempts]);
   const atHeaderLimit = draft.headers.length >= HTTP_LIMITS.headers;
   const renamed = originalName !== undefined && draft.name.trim() !== originalName && check.name === null;
-  const showUrlError = check.url && (draft.url.trim() !== "" || urlTouched);
+  const showUrlError = check.url && (draft.url.trim() !== "" || urlTouched || attempts > 0);
 
   return (
     <>
-      <div className="modal-col modal-col-form">
+      <div className="modal-col modal-col-form" ref={form}>
         <SourceIssues issues={issues} hint="Press Test request to check again." />
         <div className="field">
           <div className="field-head"><label htmlFor="src-name">Name used in bindings</label></div>
@@ -93,7 +113,7 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
         </div>
 
         <Disclosure
-          title="Headers & secrets" defaultOpen={draft.headers.length > 0}
+          title="Headers & secrets" defaultOpen={draft.headers.length > 0} forceOpen={Object.keys(check.rows).length > 0}
           badge={draft.headers.length > 0 ? <span className="chip">{draft.headers.length}</span> : <span className="muted small">optional</span>}
         >
           <p className="help">
@@ -101,7 +121,7 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
           </p>
           <KeyValueRows
             rows={draft.headers} onChange={(headers) => onChange({ ...draft, headers })} errors={check.rows}
-            nameLabel="Header name" valueLabel="Header value" namePlaceholder="Header name" valuePlaceholder="value or {{ secrets.NAME }}"
+            itemLabel="Header" namePlaceholder="Header name" valuePlaceholder="value or {{ secrets.NAME }}"
             addLabel="Add header" max={HTTP_LIMITS.headers} maxHint={`(at most ${HTTP_LIMITS.headers})`}
           />
           <div className="secrets">
@@ -128,7 +148,7 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
           </div>
         </Disclosure>
 
-        <Disclosure title="Reshape the response (optional)" defaultOpen={draft.transform !== ""}>
+        <Disclosure title="Reshape the response (optional)" defaultOpen={draft.transform !== ""} forceOpen={!!check.transform}>
           <p className="help">
             Picks and renames the parts of the response you need, so your bindings stay short.
             Example: <code>{'{ "temp": current.temperature_2m }'}</code> lets you write <code>{`{{ ${draft.name.trim() || "name"}.temp }}`}</code>.
@@ -136,13 +156,16 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
           <textarea
             className={`input textarea mono${check.transform ? " is-invalid" : ""}`} rows={4} spellCheck={false} value={draft.transform}
             aria-label="Reshape expression" placeholder={'{ "temp": current.temperature_2m }'}
+            aria-invalid={check.transform ? true : undefined} aria-describedby="src-transform-help"
             onChange={(e) => onChange({ ...draft, transform: e.target.value })}
           />
-          <div className="help"><Counter n={draft.transform.length} max={HTTP_LIMITS.transformLength} /></div>
+          {check.transform
+            ? <div id="src-transform-help" className="help help-error" role="alert">{check.transform}</div>
+            : <div id="src-transform-help" className="help"><Counter n={draft.transform.length} max={HTTP_LIMITS.transformLength} /></div>}
         </Disclosure>
       </div>
 
-      <ResponsePanel draft={draft} check={check} onChange={onChange} />
+      <ResponsePanel draft={draft} check={check} onChange={onChange} onBlocked={() => setTestAttempts((n) => n + 1)} />
     </>
   );
 }
@@ -151,7 +174,10 @@ export function WebApiEditor({ draft, check, taken, originalName, onChange, secr
 
 const ID_OK = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-function ResponsePanel({ draft, check, onChange }: { draft: HttpDraft; check: DraftCheck; onChange: (d: HttpDraft) => void }) {
+function ResponsePanel({ draft, check, onChange, onBlocked }: {
+  draft: HttpDraft; check: DraftCheck; onChange: (d: HttpDraft) => void; onBlocked: () => void;
+}) {
+  const headingId = useId();
   const [test, setTest] = useState<TestState>({ state: "idle" });
   const [tab, setTab] = useState<"result" | "raw">("result");
   const seq = useRef(0);
@@ -159,8 +185,7 @@ function ResponsePanel({ draft, check, onChange }: { draft: HttpDraft; check: Dr
   useEffect(() => () => abort.current?.abort(), []);
 
   const sig = requestSignature(draft);
-  const rowProblem = Object.values(check.rows)[0];
-  const testBlocker = check.url ?? check.transform ?? rowProblem ?? null;
+  const testBlocker = check.url ?? check.transform ?? check.rowBlocker ?? null;
   const running = test.state === "running";
   const stale = test.state !== "idle" && test.state !== "running" && isStale(test.sig, sig);
 
@@ -188,12 +213,13 @@ function ResponsePanel({ draft, check, onChange }: { draft: HttpDraft; check: Dr
   const savedSampleBytes = draft.sample !== undefined ? checkSample(draft.sample).bytes : 0;
 
   return (
-    <div className="modal-col modal-col-response" aria-label="Response">
+    <div className="modal-col modal-col-response" role="region" aria-labelledby={headingId}>
       <div className="response-head">
-        <h3>Response</h3>
+        <h3 id={headingId}>Response</h3>
         <button
-          type="button" className="btn btn-test" disabled={running || !!testBlocker} aria-describedby={testBlocker ? "test-blocker" : "test-help"}
-          onClick={() => void run()}
+          type="button" className="btn btn-test" aria-disabled={running || !!testBlocker ? true : undefined}
+          aria-describedby={testBlocker ? "test-blocker" : "test-help"}
+          onClick={() => (running ? undefined : testBlocker ? onBlocked() : void run())}
         >
           {running ? <><Loader2 size={15} className="spin" /> Testing…</> : <><Play size={15} /> Test request</>}
         </button>

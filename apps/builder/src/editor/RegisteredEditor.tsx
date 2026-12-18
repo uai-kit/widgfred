@@ -1,8 +1,10 @@
 // Configure a ready-made (registered) data source: name, parameters, and a look at the fields it provides.
 import type { ValidationIssue } from "@widgfred/schema";
 import { Database } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { SourceInfo } from "../api.ts";
 import type { DraftCheck, RegisteredDraft } from "../lib/sourceDraft.ts";
+import { focusFirstInvalid } from "./focusInvalid.ts";
 import { JsonTree } from "./JsonTree.tsx";
 import { KeyValueRows } from "./KeyValueRows.tsx";
 import { SourceIssues } from "./SourceIssues.tsx";
@@ -17,13 +19,19 @@ interface Props {
   onChange: (next: RegisteredDraft) => void;
   /** What the last preview found wrong with this source (shown first). */
   issues?: readonly ValidationIssue[];
+  /** Goes up each time the user presses a blocked Save: focus moves to the first field with a problem. */
+  attempt?: number;
 }
 
-export function RegisteredEditor({ draft, check, info, loading, originalName, onChange, issues }: Props) {
+export function RegisteredEditor({ draft, check, info, loading, originalName, onChange, issues, attempt = 0 }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(root.current);
+  }, [attempt]);
   const name = draft.name.trim() || "name";
   const renamed = originalName !== undefined && draft.name.trim() !== originalName && check.name === null;
   return (
-    <div className="registered-edit">
+    <div className="registered-edit" ref={root}>
       <SourceIssues issues={issues} hint="Change a parameter and save; the preview runs again." />
       <div className="source-intro">
         <Database size={18} />
@@ -53,7 +61,7 @@ export function RegisteredEditor({ draft, check, info, loading, originalName, on
         <p className="help">Parameters tell the source what to fetch, for example which hotel. Leave them empty if the description above doesn’t mention any. A value can be a <code>{"{{ binding }}"}</code>.</p>
         <KeyValueRows
           rows={draft.params} onChange={(params) => onChange({ ...draft, params })} errors={check.rows}
-          nameLabel="Parameter name" valueLabel="Parameter value" namePlaceholder="name" valuePlaceholder="value or {{ binding }}"
+          itemLabel="Parameter" namePlaceholder="name" valuePlaceholder="value or {{ binding }}"
           addLabel="Add parameter"
         />
       </div>

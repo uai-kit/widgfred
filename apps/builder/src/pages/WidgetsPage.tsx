@@ -1,7 +1,7 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
 import { FAMILIES, isHttpSource } from "@widgfred/schema";
-import { FilePlus2, Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { FilePlus2, Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
 import { blankDefinition, FAMILY_NAMES } from "../editor/nodeSpec.ts";
 import { timeAgo } from "../lib/format.ts";
@@ -10,6 +10,7 @@ import { EmptyState, ErrorBanner, Spinner } from "../ui/Common.tsx";
 import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
 import { errorMessage, usePolling } from "../ui/hooks.ts";
 import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
+import { createCloseGuard, runGuarded } from "../ui/settle.ts";
 import { useToast } from "../ui/Toast.tsx";
 
 /** Templates that fetch from a web API are "Starter apps"; the rest (registered business data) are "Business". */
@@ -100,49 +101,68 @@ export function WidgetsPage({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
+/** One choice in the gallery. While a widget is being created the others are `disabled` and the chosen one is `busy`. */
+export function TemplateCard({ title, description, preview, blank, busy, disabled, onPick }: {
+  title: string; description: string; preview: ReactNode; blank?: boolean; busy?: boolean; disabled?: boolean; onPick: () => void;
+}) {
+  return (
+    <button type="button" className={`template-card${busy ? " is-creating" : ""}`} disabled={disabled} aria-busy={busy ? true : undefined} onClick={onPick}>
+      <div className={`template-preview${blank ? " template-blank" : ""}`}>{preview}</div>
+      <strong>{title}</strong>
+      <span className={`muted small${blank ? "" : " clamp-2"}`}>{description}</span>
+      {busy && <span className="template-progress"><Loader2 size={14} className="spin" /> Creating…</span>}
+    </button>
+  );
+}
+
 function TemplateGallery({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const toast = useToast();
   const [templates, setTemplates] = useState<WidgetDefinition[]>();
   const [error, setError] = useState<Error>();
   const [creating, setCreating] = useState<string | null>(null);
+  // Closing the window while the widget is being created is allowed; the late answer must not navigate away.
+  const [guard] = useState(createCloseGuard);
+  useEffect(() => {
+    guard.open();
+    return guard.close;
+  }, [guard]);
 
   useEffect(() => {
     api.templates().then(setTemplates).catch((e: Error) => setError(e));
   }, []);
 
-  const create = async (key: string, body: Parameters<typeof api.createDefinition>[0]) => {
+  const create = (key: string, body: Parameters<typeof api.createDefinition>[0]) => {
     setCreating(key);
-    try {
-      const d = await api.createDefinition(body);
-      onCreated(d.id);
-    } catch (e) {
-      toast.push("error", errorMessage(e));
-      setCreating(null);
-    }
+    return runGuarded(guard, () => api.createDefinition(body), {
+      done: (d) => onCreated(d.id),
+      late: () => toast.push("success", "Your new widget was created. You’ll find it in the list."),
+      fail: (e, closed) => {
+        toast.push("error", errorMessage(e));
+        if (!closed) setCreating(null);
+      },
+    });
   };
 
   const groups = templates ? groupTemplates(templates) : undefined;
   const grouped = !!groups && groups.starter.length > 0 && groups.business.length > 0;
   const card = (t: WidgetDefinition) => (
-    <button key={t.id} className="template-card" disabled={!!creating} onClick={() => create(t.id, { templateId: t.id })}>
-      <div className="template-preview"><TemplatePreview def={t} /></div>
-      <strong>{t.name}</strong>
-      <span className="muted small clamp-2">{t.description}</span>
-    </button>
+    <TemplateCard
+      key={t.id} title={t.name} description={t.description ?? ""} preview={<TemplatePreview def={t} />}
+      busy={creating === t.id} disabled={!!creating} onPick={() => void create(t.id, { templateId: t.id })}
+    />
   );
   const blank = (
-    <button key="blank" className="template-card" disabled={!!creating} onClick={() => create("blank", blankDefinition())}>
-      <div className="template-preview template-blank"><Plus size={28} /></div>
-      <strong>Blank</strong>
-      <span className="muted small">Start from scratch</span>
-    </button>
+    <TemplateCard
+      key="blank" blank title="Blank" description="Start from scratch" preview={<Plus size={28} />}
+      busy={creating === "blank"} disabled={!!creating} onPick={() => void create("blank", blankDefinition())}
+    />
   );
 
   return (
     <Modal
       title="New widget" description="Pick a starting point. You can change everything afterwards. Previews use sample data."
       size="wide" onClose={onClose}
-      footer={<>{creating && <Spinner label="Creating…" />}<CancelButton /></>}
+      footer={<>{creating && <span className="foot-note">Creating your widget. If you cancel, it is still created and appears in the list.</span>}<CancelButton /></>}
     >
       <ErrorBanner error={error} />
       {!templates && !error && <Spinner label="Loading templates…" />}

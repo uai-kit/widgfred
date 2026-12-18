@@ -6,6 +6,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { restoreFocus, type ReturnFocus } from "./focusReturn.ts";
+import { createSettler } from "./settle.ts";
 
 export type ModalSize = "sm" | "default" | "wide" | "xl";
 
@@ -204,17 +205,25 @@ export function ConfirmDialog({ title, message, confirmLabel = "Confirm", cancel
   );
 }
 
-/** `const { ask, dialog } = useConfirm()`: render `{dialog}` once, then `if (!(await ask({...}))) return;` in a handler. */
+/**
+ * `const { ask, dialog } = useConfirm()`: render `{dialog}` once, then `if (!(await ask({...}))) return;` in a handler.
+ * A newer `ask` answers the earlier one `false`, and so does unmounting, so no handler waits forever.
+ */
 export function useConfirm() {
-  const [pending, setPending] = useState<{ options: ConfirmOptions; resolve: (ok: boolean) => void }>();
+  const [pending, setPending] = useState<ConfirmOptions>();
+  const [settler] = useState(createSettler);
+  useEffect(() => () => settler.settle(false), [settler]);
   const ask = useCallback(
-    (options: ConfirmOptions) => new Promise<boolean>((resolve) => setPending({ options, resolve })),
-    [],
+    (options: ConfirmOptions) => new Promise<boolean>((resolve) => {
+      settler.replace(resolve);
+      setPending(options);
+    }),
+    [settler],
   );
-  const settle = (ok: boolean) => {
-    pending?.resolve(ok);
+  const answer = (ok: boolean) => {
+    settler.settle(ok);
     setPending(undefined);
   };
-  const dialog = pending ? <ConfirmDialog {...pending.options} onConfirm={() => settle(true)} onCancel={() => settle(false)} /> : null;
+  const dialog = pending ? <ConfirmDialog {...pending} onConfirm={() => answer(true)} onCancel={() => answer(false)} /> : null;
   return { ask, dialog };
 }
