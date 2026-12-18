@@ -1,5 +1,5 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
-import { FAMILIES, isHttpSource } from "@widgfred/schema";
+import { FAMILIES, isHttpSource, isTrackerSource } from "@widgfred/schema";
 import { FilePlus2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
@@ -15,7 +15,8 @@ import { useToast } from "../ui/Toast.tsx";
 
 /** Templates that fetch from a web API are "Starter apps"; the rest (registered business data) are "Business". */
 export function groupTemplates(templates: WidgetDefinition[]): { starter: WidgetDefinition[]; business: WidgetDefinition[] } {
-  const starter = templates.filter((t) => t.dataSources.some(isHttpSource));
+  // Starter apps work on their own: web API data or a built-in list, no company systems needed.
+  const starter = templates.filter((t) => t.dataSources.some((d) => isHttpSource(d) || isTrackerSource(d)));
   return { starter, business: templates.filter((t) => !starter.includes(t)) };
 }
 
@@ -169,7 +170,7 @@ function TemplateGallery({ onClose, onCreated }: { onClose: () => void; onCreate
       {grouped ? (
         <>
           <h3 className="group-title">Starter apps</h3>
-          <p className="help">Use live data from the web.</p>
+          <p className="help">Simple apps that work on their own, with data from the web or lists you check off.</p>
           <div className="gallery">{blank}{groups.starter.map(card)}</div>
           <h3 className="group-title">Business</h3>
           <p className="help">Use your company’s data.</p>

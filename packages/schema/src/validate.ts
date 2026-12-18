@@ -179,10 +179,18 @@ function walk(node: Node, path: string, bg: string, mode: Appearance, family: Fa
       walk(child, `${path}/children/${i}`, layerBg, mode, family, issues);
       // In a ZStack, a filled shape acts as the background of the siblings drawn after it.
       if (node.type === "ZStack" && isShape(child) && child.fill && !child.hidden) {
-        layerBg = solid(colorToHex(child.fill, mode), layerBg);
+        const fill = solid(colorToHex(child.fill, mode), layerBg);
+        const opacity = typeof child.opacity === "number" ? Math.min(1, Math.max(0, child.opacity)) : 1;
+        layerBg = opacity < 1 ? mix(fill, layerBg, opacity) : fill;
       }
     });
   }
+}
+
+/** `top` drawn at `opacity` over the opaque `under` (both `#RRGGBB`). */
+function mix(top: string, under: string, opacity: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round(ch(top, i) * opacity + ch(under, i) * (1 - opacity)).toString(16).padStart(2, "0")).join("");
 }
 
 function isShape(n: Node): n is Extract<Node, { type: "Rectangle" | "RoundedRectangle" | "Circle" | "Capsule" }> {

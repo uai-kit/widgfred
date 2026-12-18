@@ -292,7 +292,15 @@
                             "info",
                             "sparkles",
                             "newspaper",
-                            "chevron-right"
+                            "chevron-right",
+                            "checkmark",
+                            "run",
+                            "drop",
+                            "dumbbell",
+                            "book",
+                            "leaf",
+                            "pencil",
+                            "flame"
                           ]
                         },
                         "color": {
@@ -2995,7 +3003,15 @@
                     "info",
                     "sparkles",
                     "newspaper",
-                    "chevron-right"
+                    "chevron-right",
+                    "checkmark",
+                    "run",
+                    "drop",
+                    "dumbbell",
+                    "book",
+                    "leaf",
+                    "pencil",
+                    "flame"
                   ]
                 },
                 {

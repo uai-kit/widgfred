@@ -5,7 +5,8 @@ import newsReader from "../templates/news-reader.json" with { type: "json" };
 import weather from "../templates/weather.json" with { type: "json" };
 import hnReader from "../templates/hn-reader.json" with { type: "json" };
 import cryptoPrice from "../templates/crypto-price.json" with { type: "json" };
+import habitTracker from "../templates/habit-tracker.json" with { type: "json" };
 import type { WidgetDefinition } from "./types.ts";
 
 /** Starter definitions shown in the builder. Each is a valid authored WidgetDefinition. */
-export const TEMPLATES = [newsReader, weather, hnReader, cryptoPrice, bookingsToday, nextArrival, revenueGauge] as unknown as WidgetDefinition[];
+export const TEMPLATES = [newsReader, weather, hnReader, cryptoPrice, habitTracker, bookingsToday, nextArrival, revenueGauge] as unknown as WidgetDefinition[];

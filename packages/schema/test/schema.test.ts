@@ -143,6 +143,18 @@ describe("validation", () => {
     expect(issues).toContainEqual(expect.objectContaining({ level: "warning", path: "/families/systemSmall/root" }));
   });
 
+  it("a translucent shape in a ZStack blends with what's behind it (icon tile: icon over its own color at 25%)", () => {
+    const tile = (opacity?: number) => validateResolvedLayout("systemSmall", {
+      background: "#161618",
+      root: { type: "ZStack", children: [
+        { type: "RoundedRectangle", fill: "#34C759", ...(opacity === undefined ? {} : { opacity }) },
+        { type: "Icon", name: "star", size: 16, weight: "semibold", color: "#34C759" },
+      ] },
+    });
+    expect(tile(0.25)).toEqual([]); // green over a dark green-tinted tile reads fine
+    expect(tile()).toContainEqual(expect.objectContaining({ level: "warning", message: expect.stringContaining("1.00:1") }));
+  });
+
   it("errors on Text without text or date", () => {
     const issues = validateResolvedLayout("systemSmall", { root: { type: "Text" } });
     expect(issues.some((i) => i.level === "error")).toBe(true);

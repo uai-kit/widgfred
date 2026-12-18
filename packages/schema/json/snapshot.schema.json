@@ -1404,7 +1404,15 @@
                 "info",
                 "sparkles",
                 "newspaper",
-                "chevron-right"
+                "chevron-right",
+                "checkmark",
+                "run",
+                "drop",
+                "dumbbell",
+                "book",
+                "leaf",
+                "pencil",
+                "flame"
               ]
             },
             "size": {
