@@ -1,0 +1,111 @@
+# @widgfred/builder
+
+The web builder of the widgfred PoC: a non-engineer can start from a template, edit a widget visually, see it at every
+size, publish it, pair a phone, and watch an update travel from a data change to the phone.
+
+Vite 8 · React 19 · TypeScript. No router or CSS framework: simple state/hash navigation and one stylesheet
+(`src/styles.css`, CSS variables, light theme). It codes against the HTTP contract in [`docs/api.md`](../../docs/api.md)
+and imports types, colors, device sizes and icons from `@widgfred/schema`.
+
+## Run
+
+```bash
+npm run dev            # from the repo root: API on :8787 and the builder on :5173
+# or only the builder (the API must already run on :8787):
+npm run dev:builder
+```
+
+Open <http://localhost:5173>. The dev server proxies `/v1` and `/mock-webapp` to `http://localhost:8787`, so the app
+only calls relative URLs.
+
+```bash
+npm run build --workspace @widgfred/builder      # production build into apps/builder/dist
+npx tsc -p apps/builder/tsconfig.json            # typecheck
+npx vitest run apps/builder                      # tests (node environment, no DOM)
+```
+
+## What is in it
+
+| Page | What you can do |
+|---|---|
+| **Widgets** | List of widgets (draft or published version). **New widget** opens a gallery of templates, each a live mini preview rendered from sample data, plus **Blank**. |
+| **Editor** | Layer tree · preview canvas · property panel (see below). Autosave after 1 s, **Publish**, version history with **Roll back**. |
+| **Devices** | **Add device** shows a QR code, the 8-character code, a countdown and the API URL to type in the app; the dialog confirms when the phone pairs. Table with token and push health, **Unpair**. Polls every 5 s. |
+| **Activity** | Event timeline (polls every 3 s), device filter, type badges, measured `push → fetch` latency, and big **Simulate a booking** / **Publish a news story** buttons. `screen.opened` events show the screen name. |
+
+### The editor
+
+- **Layers (left).** Select a node, **Add** from a palette (a node is added inside a selected Column/Row/Layers, or after any other
+  node), move up/down, duplicate, delete. Containers start with one child so they are visible.
+- **Canvas (center).** Family tabs (Small/Medium/Large) with **Add size** (copy from another size). Reference device, light/dark,
+  sample/live data, 1×/2×, this size / all sizes, "Show privacy" debug outlines. Click a node in the preview to select it; click a
+  check under the canvas to jump to its layer. Re-resolves through `POST /v1/builder/preview` 300 ms after the last edit.
+- **Properties (right).** A form generated per node type: text and number inputs that take `{{ bindings }}`, selects for enums, color picker
+  (semantic names, hex, light/dark pair, gradient), icon grid, toggles, padding and frame editors. Every field has a **bind** button
+  that lists the fields of the preview `scope` (`bookings.count`, `bookings.nextArrival.guest`, …) and inserts `{{ path }}`.
+- **Screens (tap → full screen).** Next to the size tabs, **Screens** lists the definition's screens: **Add screen** (the id must be an
+  identifier; the new screen is a padded scrolling column with one text), rename (updates every layer that opens it) and delete (warns
+  when layers open it). Selecting a screen edits its tree with the same layer tree, property panel and JSON view (paths look like
+  `/screens/article/root/children/1`); the *Screen* section holds its title (bindable) and background. The palette adds **Scrolling column**
+  (ScrollView) only while editing a screen.
+  - **On tap** (every layer): *Nothing* or *Open screen* + a screen picker + name/value params. Values take `{{ bindings }}` through the
+    usual bind picker; inside a screen the picker also offers `params.<name>`.
+  - **Repeat for each** (Column, Row, Scrolling column): items binding (the picker lists only arrays when the data is known), the name
+    to call each one (default `item`) and a maximum. The picker of every layer inside then offers `item.<field>` (fields come from the
+    first element of the list in the preview scope) and `index`.
+  - **Preview.** A screen renders in an iPhone-sized frame (the device's `screen` size, scaled to fit) with a status bar, a navigation
+    bar (resolved title, back, ✕) and `preview.screens[id]`. The **Select / Interact** toggle decides what a click does: *Select* (default)
+    picks a layer; *Interact* follows `open` like on the phone, so tapping a headline in the widget opens the article with those params
+    (sent as `screenParams` to `POST /v1/builder/preview`), and tapping a node with `open` inside a screen pushes the next screen
+    (back button). Small widgets show a note: they open one screen for the whole widget.
+- **Data & settings.** Name, description, data sources (picked from `GET /v1/builder/sources`, with id and params), refresh policy.
+- **JSON.** Monaco (bundled locally, lazy-loaded, works offline) validating against `widget-definition.schema.json`. Valid JSON
+  round-trips into the tree; invalid JSON shows an error and never overwrites the tree.
+
+## Code map
+
+```
+src/api.ts            typed fetch client; errors surface the API's { error, message, issues }
+src/lib/              pure, tested logic: tree ops, scope flattening + repeat scope, screens/open helpers, date styles, event/latency pairing, definition helpers
+src/preview/          the SwiftUI-like renderer (Renderer.tsx), widget container (WidgetPreview.tsx), screen frame (ScreenPreview.tsx), CSS helpers (style.ts)
+src/editor/           layer tree, property panel + controls, settings, JSON view, preview pane
+src/pages/            Widgets, Editor, Devices, Activity
+test/                 vitest (node): lib modules, golden fixtures through the renderer, UI render smoke tests
+```
+
+## How the preview approximates SwiftUI
+
+The preview renders a resolved `Snapshot` at the family's exact point size (`familySize(family, device)`, 1 pt = 1 CSS px), inside
+the widget container (16 pt content margin unless `fullBleed`, 22 pt corner radius, container background).
+
+| SwiftUI | Web |
+|---|---|
+| `VStack` / `HStack` | flexbox column / row; `align` → `align-items`, `spacing` → `gap` (default 8, like SwiftUI's adaptive spacing) |
+| `ZStack` | CSS grid with every child in one cell; `align` → `justify-items` + `align-items` |
+| `Spacer` | `flex: 1 1 0` along the parent's axis, `minLength` as minimum |
+| `.frame(maxWidth: .infinity)` | stretches on the parent's axis (`flex-grow` or `align-self: stretch`); `alignment` positions the content inside the frame box |
+| `.padding().frame().background().cornerRadius().opacity()` | applied in that order: padding is inside the frame, background/clip/opacity wrap it |
+| `Text` | text styles from `TEXT_STYLE_SIZES`, weight, design (`system-ui`, `ui-rounded`, `ui-monospace`, `ui-serif`), `lineLimit` → `line-clamp`, `minScale` → the font is shrunk until it fits (measured after layout) |
+| live date styles | `timer` counts down/up each second, `relative` ("5 min"), `offset` ("+5 min"), `time`, `date`; ticks from one shared 1 s timer |
+| `Icon` | lucide icons through the mapping in `icons.json` (`src/preview/icons.ts`; a test keeps it in sync) |
+| `Gauge` / `Progress` | circular gauge as a 270° SVG arc, linear gauge and progress as a bar |
+| `Chart` | bar / line / area as stretched SVG; optional x labels |
+| shapes | filled `div`s (`Circle` 50%, `Capsule` pill, `RoundedRectangle` with `radius`) |
+| `ScrollView` (screens only) | flex column that scrolls vertically inside the screen body; `align` and `spacing` like `VStack` |
+| `open` | the node carries `data-open`; in Interact mode a click calls the editor, which resolves the screen with those params |
+| `repeat` | never rendered: the API expands it, so resolved trees have no `repeat` (the editor only uses it for bind suggestions) |
+| `hidden` | the node is not rendered (the templates use it for "show only when…") |
+| `privacy` | renders normally; "Show privacy" outlines those nodes |
+
+### Known gaps
+
+- It is an approximation: SF Pro metrics, text wrapping and rounding differ from the device. The device is the source of truth.
+- **Modifier order** (padding → frame → background → corner radius → opacity) and **`hidden` removing the node** are assumptions the
+  iOS renderer has to match.
+- Date styles are imitations: the sign convention of `offset` (+ for the future) and the compact `relative` text ("1 hr 5 min") are guesses to verify against the device.
+- Gradients apply to backgrounds and fills; text, icons, gauges and charts use the first stop of a gradient color.
+- No tinted/accented/vibrant rendering modes yet (`accentable` is stored, not previewed), no `Image`, `Button`, `Toggle`, `Link`,
+  `Grid`, Lock Screen families, or `contentTransition` animation.
+- `minScale` runs in the browser after layout; it does not run in server rendering.
+- Charts stretch with the available box, so very thin boxes distort bars; axis labels are x only.
+- The preview shows what the API resolved. Contrast and budget checks come from the API (`issues`), not from the browser.

@@ -1,0 +1,224 @@
+// Hand-written TypeScript types for the widget schema (schemaVersion 1).
+// They mirror the Zod schemas in ./node.ts and the Swift models in ios/WidgetCore.
+// Keep all three in sync; the golden fixtures in ../fixtures are the shared test.
+
+export const SCHEMA_VERSION = 1 as const;
+
+export type Family = "systemSmall" | "systemMedium" | "systemLarge";
+
+export type SemanticColor =
+  | "primary" | "secondary" | "tertiary" | "accent"
+  | "white" | "black" | "clear"
+  | "red" | "orange" | "yellow" | "green" | "mint" | "teal" | "cyan"
+  | "blue" | "indigo" | "purple" | "pink" | "brown" | "gray";
+
+/** "#RRGGBB" or "#RRGGBBAA" */
+export type HexColor = string;
+export type ColorLiteral = HexColor | SemanticColor;
+export type Color =
+  | ColorLiteral
+  | { light: ColorLiteral; dark: ColorLiteral }
+  | { gradient: "linear"; colors: ColorLiteral[]; angle?: number };
+
+export type Alignment =
+  | "center" | "leading" | "trailing" | "top" | "bottom"
+  | "topLeading" | "topTrailing" | "bottomLeading" | "bottomTrailing";
+export type HAlign = "leading" | "center" | "trailing";
+export type VAlign = "top" | "center" | "bottom";
+
+export type TextStyle =
+  | "caption2" | "caption" | "footnote" | "subheadline" | "callout" | "body"
+  | "headline" | "title3" | "title2" | "title" | "largeTitle";
+export type FontWeight =
+  | "ultraLight" | "thin" | "light" | "regular" | "medium"
+  | "semibold" | "bold" | "heavy" | "black";
+export type FontDesign = "default" | "rounded" | "monospaced" | "serif";
+
+export type Padding =
+  | number
+  | { top?: number; bottom?: number; leading?: number; trailing?: number; horizontal?: number; vertical?: number };
+
+export interface Frame {
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  maxWidth?: number | "infinity";
+  minHeight?: number;
+  maxHeight?: number | "infinity";
+  alignment?: Alignment;
+}
+
+/**
+ * Tapping the node opens a full-screen `screen` of the same definition in the app, with `params` in its scope.
+ * Medium/large widgets map it to `Link`; systemSmall only supports a whole-widget tap (`widgetURL`).
+ */
+export interface OpenAction {
+  screen: string;
+  params?: Record<string, string | number | boolean>;
+}
+
+/** Props every node accepts. */
+export interface CommonProps {
+  open?: OpenAction;
+  padding?: Padding;
+  background?: Color;
+  frame?: Frame;
+  cornerRadius?: number;
+  opacity?: number;
+  hidden?: boolean;
+  /** Maps to .privacySensitive() */
+  privacy?: boolean;
+  /** Maps to .widgetAccentable() */
+  accentable?: boolean;
+}
+
+export interface VStackNode extends CommonProps { type: "VStack"; align?: HAlign; spacing?: number; children: Node[] }
+export interface HStackNode extends CommonProps { type: "HStack"; align?: VAlign; spacing?: number; children: Node[] }
+/** Vertical scrolling stack. Screens only: widgets can't scroll. */
+export interface ScrollViewNode extends CommonProps { type: "ScrollView"; align?: HAlign; spacing?: number; children: Node[] }
+export interface ZStackNode extends CommonProps { type: "ZStack"; align?: Alignment; children: Node[] }
+export interface SpacerNode extends CommonProps { type: "Spacer"; minLength?: number }
+export interface DividerNode extends CommonProps { type: "Divider"; color?: Color }
+
+export type DateStyle = "timer" | "relative" | "time" | "date" | "offset";
+export interface TextNode extends CommonProps {
+  type: "Text";
+  /** Static text. Either `text` or `date` must be set. */
+  text?: string;
+  /** ISO 8601 date, rendered live by the OS with `dateStyle` (no refresh needed). */
+  date?: string;
+  dateStyle?: DateStyle;
+  font?: TextStyle | number;
+  weight?: FontWeight;
+  design?: FontDesign;
+  color?: Color;
+  lineLimit?: number;
+  minScale?: number;
+  monospacedDigit?: boolean;
+  multilineAlign?: HAlign;
+  contentTransition?: "numericText" | "opacity";
+}
+export interface IconNode extends CommonProps { type: "Icon"; name: string; size?: number; weight?: FontWeight; color?: Color }
+export interface GaugeNode extends CommonProps {
+  type: "Gauge";
+  value: number;
+  min?: number;
+  max?: number;
+  label?: string;
+  currentValueLabel?: string;
+  style?: "circular" | "linear";
+  color?: Color;
+}
+export interface ProgressNode extends CommonProps { type: "Progress"; value: number; label?: string; color?: Color }
+export interface ChartPoint { x: string; y: number }
+export interface ChartNode extends CommonProps {
+  type: "Chart";
+  chart: "bar" | "line" | "area";
+  data: ChartPoint[];
+  color?: Color;
+  showAxis?: boolean;
+}
+export interface ShapeNode extends CommonProps {
+  type: "Rectangle" | "RoundedRectangle" | "Circle" | "Capsule";
+  fill?: Color;
+  /** Only for RoundedRectangle */
+  radius?: number;
+}
+
+export type Node =
+  | VStackNode | HStackNode | ScrollViewNode | ZStackNode | SpacerNode | DividerNode
+  | TextNode | IconNode | GaugeNode | ProgressNode | ChartNode | ShapeNode;
+export type NodeType = Node["type"];
+
+export interface FamilyLayout<N = Node> {
+  root: N;
+  /** Maps to .containerBackground(for: .widget) */
+  background?: Color;
+  /** Maps to .contentMarginsDisabled() */
+  fullBleed?: boolean;
+}
+
+/**
+ * Authored-only on VStack/HStack/ScrollView: the server repeats `children` once per item of `items`,
+ * with the item in scope as `as` (default "item") and its position as `index`. Resolved trees never contain it.
+ */
+export interface Repeat { items: string; as?: string; limit?: number }
+
+/** A full-screen layout opened by tapping a node with `open`. */
+export interface ScreenLayout<N = Node> {
+  title?: string;
+  root: N;
+  background?: Color;
+}
+
+/** An authored node: same shape as Node, but any prop may be a `{{ expression }}` binding string. */
+export type AuthoredNode = { type: string; children?: AuthoredNode[]; [prop: string]: unknown };
+
+export interface DataSourceRef {
+  /** Name used in bindings, e.g. `bookings` → `{{ bookings.count }}` */
+  id: string;
+  /** Registered source, e.g. `ds_bookings_today` */
+  ref: string;
+  params?: Record<string, string | number | boolean>;
+}
+
+export type RefreshMode = "push" | "interval" | "both";
+export interface RefreshPolicy {
+  mode: RefreshMode;
+  minIntervalMinutes: number;
+  fallbackIntervalMinutes: number;
+}
+
+export interface WidgetDefinition {
+  schemaVersion: typeof SCHEMA_VERSION;
+  id: string;
+  name: string;
+  description?: string;
+  /** Published version; set by the server. */
+  version?: number;
+  families: Partial<Record<Family, FamilyLayout<AuthoredNode>>>;
+  /** Full-screen layouts keyed by screen id (an identifier). Their scope adds `params` from the tap. */
+  screens?: Record<string, ScreenLayout<AuthoredNode>>;
+  dataSources: DataSourceRef[];
+  refresh: RefreshPolicy;
+}
+
+/** A fully resolved render tree for one definition, one family and one user. */
+export interface Snapshot {
+  schemaVersion: typeof SCHEMA_VERSION;
+  definitionId: string;
+  version: number;
+  family: Family;
+  generatedAt: string;
+  /** sha256 of the canonical JSON of { root, background, fullBleed } */
+  hash: string;
+  root: Node;
+  background?: Color;
+  fullBleed?: boolean;
+  /** When the widget should ask again if no push arrives (ISO 8601). */
+  nextRefresh: string;
+}
+
+/** A resolved full screen for one definition, screen and set of params. */
+export interface ScreenSnapshot {
+  schemaVersion: typeof SCHEMA_VERSION;
+  definitionId: string;
+  version: number;
+  screen: string;
+  params: Record<string, string | number | boolean>;
+  title?: string;
+  generatedAt: string;
+  hash: string;
+  root: Node;
+  background?: Color;
+}
+
+export interface ValidationIssue {
+  /** Set instead of `family` for issues in a screen. */
+  screen?: string;
+  level: "error" | "warning";
+  family?: Family;
+  /** JSON-pointer-like path, e.g. /families/systemSmall/root/children/1 */
+  path: string;
+  message: string;
+}

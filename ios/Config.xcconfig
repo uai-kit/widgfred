@@ -1,0 +1,27 @@
+// widgfred identity. Edit these for your Apple account, or override locally in Config.local.xcconfig
+// (git-ignored, optional).
+
+// Reverse-DNS prefix. The app's bundle ID is exactly this value (it's also the APNs topic);
+// the widget extension is "<prefix>.widgets".
+BUNDLE_ID_PREFIX = com.example.widgfred
+
+// Apple Developer Team ID (10 characters). Leave empty to build for the simulator without signing.
+DEVELOPMENT_TEAM =
+
+// App Group shared by the app and the widget extension (snapshot cache + diagnostics flags).
+APP_GROUP = group.$(BUNDLE_ID_PREFIX)
+
+// Keychain access group suffix; the entitlement is "$(AppIdentifierPrefix)$(KEYCHAIN_GROUP)".
+KEYCHAIN_GROUP = $(BUNDLE_ID_PREFIX).shared
+
+// Per build configuration (see the per-configuration values in project.yml):
+//   APS_ENVIRONMENT   → aps-environment entitlement ("development" / "production")
+//   APNS_ENVIRONMENT  → value uploaded with the push token ("sandbox" / "production")
+APS_ENVIRONMENT = development
+APNS_ENVIRONMENT = sandbox
+
+// Entitlements file suffix. Empty: with push (paid Apple Developer account). "-nopush": free Personal Team,
+// which can't sign aps-environment; widgets then refresh on their timeline instead of by push.
+ENTITLEMENTS_VARIANT =
+
+#include? "Config.local.xcconfig"

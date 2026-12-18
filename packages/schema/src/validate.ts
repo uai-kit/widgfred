@@ -1,0 +1,198 @@
+import { alpha, colorToHex, contrastRatio, WIDGET_BACKGROUND, type Appearance } from "./colors.ts";
+import { TEXT_STYLE_SIZES } from "./families.ts";
+import { ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
+import type { Color, Family, FamilyLayout, Node, ScreenLayout, ValidationIssue } from "./types.ts";
+
+export const BUDGETS = {
+  maxNodesPerFamily: 400,
+  maxNodesPerScreen: 1000,
+  maxSnapshotBytes: 64 * 1024,
+} as const;
+
+/** Deterministic JSON (sorted keys) so equal trees hash equally. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
+export function countNodes(node: Node): number {
+  const children = "children" in node ? node.children : [];
+  return 1 + children.reduce((n, c) => n + countNodes(c), 0);
+}
+
+/**
+ * Validates one resolved family layout: schema, budgets, text content, contrast.
+ * Errors block publishing; warnings are shown in the builder.
+ */
+export function validateResolvedLayout(family: Family, layout: unknown, screenIds?: string[]): ValidationIssue[] {
+  const base = `/families/${family}`;
+  const parsed = ResolvedFamilyLayout.safeParse(layout);
+  if (!parsed.success) {
+    return parsed.error.issues.map((i) => ({
+      level: "error" as const,
+      family,
+      path: `${base}/${i.path.join("/")}`,
+      message: i.message,
+    }));
+  }
+  const l = parsed.data as FamilyLayout;
+  const issues: ValidationIssue[] = [];
+
+  const nodes = countNodes(l.root);
+  if (nodes > BUDGETS.maxNodesPerFamily) {
+    issues.push({ level: "error", family, path: `${base}/root`, message: `${nodes} nodes exceeds the budget of ${BUDGETS.maxNodesPerFamily}` });
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(l)).length;
+  if (bytes > BUDGETS.maxSnapshotBytes) {
+    issues.push({ level: "error", family, path: base, message: `snapshot is ${bytes} bytes, budget is ${BUDGETS.maxSnapshotBytes}` });
+  }
+
+  for (const mode of ["light", "dark"] as Appearance[]) {
+    const bg = l.background ? colorToHex(l.background, mode) : WIDGET_BACKGROUND[mode];
+    walk(l.root, `${base}/root`, solid(bg, WIDGET_BACKGROUND[mode]), mode, family, issues);
+  }
+
+  const targets = collectNodes(l.root, `${base}/root`);
+  for (const t of targets) {
+    if (t.node.type === "ScrollView") {
+      issues.push({ level: "error", family, path: t.path, message: "ScrollView is only allowed in screens: widgets can't scroll" });
+    }
+  }
+  checkLinks(targets, screenIds, issues, { family });
+  if (family === "systemSmall") {
+    const distinct = new Set(targets.filter((t) => t.node.open).map((t) => canonicalJson(t.node.open)));
+    if (distinct.size > 1) {
+      issues.push({
+        level: "warning", family, path: `${base}/root`,
+        message: "systemSmall only supports a whole-widget tap: only the first `open` is used",
+      });
+    }
+  }
+  return dedupe(issues);
+}
+
+/** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */
+export function validateResolvedScreen(screen: string, layout: unknown, screenIds?: string[]): ValidationIssue[] {
+  const base = `/screens/${screen}`;
+  const parsed = ResolvedScreenLayout.safeParse(layout);
+  if (!parsed.success) {
+    return parsed.error.issues.map((i) => ({ level: "error" as const, screen, path: `${base}/${i.path.join("/")}`, message: i.message }));
+  }
+  const l = parsed.data as ScreenLayout;
+  const issues: ValidationIssue[] = [];
+  const nodes = countNodes(l.root);
+  if (nodes > BUDGETS.maxNodesPerScreen) {
+    issues.push({ level: "error", screen, path: `${base}/root`, message: `${nodes} nodes exceeds the budget of ${BUDGETS.maxNodesPerScreen}` });
+  }
+  const familyIssues: ValidationIssue[] = [];
+  for (const mode of ["light", "dark"] as Appearance[]) {
+    const bg = l.background ? colorToHex(l.background, mode) : SCREEN_BACKGROUND[mode];
+    walk(l.root, `${base}/root`, solid(bg, SCREEN_BACKGROUND[mode]), mode, "systemLarge", familyIssues);
+  }
+  issues.push(...familyIssues.map(({ family: _f, ...i }) => ({ ...i, screen })));
+  checkLinks(collectNodes(l.root, `${base}/root`), screenIds, issues, { screen });
+  return dedupe(issues);
+}
+
+const SCREEN_BACKGROUND: Record<Appearance, string> = { light: "#FFFFFF", dark: "#000000" };
+
+interface Located { node: Node; path: string }
+
+/** Every node in tree order with its path (used for link and placement checks). */
+function collectNodes(node: Node, path: string, out: Located[] = []): Located[] {
+  out.push({ node, path });
+  if ("children" in node && !node.hidden) node.children.forEach((c, i) => collectNodes(c, `${path}/children/${i}`, out));
+  return out;
+}
+
+function checkLinks(
+  nodes: Located[], screenIds: string[] | undefined, issues: ValidationIssue[], where: { family?: Family; screen?: string },
+): void {
+  if (!screenIds) return;
+  for (const { node, path } of nodes) {
+    if (node.open && !node.hidden && !screenIds.includes(node.open.screen)) {
+      issues.push({ level: "error", ...where, path: `${path}/open`, message: `opens screen "${node.open.screen}", which this widget doesn't define` });
+    }
+  }
+}
+
+function solid(hex: string, fallback: string): string {
+  return alpha(hex) < 1 ? fallback : hex.slice(0, 7);
+}
+
+function walk(node: Node, path: string, bg: string, mode: Appearance, family: Family, issues: ValidationIssue[]): void {
+  if (node.hidden) return;
+  const here = node.background ? solid(colorToHex(node.background, mode), bg) : bg;
+
+  if (node.type === "Text") {
+    if (node.text === undefined && node.date === undefined) {
+      issues.push({ level: "error", family, path, message: "Text needs `text` or `date`" });
+    }
+    checkContrast(node.color ?? "primary", here, textSize(node.font), node.weight, path, mode, family, issues);
+  }
+  if (node.type === "Icon") {
+    checkContrast(node.color ?? "primary", here, node.size ?? 17, node.weight, path, mode, family, issues);
+  }
+  if (node.type === "Gauge") {
+    const min = node.min ?? 0;
+    const max = node.max ?? 1;
+    if (node.value < min || node.value > max) {
+      issues.push({ level: "warning", family, path, message: `Gauge value ${node.value} is outside ${min}…${max}` });
+    }
+  }
+
+  if ("children" in node) {
+    let layerBg = here;
+    node.children.forEach((child, i) => {
+      walk(child, `${path}/children/${i}`, layerBg, mode, family, issues);
+      // In a ZStack, a filled shape acts as the background of the siblings drawn after it.
+      if (node.type === "ZStack" && isShape(child) && child.fill && !child.hidden) {
+        layerBg = solid(colorToHex(child.fill, mode), layerBg);
+      }
+    });
+  }
+}
+
+function isShape(n: Node): n is Extract<Node, { type: "Rectangle" | "RoundedRectangle" | "Circle" | "Capsule" }> {
+  return n.type === "Rectangle" || n.type === "RoundedRectangle" || n.type === "Circle" || n.type === "Capsule";
+}
+
+function textSize(font: string | number | undefined): number {
+  if (typeof font === "number") return font;
+  if (font && font in TEXT_STYLE_SIZES) return TEXT_STYLE_SIZES[font as keyof typeof TEXT_STYLE_SIZES];
+  return TEXT_STYLE_SIZES.body;
+}
+
+function checkContrast(
+  fg: Color, bg: string, size: number, weight: string | undefined,
+  path: string, mode: Appearance, family: Family, issues: ValidationIssue[],
+): void {
+  const fgHex = colorToHex(fg, mode);
+  if (alpha(fgHex) < 1) return;
+  const bold = weight === "semibold" || weight === "bold" || weight === "heavy" || weight === "black";
+  const large = size >= 18 || (bold && size >= 14);
+  const required = large ? 3 : 4.5;
+  const ratio = contrastRatio(fgHex.slice(0, 7), bg);
+  if (ratio < required) {
+    issues.push({
+      level: "warning",
+      family,
+      path,
+      message: `low contrast in ${mode} mode: ${ratio.toFixed(2)}:1 (needs ${required}:1)`,
+    });
+  }
+}
+
+function dedupe(issues: ValidationIssue[]): ValidationIssue[] {
+  const seen = new Set<string>();
+  return issues.filter((i) => {
+    const k = `${i.level}|${i.path}|${i.message}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}

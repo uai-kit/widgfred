@@ -1,0 +1,117 @@
+// Left column: the layer tree of the selected family plus the add / move / duplicate / delete toolbar.
+import type { NodeType } from "@widgfred/schema";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, EyeOff, MousePointerClick, Plus, Repeat, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { canMove, childrenOf, getAt, isChildPath, isContainerType, nodeSummary, toPointer, type Path } from "../lib/tree.ts";
+import { Popover } from "./controls.tsx";
+import { FALLBACK_NODE_ICON, NODE_ICONS } from "./nodeIcons.ts";
+import { paletteFor } from "./nodeSpec.ts";
+
+interface Props {
+  definition: unknown;
+  rootPath: Path;
+  selected: Path;
+  onSelect: (p: Path) => void;
+  onAdd: (type: NodeType) => void;
+  onDelete: () => void;
+  onMove: (delta: -1 | 1) => void;
+  onDuplicate: () => void;
+  /** The tree being edited is a screen: the palette also offers the scrolling column. */
+  inScreen?: boolean;
+}
+
+export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onDelete, onMove, onDuplicate, inScreen = false }: Props) {
+  const palette = paletteFor(inScreen);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggle = (p: Path) =>
+    setCollapsed((s) => {
+      const n = new Set(s);
+      const k = toPointer(p);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+
+  const sel = getAt(definition, selected) as { type?: string } | undefined;
+  const target = isContainerType(sel?.type) ? `inside ${sel?.type}` : isChildPath(selected) ? "after the selected layer" : "";
+  const selKey = toPointer(selected);
+
+  const row = (path: Path, depth: number) => {
+    const node = getAt(definition, path) as Record<string, unknown> | undefined;
+    if (!node || typeof node !== "object") return null;
+    const kids = childrenOf(node);
+    const key = toPointer(path);
+    const open = !collapsed.has(key);
+    const Icon = NODE_ICONS[String(node.type)] ?? FALLBACK_NODE_ICON;
+    const summary = nodeSummary(node);
+    const hidden = node.hidden === true;
+    return (
+      <li key={key}>
+        <div
+          className={`layer${key === selKey ? " is-selected" : ""}${hidden ? " is-hidden" : ""}`}
+          style={{ paddingLeft: 6 + depth * 14 }}
+          onClick={() => onSelect(path)}
+          role="treeitem"
+          aria-selected={key === selKey}
+          data-layer={key}
+        >
+          {kids.length > 0 ? (
+            <button type="button" className="twisty" aria-label={open ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); toggle(path); }}>
+              {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            </button>
+          ) : (
+            <span className="twisty" />
+          )}
+          <Icon size={14} className="layer-icon" />
+          <span className="layer-type">{String(node.type)}</span>
+          {summary && <span className="layer-summary">{summary}</span>}
+          {isContainerType(node.type) && kids.length === 0 && <span className="layer-summary">(empty)</span>}
+          {node.repeat !== undefined && <Repeat size={12} className="layer-flag" aria-label="repeats" />}
+          {node.open !== undefined && <MousePointerClick size={12} className="layer-flag" aria-label="opens a screen" />}
+          {(hidden || typeof node.hidden === "string") && <EyeOff size={12} className="layer-flag" aria-label="hidden" />}
+        </div>
+        {kids.length > 0 && open && <ul role="group">{kids.map((_, i) => row([...path, "children", i], depth + 1))}</ul>}
+      </li>
+    );
+  };
+
+  const canChild = isChildPath(selected);
+  return (
+    <div className="layers">
+      <div className="layers-toolbar">
+        <Popover
+          wide
+          trigger={(_, t) => <button type="button" className="btn btn-primary btn-small" onClick={t}><Plus size={14} /> Add</button>}
+        >
+          {(close) => (
+            <div className="palette">
+              <div className="palette-target muted small">{target ? `Adds ${target}` : "Select a column, row or layer to add into"}</div>
+              {(["Layout", "Content", "Shapes"] as const).map((g) => (
+                <div key={g} className="palette-group">
+                  <div className="palette-title">{g}</div>
+                  <div className="palette-items">
+                    {palette.filter((p) => p.group === g).map((p) => {
+                      const Icon = NODE_ICONS[p.type] ?? FALLBACK_NODE_ICON;
+                      return (
+                        <button key={p.type} type="button" className="palette-item" disabled={!target} title={p.hint} onClick={() => { onAdd(p.type); close(); }}>
+                          <Icon size={16} />
+                          <span>{p.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Popover>
+        <div className="spacer" />
+        <button type="button" className="icon-btn" title="Move up" aria-label="Move up" disabled={!canMove(definition, selected, -1)} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+        <button type="button" className="icon-btn" title="Move down" aria-label="Move down" disabled={!canMove(definition, selected, 1)} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+        <button type="button" className="icon-btn" title="Duplicate" aria-label="Duplicate" disabled={!canChild} onClick={onDuplicate}><Copy size={15} /></button>
+        <button type="button" className="icon-btn icon-danger" title="Delete" aria-label="Delete" disabled={!canChild} onClick={onDelete}><Trash2 size={15} /></button>
+      </div>
+      <ul className="layer-list" role="tree">{row(rootPath, 0)}</ul>
+    </div>
+  );
+}

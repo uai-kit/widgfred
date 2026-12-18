@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_revenue_gauge",
+  "name": "Revenue vs target",
+  "description": "Today's revenue as a gauge against the daily target, plus occupancy.",
+  "dataSources": [{ "id": "bookings", "ref": "ds_bookings_today", "params": { "hotelId": "{{ user.defaultHotel }}" } }],
+  "refresh": { "mode": "both", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
+  "families": {
+    "systemSmall": {
+      "root": {
+        "type": "VStack", "spacing": 8,
+        "children": [
+          { "type": "Gauge", "style": "circular", "color": "green",
+            "value": "{{ bookings.revenue }}", "min": 0, "max": "{{ bookings.revenueTarget }}",
+            "currentValueLabel": "{{ $compact(bookings.revenue) }}", "label": "Revenue" },
+          { "type": "Text", "text": "{{ $currency(bookings.revenue, bookings.currency) }}", "font": "headline", "privacy": true,
+            "monospacedDigit": true, "minScale": 0.7, "lineLimit": 1 },
+          { "type": "Progress", "value": "{{ bookings.occupancy }}", "color": "accent",
+            "label": "{{ 'Occupancy ' & $percent(bookings.occupancy) }}" }
+        ]
+      }
+    }
+  }
+}

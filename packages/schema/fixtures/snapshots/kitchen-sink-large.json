@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "wd_fixture_kitchen_sink",
+  "version": 3,
+  "family": "systemLarge",
+  "generatedAt": "2026-12-18T09:30:00.000Z",
+  "hash": "fixture",
+  "nextRefresh": "2026-12-18T10:30:00.000Z",
+  "background": { "gradient": "linear", "colors": ["#0A84FF", "#5E5CE6"], "angle": 135 },
+  "fullBleed": false,
+  "root": {
+    "type": "VStack", "align": "leading", "spacing": 10,
+    "children": [
+      { "type": "HStack", "align": "center", "spacing": 6, "children": [
+        { "type": "Icon", "name": "sparkles", "size": 16, "weight": "bold", "color": "white" },
+        { "type": "Text", "text": "Kitchen sink", "font": "headline", "color": "white" },
+        { "type": "Spacer" },
+        { "type": "Text", "date": "2026-12-18T09:00:00.000Z", "dateStyle": "time", "font": "caption", "color": "#FFFFFFB3" }
+      ]},
+      { "type": "Divider", "color": "#FFFFFF55" },
+      { "type": "HStack", "spacing": 12, "children": [
+        { "type": "Gauge", "style": "circular", "value": 0.72, "min": 0, "max": 1, "currentValueLabel": "72%", "label": "Load", "color": "white" },
+        { "type": "Gauge", "style": "linear", "value": 30, "min": 0, "max": 50, "label": "Rooms", "color": "mint",
+          "frame": { "maxWidth": "infinity" } }
+      ]},
+      { "type": "Progress", "value": 0.4, "label": "Check-ins", "color": "yellow" },
+      { "type": "ZStack", "align": "bottomLeading",
+        "frame": { "maxWidth": "infinity", "height": 70 },
+        "children": [
+          { "type": "RoundedRectangle", "radius": 12, "fill": "#FFFFFF26" },
+          { "type": "Chart", "chart": "line", "color": "white", "showAxis": false,
+            "padding": 8,
+            "data": [ { "x": "Mon", "y": 4 }, { "x": "Tue", "y": 7 }, { "x": "Wed", "y": 5 }, { "x": "Thu", "y": 9 } ] }
+        ]
+      },
+      { "type": "HStack", "spacing": 8, "children": [
+        { "type": "Circle", "fill": "green", "frame": { "width": 10, "height": 10 } },
+        { "type": "Capsule", "fill": { "light": "#FFFFFF", "dark": "#000000" }, "frame": { "width": 40, "height": 10 } },
+        { "type": "Rectangle", "fill": "orange", "frame": { "width": 10, "height": 10 }, "opacity": 0.8 },
+        { "type": "Chart", "chart": "area", "color": "pink", "frame": { "maxWidth": "infinity", "height": 24 },
+          "data": [ { "x": "a", "y": 1 }, { "x": "b", "y": 3 }, { "x": "c", "y": 2 } ] }
+      ]},
+      { "type": "Spacer", "minLength": 0 },
+      { "type": "HStack", "children": [
+        { "type": "Text", "text": "Ends in ", "font": "footnote", "color": "white" },
+        { "type": "Text", "date": "2026-12-18T12:00:00.000Z", "dateStyle": "timer", "font": "footnote", "monospacedDigit": true, "color": "white" },
+        { "type": "Text", "text": "hidden", "hidden": true }
+      ],
+      "padding": { "horizontal": 8, "vertical": 4 }, "background": "#00000033", "cornerRadius": 8 }
+    ]
+  }
+}

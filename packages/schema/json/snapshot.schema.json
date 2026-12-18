@@ -1,0 +1,2685 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "definitionId": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "family": {
+      "type": "string",
+      "enum": [
+        "systemSmall",
+        "systemMedium",
+        "systemLarge"
+      ]
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "hash": {
+      "type": "string"
+    },
+    "root": {
+      "$ref": "#/$defs/Node"
+    },
+    "background": {
+      "$ref": "#/$defs/Color"
+    },
+    "fullBleed": {
+      "type": "boolean"
+    },
+    "nextRefresh": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "definitionId",
+    "version",
+    "family",
+    "generatedAt",
+    "hash",
+    "root",
+    "nextRefresh"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Node": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "VStack"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "leading",
+                "center",
+                "trailing"
+              ]
+            },
+            "spacing": {
+              "type": "number"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "HStack"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "top",
+                "center",
+                "bottom"
+              ]
+            },
+            "spacing": {
+              "type": "number"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ScrollView"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "leading",
+                "center",
+                "trailing"
+              ]
+            },
+            "spacing": {
+              "type": "number"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ZStack"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "center",
+                "leading",
+                "trailing",
+                "top",
+                "bottom",
+                "topLeading",
+                "topTrailing",
+                "bottomLeading",
+                "bottomTrailing"
+              ]
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Node"
+              }
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Spacer"
+            },
+            "minLength": {
+              "type": "number"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Divider"
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Text"
+            },
+            "text": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "dateStyle": {
+              "type": "string",
+              "enum": [
+                "timer",
+                "relative",
+                "time",
+                "date",
+                "offset"
+              ]
+            },
+            "font": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "caption2",
+                    "caption",
+                    "footnote",
+                    "subheadline",
+                    "callout",
+                    "body",
+                    "headline",
+                    "title3",
+                    "title2",
+                    "title",
+                    "largeTitle"
+                  ]
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "weight": {
+              "type": "string",
+              "enum": [
+                "ultraLight",
+                "thin",
+                "light",
+                "regular",
+                "medium",
+                "semibold",
+                "bold",
+                "heavy",
+                "black"
+              ]
+            },
+            "design": {
+              "type": "string",
+              "enum": [
+                "default",
+                "rounded",
+                "monospaced",
+                "serif"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "lineLimit": {
+              "type": "number"
+            },
+            "minScale": {
+              "type": "number"
+            },
+            "monospacedDigit": {
+              "type": "boolean"
+            },
+            "multilineAlign": {
+              "type": "string",
+              "enum": [
+                "leading",
+                "center",
+                "trailing"
+              ]
+            },
+            "contentTransition": {
+              "type": "string",
+              "enum": [
+                "numericText",
+                "opacity"
+              ]
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Icon"
+            },
+            "name": {
+              "type": "string",
+              "enum": [
+                "calendar",
+                "clock",
+                "bed",
+                "person",
+                "people",
+                "check",
+                "alert",
+                "bell",
+                "star",
+                "heart",
+                "chart",
+                "trend-up",
+                "trend-down",
+                "arrow-up",
+                "arrow-down",
+                "dollar",
+                "euro",
+                "cart",
+                "box",
+                "truck",
+                "house",
+                "building",
+                "key",
+                "mail",
+                "message",
+                "phone",
+                "pin",
+                "sun",
+                "moon",
+                "cloud",
+                "bolt",
+                "flag",
+                "info",
+                "sparkles",
+                "newspaper",
+                "chevron-right"
+              ]
+            },
+            "size": {
+              "type": "number"
+            },
+            "weight": {
+              "type": "string",
+              "enum": [
+                "ultraLight",
+                "thin",
+                "light",
+                "regular",
+                "medium",
+                "semibold",
+                "bold",
+                "heavy",
+                "black"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Gauge"
+            },
+            "value": {
+              "type": "number"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "label": {
+              "type": "string"
+            },
+            "currentValueLabel": {
+              "type": "string"
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "circular",
+                "linear"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Progress"
+            },
+            "value": {
+              "type": "number"
+            },
+            "label": {
+              "type": "string"
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Chart"
+            },
+            "chart": {
+              "type": "string",
+              "enum": [
+                "bar",
+                "line",
+                "area"
+              ]
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "string"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "showAxis": {
+              "type": "boolean"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "chart",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Rectangle"
+            },
+            "fill": {
+              "$ref": "#/$defs/Color"
+            },
+            "radius": {
+              "type": "number"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "RoundedRectangle"
+            },
+            "fill": {
+              "$ref": "#/$defs/Color"
+            },
+            "radius": {
+              "type": "number"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Circle"
+            },
+            "fill": {
+              "$ref": "#/$defs/Color"
+            },
+            "radius": {
+              "type": "number"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "Capsule"
+            },
+            "fill": {
+              "$ref": "#/$defs/Color"
+            },
+            "radius": {
+              "type": "number"
+            },
+            "open": {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "params": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "screen"
+              ],
+              "additionalProperties": false
+            },
+            "padding": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number"
+                    },
+                    "bottom": {
+                      "type": "number"
+                    },
+                    "leading": {
+                      "type": "number"
+                    },
+                    "trailing": {
+                      "type": "number"
+                    },
+                    "horizontal": {
+                      "type": "number"
+                    },
+                    "vertical": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "background": {
+              "$ref": "#/$defs/Color"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "minWidth": {
+                  "type": "number"
+                },
+                "maxWidth": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "minHeight": {
+                  "type": "number"
+                },
+                "maxHeight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "const": "infinity"
+                    }
+                  ]
+                },
+                "alignment": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "leading",
+                    "trailing",
+                    "top",
+                    "bottom",
+                    "topLeading",
+                    "topTrailing",
+                    "bottomLeading",
+                    "bottomTrailing"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "cornerRadius": {
+              "type": "number"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "accentable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Color": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary",
+                "tertiary",
+                "accent",
+                "white",
+                "black",
+                "clear",
+                "red",
+                "orange",
+                "yellow",
+                "green",
+                "mint",
+                "teal",
+                "cyan",
+                "blue",
+                "indigo",
+                "purple",
+                "pink",
+                "brown",
+                "gray"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "light": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "tertiary",
+                    "accent",
+                    "white",
+                    "black",
+                    "clear",
+                    "red",
+                    "orange",
+                    "yellow",
+                    "green",
+                    "mint",
+                    "teal",
+                    "cyan",
+                    "blue",
+                    "indigo",
+                    "purple",
+                    "pink",
+                    "brown",
+                    "gray"
+                  ]
+                }
+              ]
+            },
+            "dark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "tertiary",
+                    "accent",
+                    "white",
+                    "black",
+                    "clear",
+                    "red",
+                    "orange",
+                    "yellow",
+                    "green",
+                    "mint",
+                    "teal",
+                    "cyan",
+                    "blue",
+                    "indigo",
+                    "purple",
+                    "pink",
+                    "brown",
+                    "gray"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "light",
+            "dark"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gradient": {
+              "type": "string",
+              "const": "linear"
+            },
+            "colors": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "primary",
+                      "secondary",
+                      "tertiary",
+                      "accent",
+                      "white",
+                      "black",
+                      "clear",
+                      "red",
+                      "orange",
+                      "yellow",
+                      "green",
+                      "mint",
+                      "teal",
+                      "cyan",
+                      "blue",
+                      "indigo",
+                      "purple",
+                      "pink",
+                      "brown",
+                      "gray"
+                    ]
+                  }
+                ]
+              }
+            },
+            "angle": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gradient",
+            "colors"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

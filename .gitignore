@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+*.p8
+apps/api/data/
+coverage/
+.DS_Store
+.tools/
+.worktrees/
+
+# Xcode
+ios/*.xcodeproj/
+ios/**/xcuserdata/
+ios/build/
+ios/WidgetCore/.build/
+ios/WidgetCore/.swiftpm/
+DerivedData/
+
+# Local iOS identity (see ios/Config.local.xcconfig.example)
+ios/Config.local.xcconfig

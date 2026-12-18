@@ -1,0 +1,219 @@
+import { createHash } from "node:crypto";
+import {
+  canonicalJson,
+  FAMILIES,
+  SCHEMA_VERSION,
+  validateResolvedLayout,
+  validateResolvedScreen,
+  type Family,
+  type Node,
+  type ScreenSnapshot,
+  type Snapshot,
+  type ValidationIssue,
+  type WidgetDefinition,
+} from "@widgfred/schema";
+import type { Sources, SourceParams } from "../sources/index.ts";
+import { iso, type Clock, type User } from "../types.ts";
+import { createBindingResolver, createEvaluator } from "./bindings.ts";
+
+export type DataMode = "sample" | "live";
+
+export type ScreenParams = Record<string, string | number | boolean>;
+
+export interface ResolveRequest {
+  definition: WidgetDefinition;
+  version: number;
+  user: User;
+  data: DataMode;
+  /** Also resolve every screen (preview and publish). `params[id]` overrides the params taken from the first `open`. */
+  screens?: { params?: Record<string, ScreenParams> };
+}
+
+export interface ResolveResult {
+  /** Only families without error issues get a snapshot. */
+  snapshots: Partial<Record<Family, Snapshot>>;
+  /** Only when requested with `screens`, and only for screens without error issues. */
+  screens: Record<string, ScreenSnapshot>;
+  issues: ValidationIssue[];
+  /** The binding context that was used (the builder uses it for autocomplete). */
+  scope: Record<string, unknown>;
+}
+
+const hasError = (issues: ValidationIssue[]) => issues.some((i) => i.level === "error");
+const screenIdsOf = (definition: WidgetDefinition): string[] => Object.keys(definition.screens ?? {});
+
+/** `open.params` of the first visible node (tree order) that targets each screen, over the given roots in order. */
+function firstOpens(roots: (Node | undefined)[]): Map<string, ScreenParams> {
+  const found = new Map<string, ScreenParams>();
+  const visit = (node: Node): void => {
+    if (node.hidden) return;
+    if (node.open && !found.has(node.open.screen)) found.set(node.open.screen, node.open.params ?? {});
+    if ("children" in node) node.children.forEach(visit);
+  };
+  for (const root of roots) if (root) visit(root);
+  return found;
+}
+
+export function createResolver({ sources, clock }: { sources: Sources; clock: Clock }) {
+  /** Evaluates `{{ }}` in data-source params against `{ user, now }`; no data exists yet at this point. */
+  async function resolveParams(
+    definition: WidgetDefinition, user: User, now: string, issues: ValidationIssue[],
+  ): Promise<SourceParams[]> {
+    const resolve = createBindingResolver(createEvaluator(user.locale, user.timeZone), { user, now }, issues);
+    const all: SourceParams[] = [];
+    for (const [i, ds] of definition.dataSources.entries()) {
+      const params: SourceParams = {};
+      for (const [key, raw] of Object.entries(ds.params ?? {})) {
+        const path = `/dataSources/${i}/params/${key}`;
+        const value = await resolve(raw, path);
+        if (value === undefined) continue;
+        if (["string", "number", "boolean"].includes(typeof value)) params[key] = value as string | number | boolean;
+        else issues.push({ level: "error", path, message: "param must resolve to a string, number or boolean" });
+      }
+      all.push(params);
+    }
+    return all;
+  }
+
+  async function loadData(
+    definition: WidgetDefinition, user: User, mode: DataMode, now: string, issues: ValidationIssue[],
+  ): Promise<Record<string, unknown>> {
+    const paramsPerSource = await resolveParams(definition, user, now, issues);
+    const data: Record<string, unknown> = {};
+    for (const [i, ds] of definition.dataSources.entries()) {
+      if (ds.id === "user" || ds.id === "now") {
+        issues.push({ level: "error", path: `/dataSources/${i}/id`, message: `"${ds.id}" is reserved in bindings` });
+        continue;
+      }
+      const source = sources.get(ds.ref);
+      if (!source) {
+        issues.push({ level: "error", path: `/dataSources/${i}/ref`, message: `unknown data source "${ds.ref}"` });
+        continue;
+      }
+      if (mode === "sample") {
+        data[ds.id] = source.source.sample;
+        continue;
+      }
+      try {
+        data[ds.id] = await source.fetch({ user, params: paramsPerSource[i]! });
+      } catch (err) {
+        issues.push({ level: "error", path: `/dataSources/${i}`, message: `data source "${ds.id}" failed: ${(err as Error).message}` });
+      }
+    }
+    return data;
+  }
+
+  /** Resolves one screen against `scope` + `params`; the snapshot is absent when it has errors. */
+  async function buildScreen(
+    ctx: { definition: WidgetDefinition; version: number; user: User; scope: Record<string, unknown>; nowMs: number },
+    screenId: string,
+    params: ScreenParams,
+  ): Promise<{ snapshot?: ScreenSnapshot; issues: ValidationIssue[] }> {
+    const { definition, version, user, scope, nowMs } = ctx;
+    // Own keys only: `screenId` comes from the client, and inherited members (`constructor`) are truthy.
+    const authored = Object.hasOwn(definition.screens ?? {}, screenId) ? definition.screens![screenId] : undefined;
+    if (!authored) return { issues: [{ level: "error", screen: screenId, path: `/screens/${screenId}`, message: `no screen "${screenId}"` }] };
+    const base = `/screens/${screenId}`;
+    const found: ValidationIssue[] = [];
+    // `params` sits at the scope root, so both `params.id` and `$$.params.id` work.
+    const resolve = createBindingResolver(createEvaluator(user.locale, user.timeZone), { ...scope, params }, found);
+    const layout = (await resolve(authored, base)) as { title?: string; root: ScreenSnapshot["root"]; background?: ScreenSnapshot["background"] };
+    found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition)));
+    const issues = found.map((i) => ({ ...i, screen: screenId }));
+    if (hasError(issues)) return { issues };
+    const { title, root, background } = layout;
+    return {
+      issues,
+      snapshot: {
+        schemaVersion: SCHEMA_VERSION,
+        definitionId: definition.id,
+        version,
+        screen: screenId,
+        params,
+        ...(title !== undefined && { title }),
+        generatedAt: iso(nowMs),
+        hash: createHash("sha256").update(canonicalJson({ title, root, background })).digest("hex"),
+        root,
+        ...(background !== undefined && { background }),
+      },
+    };
+  }
+
+  return {
+    async resolve({ definition, version, user, data: mode, screens }: ResolveRequest): Promise<ResolveResult> {
+      const nowMs = clock.now();
+      const now = iso(nowMs);
+      const issues: ValidationIssue[] = [];
+      const data = await loadData(definition, user, mode, now, issues);
+      const scope = { ...data, user, now };
+      const result: ResolveResult = { snapshots: {}, screens: {}, issues, scope };
+      // A failed source must not turn into a snapshot full of blanks: keep whatever was stored before.
+      if (hasError(issues)) return result;
+
+      const screenIds = screenIdsOf(definition);
+      const evaluate = createEvaluator(user.locale, user.timeZone);
+      for (const family of FAMILIES) {
+        const authored = definition.families[family];
+        if (!authored) continue;
+        const base = `/families/${family}`;
+        const familyIssues: ValidationIssue[] = [];
+        const resolve = createBindingResolver(evaluate, scope, familyIssues);
+        const layout = (await resolve(authored, base)) as { root: Snapshot["root"]; background?: Snapshot["background"]; fullBleed?: boolean };
+        // Expression failures drop props, which would also trip the schema; the binding issue comes first.
+        familyIssues.push(...validateResolvedLayout(family, layout, screenIds));
+        const tagged = familyIssues.map((i) => ({ ...i, family }));
+        issues.push(...tagged);
+        if (hasError(tagged)) continue;
+
+        const { root, background, fullBleed } = layout;
+        result.snapshots[family] = {
+          schemaVersion: SCHEMA_VERSION,
+          definitionId: definition.id,
+          version,
+          family,
+          generatedAt: now,
+          hash: createHash("sha256").update(canonicalJson({ root, background, fullBleed })).digest("hex"),
+          root,
+          ...(background !== undefined && { background }),
+          ...(fullBleed !== undefined && { fullBleed }),
+          nextRefresh: iso(nowMs + definition.refresh.fallbackIntervalMinutes * 60_000),
+        };
+      }
+
+      if (screens) {
+        // Params: the caller's override, else the first `open` that targets the screen (small, medium, large), else {}.
+        const opened = firstOpens(FAMILIES.map((f) => result.snapshots[f]?.root));
+        for (const id of screenIds) {
+          if (!opened.has(id) && Object.values(result.snapshots).length > 0) {
+            issues.push({ level: "warning", screen: id, path: `/screens/${id}`, message: `no widget opens screen "${id}"` });
+          }
+          const params = screens.params?.[id] ?? opened.get(id) ?? {};
+          const built = await buildScreen({ definition, version, user, scope, nowMs }, id, params);
+          issues.push(...built.issues);
+          if (built.snapshot) result.screens[id] = built.snapshot;
+        }
+      }
+      return result;
+    },
+
+    /** Resolves one screen with `params` in scope (the device endpoint; also used by tests). */
+    async resolveScreen(
+      req: { definition: WidgetDefinition; version: number; user: User; data: DataMode; screen: string; params: ScreenParams },
+    ): Promise<{ snapshot?: ScreenSnapshot; issues: ValidationIssue[] }> {
+      const nowMs = clock.now();
+      const issues: ValidationIssue[] = [];
+      const data = await loadData(req.definition, req.user, req.data, iso(nowMs), issues);
+      if (hasError(issues)) return { issues };
+      const scope = { ...data, user: req.user, now: iso(nowMs) };
+      return buildScreen({ definition: req.definition, version: req.version, user: req.user, scope, nowMs }, req.screen, req.params);
+    },
+
+    /** Subscription keys this definition listens to for `user` (the index behind webhook fan-out). */
+    async subscriptionKeys(definition: WidgetDefinition, user: User): Promise<string[]> {
+      const params = await resolveParams(definition, user, iso(clock.now()), []);
+      return definition.dataSources.flatMap((ds, i) => sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? []);
+    },
+  };
+}
+
+export type Resolver = ReturnType<typeof createResolver>;

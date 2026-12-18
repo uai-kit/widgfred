@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "wd_fixture_bookings",
+  "version": 1,
+  "family": "systemMedium",
+  "generatedAt": "2026-12-18T09:30:00.000Z",
+  "hash": "fixture",
+  "nextRefresh": "2026-12-18T10:30:00.000Z",
+  "background": { "light": "#FFFFFF", "dark": "#1C1C1E" },
+  "root": {
+    "type": "HStack", "spacing": 16,
+    "children": [
+      { "type": "VStack", "align": "leading", "spacing": 2,
+        "frame": { "maxHeight": "infinity", "alignment": "topLeading" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "bed", "size": 13, "color": "accent", "accentable": true },
+            { "type": "Text", "text": "Bookings today", "font": "caption", "weight": "semibold", "color": "secondary" }
+          ]},
+          { "type": "Text", "text": "12", "font": 44, "weight": "bold", "design": "rounded",
+            "contentTransition": "numericText", "privacy": true, "minScale": 0.6, "lineLimit": 1 },
+          { "type": "Spacer" },
+          { "type": "Text", "text": "7 in · 5 out", "font": "caption", "color": "secondary" },
+          { "type": "Text", "text": "Hotel Mirador", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+        ]
+      },
+      { "type": "Chart", "chart": "bar", "color": "accent", "showAxis": true,
+        "data": [
+          { "x": "08", "y": 1 }, { "x": "09", "y": 3 }, { "x": "10", "y": 2 }, { "x": "11", "y": 4 },
+          { "x": "12", "y": 1 }, { "x": "13", "y": 0 }, { "x": "14", "y": 1 }
+        ],
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+    ]
+  }
+}

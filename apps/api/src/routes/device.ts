@@ -1,0 +1,133 @@
+import { Hono } from "hono";
+import { FAMILIES, type Family } from "@widgfred/schema";
+import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
+import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
+import type { Services } from "../services/index.ts";
+import { iso } from "../types.ts";
+
+const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+
+function parseFamily(v: unknown): Family {
+  if (!FAMILIES.includes(v as Family)) throw new HttpError(400, "invalid_family", `family must be one of ${FAMILIES.join(", ")}`);
+  return v as Family;
+}
+
+/** ETag comparison per RFC 9110: a list of tags, weak prefix ignored, `*` matches anything. */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(",").map((t) => t.trim().replace(/^W\//, "")).some((t) => t === etag || t === "*");
+}
+
+export function deviceRoutes(s: Services) {
+  const app = new Hono<{ Variables: { device: DeviceRow } }>();
+
+  // Pairing is the only unauthenticated device call: the one-time code is the credential.
+  app.post("/pair", async (c) => {
+    const b = await readJson(c);
+    const result = s.devices.pair({
+      code: str(b.code), name: str(b.name, "iPhone"), model: str(b.model), osVersion: str(b.osVersion),
+      appVersion: str(b.appVersion), locale: str(b.locale, "en-US"), timeZone: str(b.timeZone, "UTC"),
+    });
+    return c.json(result, 201);
+  });
+
+  app.use("*", async (c, next) => {
+    const token = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
+    const device = token ? s.devices.authenticate(token) : undefined;
+    // The app reacts to this code by wiping its cache and returning to pairing.
+    if (!device) return c.json({ error: "revoked", message: "this device is unknown or was revoked" }, 401);
+    c.set("device", device);
+    await next();
+  });
+
+  app.get("/me", (c) => {
+    const d = c.get("device");
+    return c.json({ deviceId: d.id, userId: d.userId, name: d.name, pairedAt: d.pairedAt });
+  });
+
+  app.post("/tokens", async (c) => {
+    const b = await readJson(c);
+    if (b.kind !== "widget" && b.kind !== "apns") throw new HttpError(400, "invalid_request", 'kind must be "widget" or "apns"');
+    if (b.environment !== "sandbox" && b.environment !== "production") {
+      throw new HttpError(400, "invalid_request", 'environment must be "sandbox" or "production"');
+    }
+    if (typeof b.token !== "string" || !b.token) throw new HttpError(400, "invalid_request", "token is required");
+    s.db.upsertPushToken(
+      { deviceId: c.get("device").id, kind: b.kind as PushKind, token: b.token, environment: b.environment as PushEnvironment },
+      iso(s.clock.now()),
+    );
+    return c.body(null, 204);
+  });
+
+  app.delete("/", (c) => {
+    s.devices.revokeByDevice(c.get("device").id);
+    return c.body(null, 204);
+  });
+
+  app.get("/definitions", (c) =>
+    c.json(
+      s.db.listPublished(c.get("device").userId).map(({ definitionId, version, content }) => ({
+        id: definitionId,
+        name: content.name,
+        ...(content.description !== undefined && { description: content.description }),
+        version,
+        families: FAMILIES.filter((f) => content.families[f]),
+      })),
+    ),
+  );
+
+  app.post("/instances", async (c) => {
+    const b = await readJson(c);
+    const family = parseFamily(b.family);
+    const device = c.get("device");
+    const published = typeof b.definitionId === "string" ? s.db.getPublished(b.definitionId) : undefined;
+    if (!published || published.userId !== device.userId || !published.content.families[family]) throw notFound("definition");
+    s.db.upsertInstance(device.id, published.definitionId, family, iso(s.clock.now()));
+    return c.body(null, 204);
+  });
+
+  app.get("/snapshots/:definitionId", async (c) => {
+    const device = c.get("device");
+    const definitionId = c.req.param("definitionId");
+    const family = parseFamily(c.req.query("family"));
+    const snapshot = await s.snapshots.forDevice(device, definitionId, family);
+    if (!snapshot) throw notFound("snapshot");
+
+    // Asking for a snapshot is how WidgetKit tells us the widget exists: register the instance implicitly.
+    s.db.upsertInstance(device.id, definitionId, family, iso(s.clock.now()));
+    const etag = `"${snapshot.hash}"`;
+    const log = { deviceId: device.id, definitionId, family, detail: { hash: snapshot.hash, version: snapshot.version } };
+    if (etagMatches(c.req.header("if-none-match"), etag)) {
+      s.events.record("snapshot.not_modified", log);
+      return c.body(null, 304, { ETag: etag });
+    }
+    s.events.record("snapshot.fetched", log);
+    return c.json(snapshot, 200, { ETag: etag });
+  });
+
+  app.get("/screens/:definitionId/:screen", async (c) => {
+    const device = c.get("device");
+    const definitionId = c.req.param("definitionId");
+    const screen = c.req.param("screen");
+    const published = s.db.getPublished(definitionId);
+    if (!published || published.userId !== device.userId || !Object.hasOwn(published.content.screens ?? {}, screen)) throw notFound("screen");
+
+    let params: unknown = {};
+    const raw = c.req.query("params");
+    if (raw !== undefined) {
+      try {
+        params = JSON.parse(raw);
+      } catch {
+        params = undefined;
+      }
+    }
+    if (!isScalarRecord(params)) throw new HttpError(400, "invalid_params", "`params` must be a JSON object of strings, numbers and booleans");
+
+    const snapshot = await s.snapshots.screenForDevice(device, definitionId, screen, params);
+    if (!snapshot) throw notFound("screen");
+    s.events.record("screen.opened", { deviceId: device.id, definitionId, detail: { screen, params } });
+    return c.json(snapshot);
+  });
+
+  return app;
+}
