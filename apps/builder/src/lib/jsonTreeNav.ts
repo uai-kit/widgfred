@@ -11,6 +11,11 @@ export function isObjectList(v: unknown): boolean {
   return Array.isArray(v) && v.length > 0 && v[0] !== null && typeof v[0] === "object" && !Array.isArray(v[0]);
 }
 
+/** A list that can become a list in the layout: a list of objects, not one inside a single item (`items[0].parts`). */
+export function isListablePath(path: string, v: unknown): boolean {
+  return isObjectList(v) && !path.includes("[");
+}
+
 export const childrenOf = (v: object): unknown[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : Object.values(v).slice(0, MAX_KEYS));
 
 export interface Entry {
@@ -100,7 +105,7 @@ export function navigate(rows: readonly TreeRow[], current: string, key: string,
       return row.expandable ? { setOpen: !row.open } : {};
     case "l":
     case "L":
-      return canShowList && isObjectList(row.value) ? { showList: true } : {};
+      return canShowList && isListablePath(row.path, row.value) ? { showList: true } : {};
     default: return {};
   }
 }

@@ -125,9 +125,12 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
 
   // A frame is its own box: padding goes inside it, background/clip/opacity outside it.
   const [h, v] = alignmentParts(frame.alignment);
-  // As in SwiftUI, a stack holding a Spacer is flexible along its axis, so it fills the frame instead of hugging its content.
-  const spacerInside = (node.type === "HStack" || node.type === "VStack") && node.children.some((c) => c?.type === "Spacer" && c.hidden !== true);
-  const grow: CSSProperties = !spacerInside ? {} : type === "HStack" ? { flex: "1 1 auto" } : type === "VStack" ? { alignSelf: "stretch" } : {};
+  // As in SwiftUI, a stack holding a Spacer (directly or in a nested stack) is flexible along that axis, so it fills
+  // the frame instead of hugging its content. The frame box is a row: `flex` grows the width, `stretch` the height.
+  const grow: CSSProperties = {
+    ...(flexibleAlong(node, "row") ? { flex: "1 1 auto" } : {}),
+    ...(flexibleAlong(node, "column") ? { alignSelf: "stretch" } : {}),
+  };
   return (
     <div
       {...dataProps}
@@ -156,6 +159,14 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
       </div>
     </div>
   );
+}
+
+/** A stack that grows along `axis` because a visible Spacer pushes along it, here or in a nested stack. */
+function flexibleAlong(node: Node, axis: "row" | "column", depth = 0): boolean {
+  if (depth > 8 || !node || node.hidden === true) return false;
+  if (node.type !== "HStack" && node.type !== "VStack" && node.type !== "ZStack") return false;
+  const own = (node.type === "HStack" && axis === "row") || (node.type === "VStack" && axis === "column");
+  return node.children.some((c) => c && c.hidden !== true && ((own && c.type === "Spacer") || flexibleAlong(c, axis, depth + 1)));
 }
 
 /** A shape's own fill wins over the common `background` modifier. */
@@ -213,8 +224,9 @@ function renderContent(node: Node, path: string, axis: Axis, ctx: PreviewContext
     }
     case "Text": {
       // SwiftUI gives the least flexible text its full width first, so in a row a short value ("1525") stays whole and
-      // the long title next to it truncates. Approximation: short text in a row doesn't shrink.
-      const shrink = axis === "row" ? { flexShrink: String(node.text ?? "").length <= 12 ? 0 : 1 } : {};
+      // the long title next to it truncates. Approximation: short text in a row shrinks very little, so a longer
+      // neighbour gives way first, yet a row of short labels can still compress to fit.
+      const shrink = axis === "row" ? { flexShrink: String(node.text ?? "").length <= 12 ? 0.02 : 1 } : {};
       return [<TextContent node={node} />, { ...textStyle(node, mode), ...shrink }];
     }
     case "Icon": {

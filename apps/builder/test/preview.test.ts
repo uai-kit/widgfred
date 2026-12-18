@@ -137,6 +137,14 @@ describe("a framed stack with a Spacer fills its frame (as in SwiftUI)", () => {
     const col = { type: "VStack", frame: { maxHeight: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer" }] } as unknown as Node;
     expect(innerOf(render(col))).toMatch(/align-self:stretch/);
   });
+  it("flexibility comes up from a nested stack holding a Spacer", () => {
+    const col = { type: "VStack", frame: { maxWidth: "infinity" }, children: [{ type: "HStack", children: [{ type: "Text", text: "a" }, { type: "Spacer" }] }] } as unknown as Node;
+    expect(innerOf(render(col))).toMatch(/flex:1 1 auto/);
+  });
+  it("a hidden Spacer doesn't count", () => {
+    const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer", hidden: true }] } as unknown as Node;
+    expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
+  });
   it("a stack without a Spacer keeps its content size", () => {
     const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }] } as unknown as Node;
     expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
@@ -146,8 +154,11 @@ describe("a framed stack with a Spacer fills its frame (as in SwiftUI)", () => {
 describe("in a row, short text keeps its width and long text truncates first (as in SwiftUI)", () => {
   const render = (node: Node) => renderToString(createElement(NodeView, { node, path: "/r", axis: "row" }));
   const shrinkOf = (text: string) => Number(render({ type: "Text", text, lineLimit: 1 } as unknown as Node).match(/flex-shrink:(\d+(?:\.\d+)?)/)?.[1] ?? 1);
-  it("a short value never shrinks; a long title does", () => {
-    expect(shrinkOf("1525")).toBe(0);
+  it("a short value barely shrinks next to a long title, but short labels alone can still compress", () => {
+    expect(shrinkOf("1525")).toBeGreaterThan(0); // never 0: a row of short labels must still fit, as in SwiftUI
+    expect(shrinkOf("1525")).toBeLessThanOrEqual(0.05);
+    expect(shrinkOf("123456789012")).toBeLessThanOrEqual(0.05);
+    expect(shrinkOf("1234567890123")).toBe(1);
     expect(shrinkOf("Bill C-22's passage is a generational mistake")).toBe(1);
   });
 });

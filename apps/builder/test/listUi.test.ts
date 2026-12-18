@@ -124,13 +124,15 @@ describe("ListModal", () => {
 });
 
 describe("Show as list in the data tree", () => {
-  const value = { items: [{ title: "a", n: 1 }, { title: "b", n: 2 }], tags: ["x", "y"], name: "n", nested: { more: [{ q: 1 }] } };
+  const value = { items: [{ title: "a", n: 1, parts: [{ p: 1 }] }, { title: "b", n: 2 }], tags: ["x", "y"], name: "n", nested: { more: [{ q: 1 }] } };
   const tree = (props: Record<string, unknown> = {}) => html(createElement(JsonTree, { value, rootPath: "res", openDepth: 3, onShowList: () => {}, ...props } as any));
   const buttons = (out: string) => out.match(/<button[^>]*class="jt-list-btn"[^>]*>/g) ?? [];
 
   it("adds the button to lists of objects only", () => {
     const out = tree();
-    expect(buttons(out)).toHaveLength(2); // res.items and res.nested.more; not the list of strings, not a plain field
+    expect(buttons(out)).toHaveLength(2); // res.items and res.nested.more; not the list of strings, not a plain field,
+    // and not res.items[0].parts: a list inside one item only exists per item (use it from a list inside the row)
+    expect(out).not.toMatch(/data-show-list="res\.items\[0\]\.parts"/);
     expect(out).toContain("Show as list");
   });
   it("is absent without the callback", () => {
@@ -150,10 +152,10 @@ describe("Show as list in the data tree", () => {
   it("announces the L shortcut on the rows that can use it", () => {
     const out = tree();
     const rows = out.match(/<div[^>]*role="treeitem"[^>]*>/g) ?? [];
-    const described = rows.filter((r) => r.includes("aria-description"));
+    // In the accessible name (aria-description is not announced reliably everywhere).
+    const described = rows.filter((r) => /aria-label="[^"]*Press L to show this list in your layout/.test(r));
     expect(described).toHaveLength(2);
-    expect(described[0]).toContain("Press L to show this list in your layout");
-    expect(rows.find((r) => r.includes('data-path="res.tags"'))).not.toContain("aria-description");
+    expect(rows.find((r) => r.includes('data-path="res.tags"'))).not.toContain("Press L");
   });
   it("works in a read-only (not copyable) tree too", () => {
     const out = tree({ copyable: false });
@@ -187,6 +189,7 @@ describe("Repeat call-to-action in the property panel", () => {
     expect(out).toContain("Repeats for each item in result.data.items (max 5)");
     expect(out.indexOf("Repeats for each item")).toBeLessThan(out.indexOf("Layout"));
     expect(out).not.toContain("Repeat for each item in a list");
+    expect(out).toMatch(/<details[^>]*class="repeat-box is-set"[^>]*open/); // a set repeat opens ready to edit, as before
   });
   it("is not offered on things that can't repeat", () => {
     expect(panel({ type: "Text", text: "x" })).not.toContain("Repeat");

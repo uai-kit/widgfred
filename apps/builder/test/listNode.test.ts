@@ -185,6 +185,9 @@ describe("where the list goes", () => {
     expect(insertNear(padded, ROOT, { type: "Divider" })!.path).toEqual([...ROOT, "children", 1]);
     const onlySpacer = defOf({ type: "VStack", children: [{ type: "Spacer" }] });
     expect(insertionPoint(onlySpacer, ROOT)).toEqual({ parent: ROOT, index: 0 });
+    // A Spacer in the middle is kept where it is: only trailing ones count.
+    const middle = defOf({ type: "VStack", children: [{ type: "Text", text: "a" }, { type: "Spacer" }, { type: "Text", text: "b" }] });
+    expect(insertionPoint(middle, ROOT)).toEqual({ parent: ROOT, index: undefined });
   });
   it("listAnchor: the selected container, else the root when it is a container, else nowhere", () => {
     expect(listAnchor(def, [...ROOT, "children", 1], ROOT)).toEqual([...ROOT, "children", 1]);

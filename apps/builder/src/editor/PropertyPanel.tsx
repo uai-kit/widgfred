@@ -32,7 +32,7 @@ export function PropertyPanel({ node, path, scope, screens = [], onSet }: Props)
   );
   return (
     <div className="props">
-      {REPEATABLE.includes(type) && <RepeatBox type={type} repeat={node.repeat} scope={scope} onChange={(v) => onSet("repeat", v)} />}
+      {REPEATABLE.includes(type) && <RepeatBox key={JSON.stringify(path)} type={type} repeat={node.repeat} scope={scope} onChange={(v) => onSet("repeat", v)} />}
       {content.length > 0 && <Section title="Content">{content.map(field)}</Section>}
       {style.length > 0 && <Section title="Style">{style.map(field)}</Section>}
       <Section title="Layout">
@@ -65,8 +65,9 @@ const KIND_NAME: Record<string, string> = { VStack: "column", HStack: "row", Scr
  * editor keeps focus while the first list is being typed.
  */
 function RepeatBox({ type, repeat, scope, onChange }: { type: string; repeat: unknown; scope: ScopeField[]; onChange: (v: Repeat | undefined) => void }) {
-  const [open, setOpen] = useState(false);
   const rep = repeat && typeof repeat === "object" && !Array.isArray(repeat) ? (repeat as { items?: unknown; limit?: unknown }) : undefined;
+  // Keyed by the selected layer: a layer that already repeats opens ready to edit; one that doesn't starts closed.
+  const [open, setOpen] = useState(rep !== undefined);
   return (
     <details className={`repeat-box${rep ? " is-set" : ""}`} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>

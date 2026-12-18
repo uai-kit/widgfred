@@ -9,7 +9,7 @@ import { ChevronDown, ChevronRight, List } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { bindingOf } from "../lib/httpSource.ts";
 import {
-  childrenOf, entriesOf, initialOpen, isContainer, isObjectList, MAX_ITEMS, MAX_KEYS, navigate, visibleRows,
+  childrenOf, entriesOf, initialOpen, isContainer, isListablePath, isObjectList, MAX_ITEMS, MAX_KEYS, navigate, visibleRows,
 } from "../lib/jsonTreeNav.ts";
 import { copyToClipboard } from "../ui/clipboard.ts";
 
@@ -68,14 +68,14 @@ function Node({ label, path, value, depth, open, active, copyable, showList }: N
   const binding = bindingOf(path);
   const text = container ? summary : preview(value);
   const acts = copyable || expandable;
-  const listable = showList && isObjectList(value);
+  const listable = showList && isListablePath(path, value);
+  const listHint = listable ? ". Press L to show this list in your layout" : "";
 
   return (
     <div
       className="jt-item" role="treeitem" data-path={path} tabIndex={path === active ? 0 : -1}
       aria-level={depth + 1} aria-expanded={expandable ? isOpen : undefined}
-      aria-label={copyable ? `${label}: ${text}. Copy ${binding}` : `${label}: ${text}`}
-      aria-description={listable ? "Press L to show this list in your layout" : undefined}
+      aria-label={(copyable ? `${label}: ${text}. Copy ${binding}` : `${label}: ${text}`) + listHint}
       title={copyable ? `Copy ${binding}` : undefined}
     >
       <div className={`jt-row${acts ? " jt-row-act" : ""}`}>
@@ -87,7 +87,7 @@ function Node({ label, path, value, depth, open, active, copyable, showList }: N
           ? <span className="jt-sum">{summary}</span>
           : <span className={`jt-val jt-${kind}`}>{preview(value)}</span>}
         {listable && (
-          <button type="button" className="jt-list-btn" tabIndex={-1} aria-hidden="true" data-show-list={path}>
+          <button type="button" className="jt-list-btn" tabIndex={-1} aria-hidden="true" data-show-list={path} onMouseDown={(e) => e.preventDefault()}>
             <List size={11} /> Show as list
           </button>
         )}
