@@ -81,6 +81,10 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
     flexH ||= frame?.height === undefined;
   } else if (isBar) {
     flexW ||= frame?.width === undefined;
+  } else if (type === "HStack" || type === "VStack" || type === "ZStack") {
+    // As in SwiftUI, a stack holding a Spacer (here or in a nested stack) grows along that axis in its parent too.
+    flexW ||= frame?.width === undefined && flexibleAlong(node, "row");
+    flexH ||= frame?.height === undefined && flexibleAlong(node, "column");
   } else if (type === "ScrollView") {
     // A scroll view takes all the room it is given and scrolls inside it.
     flexW = true;
@@ -166,6 +170,7 @@ function flexibleAlong(node: Node, axis: "row" | "column", depth = 0): boolean {
   if (depth > 8 || !node || node.hidden === true) return false;
   if (node.type !== "HStack" && node.type !== "VStack" && node.type !== "ZStack") return false;
   const own = (node.type === "HStack" && axis === "row") || (node.type === "VStack" && axis === "column");
+  if (!Array.isArray(node.children)) return false;
   return node.children.some((c) => c && c.hidden !== true && ((own && c.type === "Spacer") || flexibleAlong(c, axis, depth + 1)));
 }
 

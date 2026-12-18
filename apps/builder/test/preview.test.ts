@@ -145,6 +145,14 @@ describe("a framed stack with a Spacer fills its frame (as in SwiftUI)", () => {
     const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }, { type: "Spacer", hidden: true }] } as unknown as Node;
     expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
   });
+  it("an unframed stack holding a Spacer also grows in its parent, so the Spacer pushes", () => {
+    const row = { type: "HStack", children: [{ type: "Text", text: "a" }, { type: "Spacer" }, { type: "Text", text: "1" }] } as unknown as Node;
+    expect(render(row)).toMatch(/^<div data-path="\/r"[^>]*style="[^"]*align-self:stretch/); // column parent: stretch across
+  });
+  it("a stack with missing children doesn't crash the preview", () => {
+    expect(() => render({ type: "VStack", frame: { maxWidth: "infinity" } } as unknown as Node)).not.toThrow();
+    expect(() => render({ type: "HStack" } as unknown as Node)).not.toThrow();
+  });
   it("a stack without a Spacer keeps its content size", () => {
     const row = { type: "HStack", frame: { maxWidth: "infinity" }, children: [{ type: "Text", text: "a" }] } as unknown as Node;
     expect(innerOf(render(row))).not.toMatch(/flex:1 1 auto/);
