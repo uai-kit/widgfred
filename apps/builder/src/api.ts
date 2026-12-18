@@ -1,5 +1,5 @@
 // Typed client for the builder endpoints in docs/api.md. All URLs are relative: Vite proxies /v1 to the API.
-import type { Family, ScreenSnapshot, Snapshot, ValidationIssue, WidgetDefinition } from "@widgfred/schema";
+import type { Family, HttpRequest, ScreenSnapshot, Snapshot, ValidationIssue, WidgetDefinition } from "@widgfred/schema";
 import type { EventLogEntry } from "./lib/events.ts";
 
 export type { EventLogEntry } from "./lib/events.ts";
@@ -25,6 +25,27 @@ export interface SourceInfo {
   schema: unknown;
   sample: unknown;
 }
+
+/** A server-side secret a web API source may reference as `{{ secrets.NAME }}`. Never carries the value. */
+export interface SecretInfo {
+  name: string;
+  /** Hosts the secret may be sent to. */
+  hosts: string[];
+}
+
+export type SourceTestResult =
+  | {
+      ok: true;
+      status: number;
+      durationMs: number;
+      /** Parsed response, redacted. */
+      body: unknown;
+      bytes: number;
+      /** Result after `transform`. */
+      output: unknown;
+      issues: ValidationIssue[];
+    }
+  | { ok: false; issues: ValidationIssue[] };
 
 export interface DefinitionSummary {
   id: string;
@@ -106,6 +127,10 @@ const enc = encodeURIComponent;
 
 export const api = {
   sources: () => request<SourceInfo[]>("GET", "/v1/builder/sources"),
+  secrets: () => request<SecretInfo[]>("GET", "/v1/builder/secrets"),
+  /** Makes the request on the server. Rejects with ApiError(400) when `http` fails the schema. */
+  testSource: (body: { id?: string; http: HttpRequest }, signal?: AbortSignal) =>
+    request<SourceTestResult>("POST", "/v1/builder/sources/test", body, signal),
   templates: () => request<WidgetDefinition[]>("GET", "/v1/builder/templates"),
 
   listDefinitions: () => request<DefinitionSummary[]>("GET", "/v1/builder/definitions"),

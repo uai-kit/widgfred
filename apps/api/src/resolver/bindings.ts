@@ -67,9 +67,9 @@ function toExpressionError(err: unknown): ExpressionError {
   return new ExpressionError(e.message ?? String(err));
 }
 
-type Part = { text: string } | { expression: string };
+export type Part = { text: string } | { expression: string };
 
-function splitTemplate(value: string): Part[] {
+export function splitTemplate(value: string): Part[] {
   const parts: Part[] = [];
   let last = 0;
   for (const m of value.matchAll(/\{\{([\s\S]+?)\}\}/g)) {
@@ -81,7 +81,7 @@ function splitTemplate(value: string): Part[] {
   return parts;
 }
 
-function stringify(v: unknown): string {
+export function stringify(v: unknown): string {
   if (v === undefined || v === null) return "";
   return typeof v === "object" ? JSON.stringify(v) : String(v);
 }

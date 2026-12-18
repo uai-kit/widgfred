@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_hn_reader",
+  "name": "Hacker News",
+  "description": "The Hacker News front page as a list; tap a story for its details in the app.",
+  "dataSources": [
+    {
+      "id": "hn",
+      "http": {
+        "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=20",
+        "transform": "( $clean := function($s) { $s ? $substring($trim($replace($replace($replace($replace($replace($replace($replace($replace($s, /<p>/, \"\\n\\n\"), /<[^>]+>/, \"\"), \"&#x27;\", \"'\"), \"&quot;\", \"\\\"\"), \"&gt;\", \">\"), \"&lt;\", \"<\"), \"&#x2F;\", \"/\"), \"&amp;\", \"&\")), 0, 800) : \"\" }; { \"items\": hits.{ \"id\": objectID, \"title\": title, \"points\": points, \"comments\": num_comments, \"author\": author, \"host\": url ? $replace($match(url, /^https?:\\/\\/([^\\/?#:]+)/).groups[0], /^www\\./, \"\") : \"\", \"createdAt\": created_at, \"text\": $clean(story_text) } } )"
+      },
+      "sample": {"hits":[{"objectID":"50924121","title":"Internet Friends","url":"https://xkcd.com/3338/","points":2972,"num_comments":602,"author":"bergie","created_at":"2026-12-16T18:53:47Z","story_text":"Related: <i>Reflections on xkcd&#x27;s “Internet Friends”</i> - <a href=\"https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50931374\">https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50931374</a>"},{"objectID":"50925154","title":"Own Your Phone","url":"https://www.ownyourphone.org/","points":1848,"num_comments":525,"author":"todsacerdoti","created_at":"2026-12-16T19:58:25Z"},{"objectID":"50936183","title":"Bill C-22's passage is a generational mistake","url":"https://openmedia.org/press/item/bill-c-22s-passage-is-a-generational-mistake","points":1525,"num_comments":424,"author":"laurex","created_at":"2026-12-17T14:24:52Z","story_text":"See also <a href=\"https:&#x2F;&#x2F;www.michaelgeist.ca&#x2F;2026&#x2F;12&#x2F;lawful-access-vs-cyber-security-how-bill-c-22-creates-the-data-target-the-governments-own-threat-assessment-warns-about&#x2F;\" rel=\"nofollow\">https:&#x2F;&#x2F;www.michaelgeist.ca&#x2F;2026&#x2F;12&#x2F;lawful-access-vs-cyber-s...</a><p>Related ongoing threads:<p><i>Tell HN: Canada just passed privacy-destroying Bill C-22, companies are leaving</i> - <a href=\"https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50927980\">https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50927980</a><p><i>Windscribe Is Leaving Canada</i> - <a href=\"https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50926931\">https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=50926931</a>"},{"objectID":"50940325","title":"Mistral 5 Nano and Flash","url":"https://mistral.ai/news/mistral-5/","points":1431,"num_comments":352,"author":"terramex","created_at":"2026-12-17T18:33:57Z"},{"objectID":"50936753","title":"Goodbye Electron: Native desktop and web on Rune","url":"https://opencode.ai/changelog/v2.6.0","points":953,"num_comments":553,"author":"wondersky","created_at":"2026-12-17T15:01:06Z"},{"objectID":"50936177","title":"Ask HN: Google disabled my company's billing mail out of the blue","points":720,"num_comments":291,"author":"natezwe","created_at":"2026-12-17T14:24:41Z","story_text":"Hey,<p>Long time lurker here.<p>I simply don&#x27;t know where to ask for advice.\nMy company&#x27;s billing email, where ALL subscriptions and bills land, got disabled out of the blue by google. I can&#x27;t login because of the broken SMS loop so I can&#x27;t appeal. Called google one from my recovery email and it didn&#x27;t work. Already filed a BBB complaint but they give me copy paste answers to use the recovery tool.<p>I cannot access multiple accounts that I accessed through oauth (foolish, I know, but I never expected a ban), can&#x27;t cancel some very expensive subscription and can&#x27;t receive any bills per mail.<p>This account was subscribed to Gemini (google one or whatever they call it).<p>Words can&#x27;t describe in how difficult of a spot I&#x27;m now in. There are multiple accounts I can&#x27;t reach, with subscriptions that keep charging me, etc.<p>Does anyone have any advice? I&#x27;m honestly baffled that this is even possible and that this is still happening even after the recent high profile case on X<p>Is google taking any measures to prevent this from happening to people? Why is it linked to Gemini accounts?<p>Edit: before you ask me why I used a standart account for business; I was broke when I started this. I have workspace accounts for everything else now, but kept this out of handyness"},{"objectID":"50930817","title":"Unshredding the Epstein Files","url":"https://thijs.net/posts/epstein-files-unshredded","points":718,"num_comments":258,"author":"dvrp","created_at":"2026-12-17T04:44:07Z","story_text":"<a href=\"https:&#x2F;&#x2F;jmail.world&#x2F;jshred\" rel=\"nofollow\">https:&#x2F;&#x2F;jmail.world&#x2F;jshred</a>"},{"objectID":"50938868","title":"Claude Conjectures","url":"https://www.anthropic.com/conjectures","points":611,"num_comments":358,"author":"acossta","created_at":"2026-12-17T17:05:34Z"},{"objectID":"50928360","title":"Google Search now forcing login after 30 results","url":"https://www.seroundtable.com/google-search-login-30-results-42783.html","points":509,"num_comments":293,"author":"ihuman","created_at":"2026-12-17T00:17:40Z"},{"objectID":"50939439","title":"1Password autofill leaked name, email and partial card numbers","url":"https://www.terra.security/blog/1leak-1password-autofill-leak","points":491,"num_comments":244,"author":"mkmk","created_at":"2026-12-17T17:43:42Z"},{"objectID":"50947153","title":"The Hacker News community in your city","url":"https://meet.hn","points":476,"num_comments":155,"author":"so-cal-schemer","created_at":"2026-12-18T04:55:30Z","story_text":"Previously: <i>Show HN: Meet.hn – Meet the Hacker News community in your city</i> - <a href=\"https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=41539125\">https:&#x2F;&#x2F;news.ycombinator.com&#x2F;item?id=41539125</a> - Sept 2024 (372 comments)"},{"objectID":"50934614","title":"UK House of Lords to be scrapped in Burnham's 10-year plan","url":"https://www.bbc.co.uk/news/live/c6n4e8gd77yrt","points":392,"num_comments":452,"author":"hcaz","created_at":"2026-12-17T12:12:01Z"},{"objectID":"50942394","title":"Keycloak authentication bypass/account takeover vulnerability","url":"https://nvd.nist.gov/vuln/detail/cve-2026-127227","points":391,"num_comments":119,"author":"mahmoudimus","created_at":"2026-12-17T20:44:55Z","story_text":"<a href=\"https:&#x2F;&#x2F;cert.europa.eu&#x2F;publications&#x2F;security-advisories&#x2F;2026-029\" rel=\"nofollow\">https:&#x2F;&#x2F;cert.europa.eu&#x2F;publications&#x2F;security-advisories&#x2F;2026...</a>"},{"objectID":"50942178","title":"Magnolia, a free post-quantum CA operated in Europe","url":"https://blog.magnolia-ca.eu/hello/","points":387,"num_comments":48,"author":"toomuchtodo","created_at":"2026-12-17T20:30:57Z"},{"objectID":"50931799","title":"Gmail \"Send as\" for third-party accounts is staying","url":"https://support.google.com/mail/answer/17101213?hl=en","points":338,"num_comments":146,"author":"nreece","created_at":"2026-12-17T06:42:36Z"},{"objectID":"50947421","title":"NoModem – LTE on a $5 ESP32-S3: no modem chip, no SIM card","url":"https://github.com/jonathanmuller/NoModem","points":305,"num_comments":82,"author":"goodburb","created_at":"2026-12-18T05:40:48Z"},{"objectID":"50926093","title":"Evolving a Coding Font for Astigmatism","url":"https://healeycodes.com/evolving-a-coding-font-for-astigmatism","points":251,"num_comments":66,"author":"evakhoury","created_at":"2026-12-16T21:03:11Z"},{"objectID":"50944080","title":"Pangram Bounty Claimed","url":"https://www.pangram.com/blog/false-positive-bounty-update-2026","points":236,"num_comments":182,"author":"Philpax","created_at":"2026-12-17T22:46:08Z"},{"objectID":"50935913","title":"BX3D Engine for NES","url":"https://www.bxfoundry.com/bx3d/","points":202,"num_comments":32,"author":"npongratz","created_at":"2026-12-17T14:05:39Z","story_text":"<a href=\"https:&#x2F;&#x2F;x.com&#x2F;benjedwards&#x2F;status&#x2F;2133306912720486587\" rel=\"nofollow\">https:&#x2F;&#x2F;x.com&#x2F;benjedwards&#x2F;status&#x2F;2133306912720486587</a>"},{"objectID":"50945279","title":"Mathocalypse Tracker","url":"https://defensesindepth.bio/mathocalypse-tracker/","points":171,"num_comments":130,"author":"frozenseven","created_at":"2026-12-18T00:33:39Z"}]}
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 30 },
+  "families": {
+    "systemMedium": {
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 6,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "newspaper", "size": 12, "color": "orange", "accentable": true },
+            { "type": "Text", "text": "Hacker News", "font": "caption", "weight": "semibold", "color": "orange" }
+          ]},
+          { "type": "VStack", "align": "leading", "spacing": 6,
+            "repeat": { "items": "{{ hn.items }}", "as": "item", "limit": 3 },
+            "children": [
+              { "type": "HStack", "spacing": 6,
+                "open": { "screen": "story", "params": { "id": "{{ item.id }}" } },
+                "children": [
+                  { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "medium", "lineLimit": 1 },
+                  { "type": "Spacer", "minLength": 4 },
+                  { "type": "Text", "text": "{{ $compact(item.points) & ' pts' }}", "font": "caption2", "color": "secondary", "monospacedDigit": true }
+                ]
+              }
+            ]
+          },
+          { "type": "Spacer", "minLength": 0 }
+        ]
+      }
+    },
+    "systemLarge": {
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 10,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "newspaper", "size": 13, "color": "orange", "accentable": true },
+            { "type": "Text", "text": "Hacker News", "font": "footnote", "weight": "semibold", "color": "orange" }
+          ]},
+          { "type": "VStack", "align": "leading", "spacing": 9,
+            "repeat": { "items": "{{ hn.items }}", "as": "item", "limit": 6 },
+            "children": [
+              { "type": "VStack", "align": "leading", "spacing": 2,
+                "frame": { "maxWidth": "infinity", "alignment": "leading" },
+                "open": { "screen": "story", "params": { "id": "{{ item.id }}" } },
+                "children": [
+                  { "type": "Text", "text": "{{ item.title }}", "font": "subheadline", "weight": "semibold", "lineLimit": 2 },
+                  { "type": "Text", "text": "{{ (item.host ? item.host & ' · ' : '') & $compact(item.points) & ' pts · ' & $string(item.comments) & ' comments' }}", "font": "caption", "color": "secondary", "lineLimit": 1 }
+                ]
+              }
+            ]
+          },
+          { "type": "Spacer", "minLength": 0 }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "story": {
+      "title": "Hacker News",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 12,
+        "padding": { "horizontal": 20, "vertical": 16 },
+        "children": [
+          { "type": "Text", "text": "{{ hn.items[id = $$.params.id].title }}", "font": "title2", "weight": "bold" },
+          { "type": "Text", "text": "{{ hn.items[id = $$.params.id].host }}", "font": "subheadline", "weight": "semibold", "color": "accent",
+            "hidden": "{{ $not(hn.items[id = $$.params.id].host) }}" },
+          { "type": "HStack", "spacing": 14, "children": [
+            { "type": "HStack", "spacing": 4, "children": [
+              { "type": "Icon", "name": "arrow-up", "size": 12, "color": "orange" },
+              { "type": "Text", "text": "{{ $number(hn.items[id = $$.params.id].points) & ' points' }}", "font": "footnote", "weight": "semibold" }
+            ]},
+            { "type": "HStack", "spacing": 4, "children": [
+              { "type": "Icon", "name": "message", "size": 12, "color": "secondary" },
+              { "type": "Text", "text": "{{ $number(hn.items[id = $$.params.id].comments) & ' comments' }}", "font": "footnote", "weight": "semibold" }
+            ]}
+          ]},
+          { "type": "HStack", "spacing": 6, "children": [
+            { "type": "Text", "text": "{{ 'by ' & hn.items[id = $$.params.id].author }}", "font": "footnote", "color": "secondary" },
+            { "type": "Text", "text": "·", "font": "footnote", "color": "secondary" },
+            { "type": "Text", "date": "{{ hn.items[id = $$.params.id].createdAt }}", "dateStyle": "relative", "font": "footnote", "color": "secondary" }
+          ]},
+          { "type": "Divider", "hidden": "{{ $not(hn.items[id = $$.params.id].text) }}" },
+          { "type": "Text", "text": "{{ hn.items[id = $$.params.id].text }}", "font": "body",
+            "hidden": "{{ $not(hn.items[id = $$.params.id].text) }}" }
+        ]
+      }
+    }
+  }
+}

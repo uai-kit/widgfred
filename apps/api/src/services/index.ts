@@ -3,7 +3,9 @@ import type { Db } from "../db.ts";
 import { createEventLog } from "../events.ts";
 import { createPushDispatcher, createPushTransport, type PushTransport } from "../push/index.ts";
 import { createResolver } from "../resolver/index.ts";
+import { createHttpSources } from "../sources/http.ts";
 import { createSources } from "../sources/index.ts";
+import type { Resolve, Transport } from "../sources/safeFetch.ts";
 import type { Clock } from "../types.ts";
 import { createDefinitionService } from "./definitions.ts";
 import { createDeviceService } from "./devices.ts";
@@ -17,6 +19,10 @@ export interface ServiceDeps {
   /** How data sources and the demo proxy reach the web app. */
   fetch: typeof fetch;
   transport?: PushTransport;
+  /** Replaces DNS resolution for web API sources (tests). */
+  httpResolve?: Resolve;
+  /** Replaces the socket-level GET of web API sources (tests). */
+  httpTransport?: Transport;
 }
 
 /** Wires the modules together. Nothing here holds logic; see each module for what it does. */
@@ -26,7 +32,8 @@ export function createServices(deps: ServiceDeps) {
   const sources = createSources({
     webAppUrl: config.webAppUrl, serviceToken: config.serviceToken, fetch: deps.fetch, timeoutMs: config.sourceTimeoutMs, clock,
   });
-  const resolver = createResolver({ sources, clock });
+  const httpSources = createHttpSources({ config, clock, resolve: deps.httpResolve, transport: deps.httpTransport });
+  const resolver = createResolver({ sources, clock, httpSources });
   const dispatcher = createPushDispatcher({
     db, events, clock,
     transport: deps.transport ?? createPushTransport(config, clock),
@@ -36,7 +43,7 @@ export function createServices(deps: ServiceDeps) {
   const pipeline = createPipeline({ db, events, resolver, sources, snapshots, dispatcher });
   const definitions = createDefinitionService({ db, events, clock, resolver, snapshots, pipeline });
   const devices = createDeviceService({ db, events, clock, config });
-  return { config, db, clock, fetch: deps.fetch, events, sources, resolver, snapshots, pipeline, definitions, devices };
+  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices };
 }
 
 export type Services = ReturnType<typeof createServices>;

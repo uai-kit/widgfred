@@ -307,6 +307,33 @@ ul { margin: 0; padding: 0; list-style: none; }
 .card-mini-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .card-mini-head strong { flex: 1; }
 .param-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 4px; margin-bottom: 4px; }
+.card-mini .banner { padding: 8px 10px; margin: 6px 0 10px; font-size: 12px; }
+.banner-warn { background: var(--warn-soft); color: #78350f; border: 1px solid #f3d9a6; }
+.param-row.param-row-wrap { flex-wrap: wrap; }
+.param-row-wrap .input { flex: 1; min-width: 0; }
+.param-row-wrap .help { flex-basis: 100%; }
+.secret-list { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.secret-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.test-result { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.test-meta { font-size: 13px; }
+.sample-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+.json-tree { font-family: var(--mono); font-size: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; max-height: 320px; overflow: auto; }
+.jt-row { display: flex; align-items: baseline; gap: 4px; line-height: 1.6; }
+.jt-gap { width: 14px; flex: none; }
+.jt-toggle { width: 14px; flex: none; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); display: grid; place-items: center; align-self: center; }
+.jt-key, .jt-val { border: 0; background: none; padding: 0 2px; border-radius: 4px; font: inherit; text-align: left; }
+button.jt-key, button.jt-val { cursor: pointer; }
+button.jt-key:hover, button.jt-val:hover { background: var(--accent-soft); }
+.jt-key { color: #7c3aed; }
+.jt-colon, .jt-sum, .jt-more { color: var(--muted); }
+.jt-string { color: #166534; }
+.jt-number { color: #1d4ed8; }
+.jt-boolean, .jt-null { color: #b45309; }
+.jt-val { word-break: break-all; }
+.jt-children { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--border); }
+.jt-more { padding-left: 16px; font-style: italic; }
+.jt-status { margin-top: 6px; font-family: system-ui, sans-serif; min-height: 16px; }
+.jt-copied { color: var(--ok); font-size: 12px; font-weight: 600; }
 .add-source { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 
 /* layers */

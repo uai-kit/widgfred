@@ -18,7 +18,7 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/v1/builder/sources` | | `[{ ref, title, description, schema (JSON Schema of the output), sample }]` |
+| GET | `/v1/builder/sources` | | `[{ ref, title, description, schema (JSON Schema of the output), sample }]` (registered sources; web API sources live inside definitions, see below) |
 | GET | `/v1/builder/templates` | | `WidgetDefinition[]` |
 | GET | `/v1/builder/definitions` | | `[{ id, name, description, draftUpdatedAt, publishedVersion \| null, families: Family[] }]` |
 | POST | `/v1/builder/definitions` | `{ templateId? }` or a full `WidgetDefinition` without `id` | `201 WidgetDefinition` (a new draft; server assigns `id` = `wd_<random>`) |
@@ -119,6 +119,69 @@ instances of that definition → schedule a debounced push per device.
 |---|---|---|---|
 | `ds_bookings_today` | `hotelId` | `hotel:<hotelId>` | `{ hotel:{id,name}, count, checkIns, checkOuts, occupancy, revenue, revenueTarget, currency, byHour:[{label,n}], nextArrival?:{guest,room,at}, lastBooking?:{guest,at} }` |
 | `ds_news_top` | `section` (only `top` in the PoC) | `news:<section>` | `{ source: "Widgfred Daily", items: [{ id, title, summary, body, author, section, publishedAt (ISO), readMinutes }] }` newest first, at most 20 |
+
+## Web API sources (builder-defined)
+
+Besides registered sources, a definition may contain web API sources written in the builder:
+
+```json
+{ "id": "weather",
+  "http": { "url": "https://api.open-meteo.com/v1/forecast?latitude=40.42&longitude=-3.70&current=temperature_2m",
+            "headers": { "Authorization": "Bearer {{ secrets.OPENWEATHER_KEY }}" },
+            "transform": "{ 'temperature': current.temperature_2m }" },
+  "sample": { "current": { "temperature_2m": 21.4 } } }
+```
+
+Schema limits (`HTTP_LIMITS`): `url` max 2000 chars and `http(s)://`; at most 20 headers, values max 1000 chars;
+`transform` max 4000 chars. Only `GET`. `sample` is optional.
+
+**Request.** The API server makes the request; phones never do.
+1. `url` and header values are templates. Their scope is `{ user, now, secrets }`. Data from other sources is not in
+   scope. In `url`, each `{{ }}` result is URL-encoded with `encodeURIComponent`. Header values are spliced as text.
+2. **Secrets.** These come from server env vars: `SECRET_<NAME>=<value>` plus a required
+   `SECRET_<NAME>_HOSTS=<host>[,<host>…]`. `<NAME>` is `[A-Z0-9_]+` and must not end in `_HOSTS`. Templates may
+   reference `secrets.NAME` only in exactly that dotted form. Any other use of `secrets` is an error, as is an unknown
+   name or a request host not listed in that secret's `_HOSTS`; no request is sent. Secret values never appear in
+   definitions, issues, events, logs, cache keys or test output. Any occurrence of a secret value in a response shown
+   to the builder is replaced with `"‹secret›"`.
+3. **Network guard.** Only `https:` is allowed. Every resolved address of the host (and of every redirect hop, max 3)
+   must be public. These ranges are refused:
+   - loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT (100.64/10)
+   - unique-local (fc00::/7), multicast, unspecified, 0/8
+   - IPv4-mapped IPv6 forms of all of these
+   
+   The check runs at connect time, so DNS rebinding can't bypass it. Dev escape hatch: `HTTP_SOURCES_ALLOW_PRIVATE=1`
+   also allows `http:` and private addresses (for a local API; tests use it). Optional `HTTP_SOURCES_ALLOWED_HOSTS=a.com,b.org`
+   restricts requests to those hosts.
+4. **Limits.** `SOURCE_TIMEOUT_MS` for the whole request, a 1 MB body max (`HTTP_SOURCE_MAX_BYTES`), a 2xx status, and
+   a JSON body. Headers sent: `Accept: application/json`, `User-Agent: widgfred-poc`, plus the authored ones.
+5. **Cache.** Results are cached for `HTTP_SOURCE_TTL_SECONDS` (default 60), keyed by a sha256 of the resolved
+   request, and concurrent identical requests are coalesced.
+6. **Transform.** `transform` is evaluated on the body with the same JSONata engine and limits as bindings, with the
+   locale functions available. Its result is `scope[id]`. A failed transform is an error issue on
+   `/dataSources/<i>/http/transform`.
+
+**Sample mode.** If `sample` is present, it is used as the response body and still passes through `transform`.
+Otherwise the request is made live. The builder saves `sample` from a test only if its JSON is at most 64 KB.
+
+**Refresh.** Web APIs send no change signals, so these sources have no subscription keys. Widgets that use them update
+when the device refreshes its timeline (`refresh.fallbackIntervalMinutes`). If a definition has a web API source and
+`refresh.mode` is `push`, resolving adds a warning on `/refresh/mode`: "web API sources don't signal changes; this
+widget updates every N minutes".
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/v1/builder/secrets` | | `[{ name, hosts: string[] }]` (never values) |
+| POST | `/v1/builder/sources/test` | `{ id?: string, http: HttpRequest }` | `200 { ok: true, status, durationMs, body, bytes, output, issues }` or `200 { ok: false, issues }`; `400` if `http` fails the schema |
+
+Test response fields:
+- `body`: the parsed JSON response, redacted.
+- `bytes`: the response size.
+- `output`: the result after `transform`.
+- `issues`: request errors, such as guard refusals, timeouts, non-2xx responses or invalid JSON (at path `/http/url`), and
+  transform errors (at `/http/transform`).
+
+Tests bypass the cache and use the demo user as `user`.
 
 ## Bindings
 

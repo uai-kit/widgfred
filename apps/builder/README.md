@@ -59,8 +59,29 @@ npx vitest run apps/builder                      # tests (node environment, no D
     (sent as `screenParams` to `POST /v1/builder/preview`), and tapping a node with `open` inside a screen pushes the next screen
     (back button). Small widgets show a note: they open one screen for the whole widget.
 - **Data & settings.** Name, description, data sources (picked from `GET /v1/builder/sources`, with id and params), refresh policy.
+- **Web API data.** See the section below.
 - **JSON.** Monaco (bundled locally, lazy-loaded, works offline) validating against `widget-definition.schema.json`. Valid JSON
   round-trips into the tree; invalid JSON shows an error and never overwrites the tree.
+
+## Web API data
+
+In **Data & settings → Data**, **Add a data source → Web API (any URL)…** adds a source that fetches JSON from a web address.
+The API server makes the request, never the phone (contract: [`docs/api.md`](../../docs/api.md#web-api-sources-builder-defined)).
+
+- **Card fields.** Name used in bindings, URL (`{{ user.name }}` values are URL-encoded), headers (key/value rows, at most 20), and an
+  optional *reshape* expression (JSONata) that picks and renames parts of the response. A new source starts with the placeholder
+  `https://example.com/` because the API rejects a bare `https://` when saving.
+- **Secrets.** Keys live on the server (`SECRET_<NAME>` + `SECRET_<NAME>_HOSTS`). The card lists names from `GET /v1/builder/secrets`
+  with the hosts they may be sent to; **Add as Authorization header** inserts `Bearer {{ secrets.NAME }}`. Values never reach the builder.
+- **Test request** (`POST /v1/builder/sources/test`) shows status, time, size and issues, then two tabs: **Result** (after the reshape,
+  the data bindings see) and **Raw response**. Both are collapsible trees (`editor/JsonTree.tsx`, lists show their first 20 items).
+  Click a name or value to copy its binding, e.g. `{{ weather.current.temperature_2m }}`; names that are not identifiers get JSONata
+  backticks (``{{ weather.`temperature_2m max` }}``) and list items use `[0]`. Copy a list's name to use it in a layer's **Repeat**.
+  The raw tab only copies when there is no reshape, since its names would not exist in bindings.
+- **Sample data.** **Use as sample data** saves the raw response as `sample` on the source when its JSON is at most 64 KB (otherwise
+  the button is disabled with the reason); **Remove sample** clears it. Previews in *sample* mode use it (passing through the reshape).
+- **Refresh.** Web APIs send no change signals. With refresh mode *push* the card warns and offers **Switch to interval**.
+- Pure helpers (paths, sample guard, headers, ids) are in `src/lib/httpSource.ts`.
 
 ## Code map
 
@@ -68,7 +89,7 @@ npx vitest run apps/builder                      # tests (node environment, no D
 src/api.ts            typed fetch client; errors surface the API's { error, message, issues }
 src/lib/              pure, tested logic: tree ops, scope flattening + repeat scope, screens/open helpers, date styles, event/latency pairing, definition helpers
 src/preview/          the SwiftUI-like renderer (Renderer.tsx), widget container (WidgetPreview.tsx), screen frame (ScreenPreview.tsx), CSS helpers (style.ts)
-src/editor/           layer tree, property panel + controls, settings, JSON view, preview pane
+src/editor/           layer tree, property panel + controls, settings, web API card (HttpSourceCard) + JSON tree, JSON view, preview pane
 src/pages/            Widgets, Editor, Devices, Activity
 test/                 vitest (node): lib modules, golden fixtures through the renderer, UI render smoke tests
 ```

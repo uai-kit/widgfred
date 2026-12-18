@@ -1,13 +1,20 @@
 // "Data & settings" tab: name, description, data sources and refresh policy.
-import type { DataSourceRef, RefreshPolicy, WidgetDefinition } from "@widgfred/schema";
+import { isHttpSource, type DataSourceRef, type RefreshPolicy, type RegisteredSourceRef, type WidgetDefinition } from "@widgfred/schema";
 import { Database, Plus, Trash2, X } from "lucide-react";
-import type { SourceInfo } from "../api.ts";
+import type { SecretInfo, SourceInfo } from "../api.ts";
+import { addHttpSource } from "../lib/httpSource.ts";
 import { NumInput, Select } from "./controls.tsx";
+import { HttpSourceCard } from "./HttpSourceCard.tsx";
+
+const WEB_API = "__web_api__";
 
 interface Props {
   def: WidgetDefinition;
   sources: SourceInfo[] | undefined;
   sourcesError?: Error;
+  /** Server secrets a web API source may use (names and hosts only). */
+  secrets?: SecretInfo[];
+  secretsError?: Error;
   onChange: (next: WidgetDefinition) => void;
 }
 
@@ -26,13 +33,19 @@ export function coerceParam(raw: string): string | number | boolean {
   return raw;
 }
 
-export function DefinitionSettings({ def, sources, sourcesError, onChange }: Props) {
+export function DefinitionSettings({ def, sources, sourcesError, secrets, secretsError, onChange }: Props) {
   const set = (patch: Partial<WidgetDefinition>) => onChange({ ...def, ...patch });
-  const setSource = (i: number, patch: Partial<DataSourceRef>) =>
-    set({ dataSources: def.dataSources.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
+  const replaceSource = (i: number, next: DataSourceRef) =>
+    set({ dataSources: def.dataSources.map((d, j) => (j === i ? next : d)) });
+  const removeSource = (i: number) => set({ dataSources: def.dataSources.filter((_, j) => j !== i) });
+  const setSource = (i: number, patch: Partial<RegisteredSourceRef>) => {
+    const cur = def.dataSources[i];
+    if (cur && !isHttpSource(cur)) replaceSource(i, { ...cur, ...patch });
+  };
   const setRefresh = (patch: Partial<RefreshPolicy>) => set({ refresh: { ...def.refresh, ...patch } });
 
   const addSource = (ref: string) => {
+    if (ref === WEB_API) return set({ dataSources: addHttpSource(def.dataSources) });
     const info = sources?.find((s) => s.ref === ref);
     if (!info) return;
     const id = suggestId(ref, new Set(def.dataSources.map((d) => d.id)));
@@ -64,6 +77,16 @@ export function DefinitionSettings({ def, sources, sourcesError, onChange }: Pro
           the <strong>bind</strong> button on a field.
         </p>
         {def.dataSources.map((ds, i) => {
+          if (isHttpSource(ds)) {
+            return (
+              <HttpSourceCard
+                key={i} ds={ds} secrets={secrets} secretsError={secretsError}
+                onChange={(next) => replaceSource(i, next)} onRemove={() => removeSource(i)}
+                pushMode={def.refresh.mode === "push"} fallbackMinutes={def.refresh.fallbackIntervalMinutes}
+                onSwitchToInterval={() => setRefresh({ mode: "interval" })}
+              />
+            );
+          }
           const info = sources?.find((s) => s.ref === ds.ref);
           const params = Object.entries(ds.params ?? {});
           return (
@@ -71,7 +94,7 @@ export function DefinitionSettings({ def, sources, sourcesError, onChange }: Pro
               <div className="card-mini-head">
                 <Database size={14} />
                 <strong>{info?.title ?? ds.ref}</strong>
-                <button className="icon-btn icon-danger" aria-label="Remove data source" title="Remove" onClick={() => set({ dataSources: def.dataSources.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
+                <button className="icon-btn icon-danger" aria-label="Remove data source" title="Remove" onClick={() => removeSource(i)}><Trash2 size={14} /></button>
               </div>
               {info && <div className="help">{info.description}</div>}
               <div className="field">
@@ -110,9 +133,12 @@ export function DefinitionSettings({ def, sources, sourcesError, onChange }: Pro
         {sourcesError && <div className="help help-error">Could not load data sources: {sourcesError.message}</div>}
         <div className="add-source">
           <Plus size={14} />
-          <select className="input" value="" disabled={!sources} onChange={(e) => e.target.value && addSource(e.target.value)}>
-            <option value="">{sources ? "Add a data source…" : "Loading sources…"}</option>
-            {(sources ?? []).map((s) => <option key={s.ref} value={s.ref}>{s.title}</option>)}
+          <select className="input" value="" onChange={(e) => e.target.value && addSource(e.target.value)}>
+            <option value="">Add a data source…</option>
+            <option value={WEB_API}>Web API (any URL)…</option>
+            <optgroup label={sources ? "Ready-made sources" : "Loading sources…"}>
+              {(sources ?? []).map((s) => <option key={s.ref} value={s.ref}>{s.title}</option>)}
+            </optgroup>
           </select>
         </div>
       </section>

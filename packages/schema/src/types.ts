@@ -154,12 +154,41 @@ export interface ScreenLayout<N = Node> {
 /** An authored node: same shape as Node, but any prop may be a `{{ expression }}` binding string. */
 export type AuthoredNode = { type: string; children?: AuthoredNode[]; [prop: string]: unknown };
 
-export interface DataSourceRef {
+/** A source an engineer registered in the API (typed, knows the web app's change signals). */
+export interface RegisteredSourceRef {
   /** Name used in bindings, e.g. `bookings` → `{{ bookings.count }}` */
   id: string;
   /** Registered source, e.g. `ds_bookings_today` */
   ref: string;
   params?: Record<string, string | number | boolean>;
+}
+
+/** A GET request to a JSON web API, made by the API server (never by the phone). */
+export interface HttpRequest {
+  /**
+   * `https://` URL (max 2000 chars). May contain `{{ }}` with `user`, `now` and `secrets.NAME` in scope; each
+   * interpolated value is URL-encoded.
+   */
+  url: string;
+  /** Header name → value (max 20). Values may contain `{{ }}`, e.g. `Bearer {{ secrets.OPENWEATHER_KEY }}`. */
+  headers?: Record<string, string>;
+  /** JSONata applied to the response body (`$`), without braces; its result becomes the source data. Default: the body. */
+  transform?: string;
+}
+
+/** A builder-defined web API source. No change signals: widgets using it refresh on their timeline. */
+export interface HttpSourceRef {
+  /** Name used in bindings, e.g. `weather` → `{{ weather.temperature }}` */
+  id: string;
+  http: HttpRequest;
+  /** A raw response body saved from "Test request", used for sample previews (passes through `transform`). */
+  sample?: unknown;
+}
+
+export type DataSourceRef = RegisteredSourceRef | HttpSourceRef;
+
+export function isHttpSource(ds: DataSourceRef): ds is HttpSourceRef {
+  return "http" in ds;
 }
 
 export type RefreshMode = "push" | "interval" | "both";

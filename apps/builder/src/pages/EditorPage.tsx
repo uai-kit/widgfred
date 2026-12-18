@@ -1,7 +1,7 @@
 import { DEFAULT_DEVICE_ID, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
 import { ArrowLeft, Check, CircleAlert, Cloud, History, Loader2, Rocket } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type DefinitionVersion, type ScreenParams, type SourceInfo } from "../api.ts";
+import { api, ApiError, type DefinitionVersion, type ScreenParams, type SecretInfo, type SourceInfo } from "../api.ts";
 import { ColorField, Popover, Toggle } from "../editor/controls.tsx";
 import { DefinitionSettings } from "../editor/DefinitionSettings.tsx";
 import { LayerTree } from "../editor/LayerTree.tsx";
@@ -42,6 +42,8 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
   const [versions, setVersions] = useState<DefinitionVersion[]>([]);
   const [sources, setSources] = useState<SourceInfo[]>();
   const [sourcesError, setSourcesError] = useState<Error>();
+  const [secrets, setSecrets] = useState<SecretInfo[]>();
+  const [secretsError, setSecretsError] = useState<Error>();
   const [family, setFamily] = useState<Family>("systemSmall");
   const [selected, setSelected] = useState<string>("");
   /** The screen being edited; null while a widget size is. */
@@ -80,6 +82,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
     void loadDefinition();
     loadVersions();
     api.sources().then(setSources).catch((e: Error) => setSourcesError(e));
+    api.secrets().then(setSecrets).catch((e: Error) => setSecretsError(e));
   }, [loadDefinition, loadVersions]);
 
   // ------------------------------------------------------------------------------------- autosave
@@ -476,7 +479,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                 )}
               </>
             )}
-            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} onChange={(d) => update(() => d)} />}
+            {rightTab === "settings" && <DefinitionSettings def={def} sources={sources} sourcesError={sourcesError} secrets={secrets} secretsError={secretsError} onChange={(d) => update(() => d)} />}
             {rightTab === "json" && (
               <Suspense fallback={<div className="pad"><Spinner label="Loading editor…" /></div>}>
                 <JsonView value={def} onApply={applyJson} />

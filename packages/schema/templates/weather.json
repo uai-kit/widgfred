@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_weather",
+  "name": "Weather",
+  "description": "Current conditions and a 3-day outlook for Madrid from Open-Meteo, with the 7-day forecast one tap away.",
+  "dataSources": [
+    {
+      "id": "weather",
+      "http": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=40.42&longitude=-3.70&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
+        "transform": "( $label := function($c) { $c = 0 ? \"Clear\" : $c = 1 ? \"Mostly clear\" : $c = 2 ? \"Partly cloudy\" : $c = 3 ? \"Overcast\" : $c in [45, 48] ? \"Fog\" : $c in [51, 53, 55, 56, 57] ? \"Drizzle\" : $c in [61, 63, 65, 66, 67] ? \"Rain\" : $c in [80, 81, 82] ? \"Showers\" : $c in [71, 73, 75, 77, 85, 86] ? \"Snow\" : $c in [95, 96, 99] ? \"Thunderstorm\" : \"Unknown\" }; $icon := function($l, $day) { $l in [\"Clear\", \"Mostly clear\"] ? ($day ? \"sun\" : \"moon\") : $l = \"Snow\" ? \"sparkles\" : $l = \"Thunderstorm\" ? \"bolt\" : \"cloud\" }; $now := $label(current.weather_code); { \"temperature\": $round(current.temperature_2m), \"feelsLike\": $round(current.apparent_temperature), \"wind\": $round(current.wind_speed_10m), \"label\": $now, \"icon\": $icon($now, current.is_day = 1), \"days\": $map(daily.time, function($t, $i) {( $l := $label(daily.weather_code[$i]); { \"date\": $t, \"weekday\": $i = 0 ? \"Today\" : $fromMillis($toMillis($t & \"T12:00:00Z\"), \"[FNn,*-3]\"), \"label\": $l, \"icon\": $icon($l, true), \"high\": $round(daily.temperature_2m_max[$i]), \"low\": $round(daily.temperature_2m_min[$i]) } )}) } )"
+      },
+      "sample": {"latitude":40.39599,"longitude":-3.6793447,"generationtime_ms":0.2576112747192383,"utc_offset_seconds":3600,"timezone":"Europe/Madrid","timezone_abbreviation":"GMT+1","elevation":667.0,"current_units":{"time":"iso8601","interval":"seconds","temperature_2m":"°C","apparent_temperature":"°C","weather_code":"wmo code","wind_speed_10m":"km/h","is_day":""},"current":{"time":"2026-12-18T12:45","interval":900,"temperature_2m":8.8,"apparent_temperature":6.2,"weather_code":3,"wind_speed_10m":12.2,"is_day":1},"daily_units":{"time":"iso8601","weather_code":"wmo code","temperature_2m_max":"°C","temperature_2m_min":"°C"},"daily":{"time":["2026-12-18","2026-12-19","2026-12-20","2026-12-21","2026-12-22","2026-12-23","2026-12-24"],"weather_code":[61,80,3,3,61,3,45],"temperature_2m_max":[10.4,13.1,11.7,8.4,14.2,15.9,13.9],"temperature_2m_min":[6.0,5.5,4.5,5.4,6.9,5.0,4.9]}}
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 30 },
+  "families": {
+    "systemSmall": {
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 2,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "forecast" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "pin", "size": 11, "color": "secondary" },
+            { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": "secondary" }
+          ]},
+          { "type": "HStack", "spacing": 6, "children": [
+            { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": 44, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1 },
+            { "type": "Icon", "name": "{{ weather.icon }}", "size": 26, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" }
+          ]},
+          { "type": "Text", "text": "{{ weather.label }}", "font": "subheadline", "lineLimit": 1 },
+          { "type": "Spacer" },
+          { "type": "Text", "text": "{{ 'H:' & $string(weather.days[0].high) & '°  L:' & $string(weather.days[0].low) & '°' }}", "font": "caption", "color": "secondary", "lineLimit": 1 }
+        ]
+      }
+    },
+    "systemMedium": {
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 8,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "forecast" },
+        "children": [
+          { "type": "HStack", "spacing": 8, "children": [
+            { "type": "VStack", "align": "leading", "spacing": 0, "children": [
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "pin", "size": 11, "color": "secondary" },
+                { "type": "Text", "text": "Madrid", "font": "caption", "weight": "semibold", "color": "secondary" }
+              ]},
+              { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": 40, "weight": "bold", "design": "rounded", "lineLimit": 1 }
+            ]},
+            { "type": "Spacer" },
+            { "type": "VStack", "align": "trailing", "spacing": 2, "children": [
+              { "type": "Icon", "name": "{{ weather.icon }}", "size": 24, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+              { "type": "Text", "text": "{{ weather.label }}", "font": "subheadline", "lineLimit": 1 },
+              { "type": "Text", "text": "{{ 'Feels ' & $string(weather.feelsLike) & '° · ' & $string(weather.wind) & ' km/h' }}", "font": "caption2", "color": "secondary", "lineLimit": 1 }
+            ]}
+          ]},
+          { "type": "Divider" },
+          { "type": "HStack", "spacing": 0,
+            "repeat": { "items": "{{ weather.days }}", "as": "day", "limit": 3 },
+            "children": [
+              { "type": "VStack", "spacing": 2, "frame": { "maxWidth": "infinity" }, "children": [
+                { "type": "Text", "text": "{{ day.weekday }}", "font": "caption", "weight": "medium", "color": "secondary" },
+                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? 'orange' : day.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+                { "type": "Text", "text": "{{ $string(day.high) & '° / ' & $string(day.low) & '°' }}", "font": "caption", "monospacedDigit": true }
+              ]}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "forecast": {
+      "title": "Madrid",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 14,
+        "padding": { "horizontal": 20, "vertical": 16 },
+        "children": [
+          { "type": "Text", "text": "Now", "font": "footnote", "weight": "bold", "color": "secondary" },
+          { "type": "HStack", "spacing": 10, "children": [
+            { "type": "Text", "text": "{{ $string(weather.temperature) & '°' }}", "font": "largeTitle", "weight": "bold", "design": "rounded" },
+            { "type": "Icon", "name": "{{ weather.icon }}", "size": 30, "color": "{{ weather.icon = 'sun' ? 'orange' : weather.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+            { "type": "Text", "text": "{{ weather.label }}", "font": "title3" }
+          ]},
+          { "type": "Text", "text": "{{ 'Feels like ' & $string(weather.feelsLike) & '° · Wind ' & $string(weather.wind) & ' km/h' }}", "font": "subheadline", "color": "secondary" },
+          { "type": "Divider" },
+          { "type": "Text", "text": "7-day forecast", "font": "headline" },
+          { "type": "VStack", "align": "leading", "spacing": 12,
+            "repeat": { "items": "{{ weather.days }}", "as": "day" },
+            "children": [
+              { "type": "HStack", "spacing": 12, "children": [
+                { "type": "Text", "text": "{{ day.weekday }}", "font": "subheadline", "weight": "medium", "frame": { "width": 56, "alignment": "leading" } },
+                { "type": "Icon", "name": "{{ day.icon }}", "size": 18, "color": "{{ day.icon = 'sun' ? 'orange' : day.icon = 'bolt' ? 'yellow' : 'accent' }}" },
+                { "type": "Text", "text": "{{ day.label }}", "font": "subheadline", "color": "secondary", "lineLimit": 1 },
+                { "type": "Spacer", "minLength": 8 },
+                { "type": "Text", "text": "{{ $string(day.low) & '°' }}", "font": "subheadline", "color": "secondary", "monospacedDigit": true },
+                { "type": "Text", "text": "{{ $string(day.high) & '°' }}", "font": "subheadline", "weight": "semibold", "monospacedDigit": true }
+              ]}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

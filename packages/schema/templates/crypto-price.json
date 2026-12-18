@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_crypto",
+  "name": "Bitcoin price",
+  "description": "The Bitcoin price in US dollars from CoinGecko, with the 24-hour change and a price chart.",
+  "dataSources": [
+    {
+      "id": "crypto",
+      "http": {
+        "url": "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1",
+        "transform": "( $n := $count(prices); $step := $max([1, $floor($n / 24)]); $hourly := $filter(prices, function($p, $i) { ($n - 1 - $i) % $step = 0 and $i > $n - 1 - 24 * $step }); { \"price\": prices[-1][1], \"change\": prices[-1][1] / prices[0][1] - 1, \"points\": $map($hourly, function($p) { {\"x\": $fromMillis($p[0], \"[H01]:00\"), \"y\": $round($p[1], 2)} }) } )"
+      },
+      "sample": {"prices":[[1797508500000,45735.03],[1797509400000,45673.68],[1797510300000,45717.84],[1797511200000,45729.47],[1797512100000,45623.84],[1797513000000,45552.79],[1797513900000,45453.91],[1797514800000,45447.85],[1797515700000,45523.89],[1797516600000,45343.62],[1797517500000,45202.21],[1797518400000,45259.66],[1797519300000,45974.09],[1797520200000,45684.66],[1797521100000,45330.63],[1797522000000,45313.73],[1797522900000,45446.32],[1797523800000,45555.43],[1797524700000,45544.4],[1797525600000,45629.93],[1797526500000,45753.74],[1797527400000,46174.36],[1797528300000,46205.68],[1797529200000,46165.3],[1797530100000,46211.86],[1797531000000,46266.91],[1797531900000,46156.53],[1797532800000,46112.11],[1797533700000,46182.89],[1797534600000,46178.69],[1797535500000,46081.32],[1797536400000,45904.61],[1797537300000,45870.88],[1797538200000,45807.26],[1797539100000,46118.95],[1797540000000,46090.71],[1797540900000,46050.61],[1797541800000,46063.88],[1797542700000,45900.99],[1797543600000,45849.96],[1797544500000,45917.35],[1797545400000,45764.42],[1797546300000,45596.52],[1797547200000,45704.52],[1797548100000,45734.11],[1797549000000,45485.36],[1797549900000,45305.77],[1797550800000,44530.93],[1797551700000,44777.37],[1797552600000,45100.32],[1797553500000,45165.83],[1797554400000,45199.36],[1797555300000,45136.03],[1797556200000,45203.94],[1797557100000,45292.89],[1797558000000,45414.61],[1797558900000,45258.69],[1797559800000,44937.74],[1797560700000,44564.91],[1797561600000,44487.31],[1797562500000,44465.95],[1797563400000,44414.45],[1797564300000,44465.02],[1797565200000,44533.8],[1797566100000,44686.67],[1797567000000,44730.96],[1797567900000,44720.91],[1797568800000,44693.69],[1797569700000,44576.94],[1797570600000,44532.51],[1797571500000,44507.54],[1797572400000,44791.48],[1797573300000,44728.09],[1797574200000,44794.89],[1797575100000,44973.05],[1797576000000,44766.95],[1797576900000,44831.98],[1797577800000,44815.18],[1797578700000,44825.85],[1797579600000,44811.59],[1797580500000,44764.98],[1797581400000,44816.27],[1797582300000,44686.97],[1797583200000,44595.64],[1797584100000,44723.05],[1797585000000,44531.56],[1797585900000,44557.76],[1797586800000,44601.17],[1797587700000,44367.08],[1797588600000,44223.34],[1797589500000,44265.33],[1797590400000,44322.27],[1797591300000,44540.11],[1797592200000,44596.54],[1797593100000,44521.35],[1797594000000,44418.64],[1797594730000,44457.44]]}
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 15 },
+  "families": {
+    "systemSmall": {
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 2,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "children": [
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "dollar", "size": 13, "color": "orange", "accentable": true },
+            { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": "secondary" }
+          ]},
+          { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1, "monospacedDigit": true },
+          { "type": "Spacer" },
+          { "type": "HStack", "spacing": 4, "children": [
+            { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}" },
+            { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "monospacedDigit": true }
+          ]},
+          { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": "secondary" }
+        ]
+      }
+    },
+    "systemMedium": {
+      "root": {
+        "type": "HStack", "spacing": 16,
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 2,
+            "frame": { "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "dollar", "size": 13, "color": "orange", "accentable": true },
+                { "type": "Text", "text": "Bitcoin", "font": "caption", "weight": "semibold", "color": "secondary" }
+              ]},
+              { "type": "Text", "text": "{{ $currency(crypto.price, 'USD') }}", "font": 26, "weight": "bold", "design": "rounded", "minScale": 0.6, "lineLimit": 1, "monospacedDigit": true },
+              { "type": "Spacer" },
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "{{ crypto.change >= 0 ? 'trend-up' : 'trend-down' }}", "size": 14, "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}" },
+                { "type": "Text", "text": "{{ (crypto.change >= 0 ? '+' : '') & $number(crypto.change * 100, 2) & '%' }}", "font": "subheadline", "weight": "semibold", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "monospacedDigit": true }
+              ]},
+              { "type": "Text", "text": "Last 24 hours", "font": "caption2", "color": "secondary" }
+            ]
+          },
+          { "type": "Chart", "chart": "line", "color": "{{ crypto.change >= 0 ? 'green' : 'red' }}", "showAxis": false,
+            "data": "{{ crypto.points }}",
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+        ]
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { loadConfig, type Config } from "../src/config.ts";
 import { openDb, type Db } from "../src/db.ts";
 import { createApp } from "../src/app.ts";
 import type { PushRequest, PushResult, PushTransport } from "../src/push/transport.ts";
+import type { Resolve, Transport } from "../src/sources/safeFetch.ts";
 import type { Clock } from "../src/types.ts";
 
 export interface Harness {
@@ -21,7 +22,10 @@ export interface Harness {
  * data sources fetch through `app.request`, and the mock web app's webhooks are delivered the same way.
  */
 export function makeHarness(
-  opts: { clock?: Clock; transport?: PushTransport; config?: Partial<Config>; fetch?: typeof fetch } = {},
+  opts: {
+    clock?: Clock; transport?: PushTransport; config?: Partial<Config>; fetch?: typeof fetch;
+    httpResolve?: Resolve; httpTransport?: Transport;
+  } = {},
 ): Harness {
   const config: Config = { ...loadConfig({}), dbPath: ":memory:", ...opts.config };
   const db = openDb(":memory:");
@@ -36,7 +40,7 @@ export function makeHarness(
   };
 
   const app: Hono = createApp({
-    config, db, clock: opts.clock, transport,
+    config, db, clock: opts.clock, transport, httpResolve: opts.httpResolve, httpTransport: opts.httpTransport,
     fetch: opts.fetch ?? (async (input, init) => app.request(input as string, init)),
     sendWebhook: async ({ body, signature }) => {
       const res = await app.request("/v1/events", { method: "POST", headers: { "x-widgfred-signature": signature }, body });

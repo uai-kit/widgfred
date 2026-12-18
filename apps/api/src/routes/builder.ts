@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { TEMPLATES } from "@widgfred/schema";
+import { schemas, TEMPLATES } from "@widgfred/schema";
 import { DEMO_USER } from "../db.ts";
-import { HttpError, isScalarRecord, readJson } from "../http.ts";
+import { HttpError, isScalarRecord, readJson, zodIssuesToValidation } from "../http.ts";
+import { createEvaluator } from "../resolver/bindings.ts";
 import type { ScreenParams } from "../resolver/index.ts";
 import { parseDefinition } from "../services/definitions.ts";
 import type { Services } from "../services/index.ts";
@@ -17,6 +18,30 @@ export function builderRoutes(s: Services) {
     c.json(s.sources.list().map(({ ref, title, description, schema, sample }) => ({ ref, title, description, schema, sample }))),
   );
   app.get("/templates", (c) => c.json(TEMPLATES));
+
+  // Names and allowed hosts only: values never leave the server.
+  app.get("/secrets", (c) => c.json(s.config.secrets.map(({ name, hosts }) => ({ name, hosts }))));
+
+  app.post("/sources/test", async (c) => {
+    const body = await readJson(c);
+    if (body.id !== undefined && typeof body.id !== "string") throw new HttpError(400, "invalid_request", "`id` must be a string");
+    const parsed = schemas.HttpRequest.safeParse(body.http);
+    if (!parsed.success) {
+      const issues = zodIssuesToValidation(parsed.error.issues).map((i) => ({ ...i, path: `/http${i.path === "/" ? "" : i.path}` }));
+      throw new HttpError(400, "invalid_request", "`http` does not match the schema", issues);
+    }
+    const started = performance.now();
+    const run = await s.httpSources.execute({
+      http: parsed.data, user, now: new Date(s.clock.now()).toISOString(), basePath: "/http", bypassCache: true,
+      evaluate: createEvaluator(user.locale, user.timeZone),
+    });
+    if (!run.ok) return c.json({ ok: false, issues: run.issues });
+    // The builder user sees the body: anything that echoes a secret back is masked.
+    return c.json(s.httpSources.redact({
+      ok: true, status: run.status, durationMs: Math.round(performance.now() - started),
+      body: run.body, bytes: run.bytes, output: run.output, issues: run.issues,
+    }));
+  });
 
   app.get("/definitions", (c) => c.json(s.definitions.list(user)));
   app.post("/definitions", async (c) => c.json(s.definitions.create(user, await readJson(c)), 201));
