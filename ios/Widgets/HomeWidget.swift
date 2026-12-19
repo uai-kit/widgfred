@@ -32,6 +32,12 @@ struct HomeEntryView: View {
                 .overlay(alignment: .bottomTrailing) {
                     if entry.isStale, let asOf = entry.asOf { StaleChip(asOf: asOf) }
                 }
+                .overlay(alignment: .topTrailing) {
+                    if let text = entry.mark.text { PendingChip(text: text) }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let undo = entry.undo, !entry.isPlaceholder { UndoButton(undo: undo) }
+                }
         case .unpaired:
             MessageView(icon: "iphone.and.arrow.forward", title: "Open widgfred to pair")
         case .unconfigured:
@@ -57,6 +63,39 @@ private struct StaleChip: View {
             .padding(.vertical, 2)
             .background(.thinMaterial, in: Capsule())
             .padding(6)
+    }
+}
+
+/// "Not synced" or "N changes waiting": taps saved on this phone that the server doesn't have yet.
+private struct PendingChip: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "icloud.slash")
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.thinMaterial, in: Capsule())
+            .padding(6)
+    }
+}
+
+/// Undoes the latest tap of the definition; shown for 60 s after it.
+private struct UndoButton: View {
+    let undo: LastTap
+
+    var body: some View {
+        Button(intent: UndoTapIntent(definitionId: undo.definitionId, requestId: undo.requestId)) {
+            Label(TapWording.undoLabel, systemImage: "arrow.uturn.backward")
+                .font(.system(size: 11, weight: .semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.thinMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(TapWording.undoAccessibilityLabel)
+        .padding(6)
     }
 }
 

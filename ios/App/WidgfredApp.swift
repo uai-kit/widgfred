@@ -48,6 +48,15 @@ struct WidgfredApp: App {
                     switch phase {
                     case .active:
                         model.syncWithStore()
+                        // Taps saved on this phone while offline go out now (plan S5).
+                        Task {
+                            let report = await TapSender.shared.flush()
+                            if report.revoked {
+                                model.handleRevoked()
+                            } else if report.sent + report.dropped + report.expired > 0 {
+                                WidgetCenter.shared.reloadAllTimelines()
+                            }
+                        }
                         // A widget link arrives right after this; without one, show the hub shortly after.
                         let launch = model.presentation.becameActive()
                         Task {
