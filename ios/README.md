@@ -44,6 +44,8 @@ ios/
    pre-fills the form (you still tap *Pair*; links are never auto-paired). On a physical device the API URL must be the
    Mac's LAN address (`http://192.168.x.x:8787`); `NSAllowsLocalNetworking` permits plain HTTP for that.
 6. Add the widget: long-press the Home Screen → **+** → widgfred → pick a size → Edit Widget → choose a published definition.
+   For the Lock Screen: long-press the Lock Screen → **Customize** → Lock Screen → tap the widget area → widgfred, then tap the
+   placed widget to choose the definition.
 
 Make targets (from `ios/`):
 
@@ -82,7 +84,12 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
 ```
 
 - **Medium/large widgets**: each node with `open` is wrapped in `Link(destination: OpenLink.url(...))`.
-- **systemSmall**: WidgetKit only supports a whole-widget tap, so per-node links are **not** rendered; `SnapshotView` applies
+- **Lock Screen** (`accessoryCircular`, `accessoryRectangular`, `accessoryInline`): the same `HomeWidget` kind and provider.
+  No margins; the system tints everything, and `AccessoryWidgetBackground` is drawn behind round and rectangle when the
+  snapshot's `lockScreenBackground` is on (missing = on). Inline shows only its icon and text (no buttons, no marks); round
+  shows "Not synced", Undo and "as of" as small symbols; rectangle shows them as on the Home Screen. The rules are plain
+  functions in WidgetCore (`AccessoryRules`, `AccessoryMessage`, `Family(widgetFamilyName:)`) with unit tests.
+- **systemSmall and the Lock Screen sizes**: WidgetKit only supports a whole-widget tap, so per-node links are **not** rendered; `SnapshotView` applies
   `.widgetURL(...)` with the **first `open` in tree order** (hidden nodes and their subtrees skipped). Other targets in a
   small widget are ignored on the device (the builder validator warns about it).
 - **Mini app** (`MiniAppPresentation` in WidgetCore): opened from a widget, `ScreenHost` *is* the app — it replaces the

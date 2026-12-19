@@ -10,6 +10,7 @@ in [CHANGELOG.md](CHANGELOG.md).
   with checks and versions.
 - Data from web APIs and from built-in lists, counters, choices and dates.
 - Home Screen widgets (small, medium, large) with buttons, offline taps and Undo.
+- Lock Screen widgets (round, rectangle, one line), designed in the builder, with buttons in round and rectangle.
 - Full-screen mini apps opened from a widget, and the app as a hub of them.
 - Pairing a phone with a code or a QR code; refresh on a schedule, or by push with an Apple
   Developer account.
@@ -18,7 +19,6 @@ in [CHANGELOG.md](CHANGELOG.md).
 
 | | Theme |
 |---|---|
-| **Lock Screen widgets** | The circular, rectangular and inline Lock Screen sizes, designed in the builder |
 | **Reminders** | Reminders on the phone for habits and counters, so a widget can nudge you at the right time |
 | **iOS 26 widget push** | Widgets updated straight from the server; needs Xcode 26 and a paid account to build and measure |
 

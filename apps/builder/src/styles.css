@@ -597,6 +597,7 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .stage-item figcaption span { font-weight: 400; color: var(--muted); margin-left: 4px; }
 .stage-dark .stage-item figcaption { color: #cbd2de; }
 .widget-skeleton { border-radius: 22px; background: rgba(255, 255, 255, 0.6); border: 1px dashed var(--border-strong); display: grid; place-items: center; }
+.lock-help { margin: 0; padding: 6px 14px 0; background: var(--panel); text-align: center; }
 .disclaimer { padding: 6px 14px; font-size: 12px; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--border); text-align: center; font-style: italic; }
 .issues-panel { flex: none; background: var(--panel); padding-bottom: 8px; }
 /* The checks stay a short strip under the canvas (about three rows); more scroll inside it. */
