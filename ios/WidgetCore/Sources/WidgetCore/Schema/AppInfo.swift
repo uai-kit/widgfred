@@ -172,9 +172,11 @@ public struct ActivityEvent: Equatable, Sendable {
     public var family: Family?
     /// Whether the event came from this device.
     public var thisDevice: Bool
+    /// The value or check change was an undo (`detail.undo: true`).
+    public var undone: Bool
 
-    public init(at: String, kind: Kind, family: Family? = nil, thisDevice: Bool) {
-        self.at = at; self.kind = kind; self.family = family; self.thisDevice = thisDevice
+    public init(at: String, kind: Kind, family: Family? = nil, thisDevice: Bool, undone: Bool = false) {
+        self.at = at; self.kind = kind; self.family = family; self.thisDevice = thisDevice; self.undone = undone
     }
 
     public var date: Date? { ISODate.parse(at) }
@@ -217,9 +219,10 @@ struct RawActivity: Decodable {
         var value: ChangeValue?
         var optionLabel: String?
         var today: Bool?
+        var undo: Bool?
 
         private enum Keys: String, CodingKey {
-            case version, screen, list, item, done, day, itemName, store, kind, value, optionLabel, today
+            case version, screen, list, item, done, day, itemName, store, kind, value, optionLabel, today, undo
         }
 
         init(from decoder: Decoder) throws {
@@ -236,6 +239,7 @@ struct RawActivity: Decodable {
             value = (try? c.decodeIfPresent(ChangeValue.self, forKey: .value)) ?? nil
             optionLabel = try? c.decodeIfPresent(String.self, forKey: .optionLabel)
             today = try? c.decodeIfPresent(Bool.self, forKey: .today)
+            undo = try? c.decodeIfPresent(Bool.self, forKey: .undo)
         }
     }
 
@@ -275,6 +279,9 @@ extension ActivityEvent {
         default:
             return nil
         }
-        self.init(at: at, kind: kind, family: raw.family.flatMap(Family.init(rawValue:)), thisDevice: raw.thisDevice ?? false)
+        self.init(
+            at: at, kind: kind, family: raw.family.flatMap(Family.init(rawValue:)), thisDevice: raw.thisDevice ?? false,
+            undone: d?.undo == true
+        )
     }
 }

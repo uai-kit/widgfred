@@ -6,18 +6,21 @@ public struct CheckAction: Equatable, Hashable, Sendable, Codable {
     public var list: String
     public var item: String
     public var done: Bool
+    /// Key into the snapshot's `variants` (what it looks like after this tap); nil when the tap changes nothing.
+    public var variant: String?
 
-    public init(list: String, item: String, done: Bool = false) {
-        self.list = list; self.item = item; self.done = done
+    public init(list: String, item: String, done: Bool = false, variant: String? = nil) {
+        self.list = list; self.item = item; self.done = done; self.variant = variant
     }
 
-    private enum Keys: String, CodingKey { case list, item, done }
+    private enum Keys: String, CodingKey { case list, item, done, variant }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         list = try c.decode(String.self, forKey: .list)
         item = try c.decode(String.self, forKey: .item)
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        variant = (try? c.decodeIfPresent(String.self, forKey: .variant)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -25,6 +28,7 @@ public struct CheckAction: Equatable, Hashable, Sendable, Codable {
         try c.encode(list, forKey: .list)
         try c.encode(item, forKey: .item)
         try c.encode(done, forKey: .done)
+        try c.encodeIfPresent(variant, forKey: .variant)
     }
 }
 
@@ -34,6 +38,48 @@ public struct CheckResult: Equatable, Sendable, Codable {
     public var day: String
 
     public init(done: Bool, day: String) { self.done = done; self.day = day }
+}
+
+/// The body of `POST /v1/device/checks`: the wanted state, with an optional `requestId` and the tap's `day`.
+public struct CheckRequestBody: Equatable, Sendable, Encodable {
+    public var definitionId: String
+    public var list: String
+    public var item: String
+    public var done: Bool
+    public var requestId: String?
+    public var day: String?
+
+    public init(definitionId: String, list: String, item: String, done: Bool, requestId: String? = nil, day: String? = nil) {
+        self.definitionId = definitionId; self.list = list; self.item = item; self.done = done
+        self.requestId = requestId; self.day = day
+    }
+}
+
+/// The body of `POST /v1/device/undo`.
+public struct UndoRequestBody: Equatable, Sendable, Encodable {
+    public var definitionId: String
+    public var requestId: String
+
+    public init(definitionId: String, requestId: String) { self.definitionId = definitionId; self.requestId = requestId }
+}
+
+/// 200 of `POST /v1/device/undo`: the item's current state in the shape of the original endpoint, `{ value, day }` for a
+/// value request or `{ done, day }` for a check request.
+public struct UndoResult: Equatable, Sendable, Decodable {
+    public var value: ChangeValue?
+    public var done: Bool?
+    public var day: String
+
+    public init(value: ChangeValue?, done: Bool?, day: String) { self.value = value; self.done = done; self.day = day }
+
+    private enum Keys: String, CodingKey { case value, done, day }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        value = (try? c.decodeIfPresent(ChangeValue.self, forKey: .value)) ?? nil
+        done = (try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil
+        day = (try? c.decodeIfPresent(String.self, forKey: .day)) ?? ""
+    }
 }
 
 /// One Heatmap value: a boolean, or a number where non-zero means done. Anything else counts as not done.

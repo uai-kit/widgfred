@@ -43,6 +43,15 @@ extension ActivityEvent {
 
     /// `now` and `calendar` decide whether a count's day reads "today" or "on Dec 18".
     public func text(now: Date, calendar: Calendar) -> String {
+        let base = baseText(now: now, calendar: calendar)
+        guard undone else { return base }
+        switch kind {
+        case .checkSet, .valueSet: return "\(base) (undone)"
+        default: return base
+        }
+    }
+
+    private func baseText(now: Date, calendar: Calendar) -> String {
         let size = family.map { " (\($0.sizeName))" } ?? ""
         switch kind {
         case .definitionPublished(let version):

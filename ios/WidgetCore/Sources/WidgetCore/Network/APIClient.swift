@@ -166,9 +166,11 @@ public struct APIClient: Sendable {
     /// The caller sends the wanted state (`!current`), so a retry or double tap can't flip it twice. The server re-resolves
     /// the snapshots before answering, so the next snapshot GET already shows the new state. Non-2xx throws (401 → `.revoked`,
     /// 404 → `.notFound`); nothing is stored locally here.
-    public func check(definitionId: String, list: String, item: String, done: Bool) async throws -> CheckResult {
-        struct Body: Encodable { let definitionId: String; let list: String; let item: String; let done: Bool }
-        let body = Body(definitionId: definitionId, list: list, item: item, done: done)
+    /// `requestId` (reused on a retry) and `day` (the tap's day in the snapshot's time zone) are optional.
+    public func check(
+        definitionId: String, list: String, item: String, done: Bool, requestId: String? = nil, day: String? = nil
+    ) async throws -> CheckResult {
+        let body = CheckRequestBody(definitionId: definitionId, list: list, item: item, done: done, requestId: requestId, day: day)
         return try await decode(CheckResult.self, from: send(method: "POST", path: "v1/device/checks", body: body))
     }
 
@@ -176,18 +178,39 @@ public struct APIClient: Sendable {
     /// value and day. `add` isn't idempotent, so the caller passes a `requestId` that stays the same if the tap is retried
     /// (`ChangeRequestID.make()` per tap). A clear is sent as the explicit `"set":null`. Non-2xx throws (401 → `.revoked`,
     /// 404 → `.notFound`, 400 → `.http`); nothing is stored locally here.
+    /// `day`: the tap's day in the snapshot's time zone (nil sends none, and the server uses its today).
     public func change(
-        definitionId: String, store: String, item: String, requestId: String, operation: ChangeOperation
+        definitionId: String, store: String, item: String, requestId: String, operation: ChangeOperation, day: String? = nil
     ) async throws -> ChangeResult {
-        let body = ChangeRequestBody(definitionId: definitionId, store: store, item: item, requestId: requestId, operation: operation)
+        let body = ChangeRequestBody(
+            definitionId: definitionId, store: store, item: item, requestId: requestId, operation: operation, day: day
+        )
         return try await decode(ChangeResult.self, from: send(method: "POST", path: "v1/device/values", body: body))
+    }
+
+    /// POST /v1/device/undo: puts back the value before the request `requestId` changed it. 404 → `.notFound` (the server
+    /// never saw that id), 409 `changed_since` / `too_late` → `.http`.
+    public func undo(definitionId: String, requestId: String) async throws -> UndoResult {
+        let body = UndoRequestBody(definitionId: definitionId, requestId: requestId)
+        return try await decode(UndoResult.self, from: send(method: "POST", path: "v1/device/undo", body: body))
+    }
+
+    /// Sends a queued entry as it was stored (its body already has `requestId` and `day`). Sending it twice is safe.
+    public func deliver(_ tap: QueuedTap) async throws {
+        let path: String
+        switch tap.kind {
+        case .change: path = "v1/device/values"
+        case .check: path = "v1/device/checks"
+        case .undo: path = "v1/device/undo"
+        }
+        _ = try await send(method: "POST", path: path, rawBody: Data(tap.body.utf8))
     }
 
     // MARK: Plumbing
 
     func makeRequest(
         method: String, path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil,
-        headers: [String: String] = [:], authenticated: Bool = true
+        headers: [String: String] = [:], authenticated: Bool = true, rawBody: Data? = nil
     ) throws -> URLRequest {
         var url = baseURL
         for component in path.split(separator: "/") { url.appendPathComponent(String(component)) }
@@ -211,6 +234,9 @@ public struct APIClient: Sendable {
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(AnyEncodable(body))
+        } else if let rawBody {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = rawBody
         }
         return request
     }
@@ -218,9 +244,11 @@ public struct APIClient: Sendable {
     @discardableResult
     private func send(
         method: String, path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil,
-        headers: [String: String] = [:], authenticated: Bool = true
+        headers: [String: String] = [:], authenticated: Bool = true, rawBody: Data? = nil
     ) async throws -> (Data, HTTPURLResponse) {
-        let request = try makeRequest(method: method, path: path, query: query, body: body, headers: headers, authenticated: authenticated)
+        let request = try makeRequest(
+            method: method, path: path, query: query, body: body, headers: headers, authenticated: authenticated, rawBody: rawBody
+        )
         let data: Data
         let response: URLResponse
         do {

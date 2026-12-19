@@ -331,7 +331,7 @@ final class AppHubTests: XCTestCase {
         let cache = SnapshotCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("widgfred-test-\(UUID().uuidString)"))
         let creds = CredentialStore(storage: InMemorySecretStorage())
         p.setEnabled(false, for: "wd_1")
-        Session.wipeLocalData(credentials: creds, cache: cache, state: SharedState(suiteName: "widgfred-test-\(UUID().uuidString)"), preferences: p)
+        Session.wipeLocalData(credentials: creds, cache: cache, state: SharedState(suiteName: "widgfred-test-\(UUID().uuidString)"), preferences: p, taps: TapQueue(directory: cache.directory))
         XCTAssertTrue(p.isEnabled("wd_1"))
     }
 

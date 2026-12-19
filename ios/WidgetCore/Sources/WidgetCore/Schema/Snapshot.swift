@@ -13,14 +13,40 @@ public struct Snapshot: Equatable, Sendable, Codable {
     public var fullBleed: Bool?
     /// When the widget should ask again if no push arrives (ISO 8601).
     public var nextRefresh: String
+    /// The user's local day (`YYYY-MM-DD`, in `timeZone`) this snapshot was resolved for. Absent on older servers.
+    public var day: String?
+    /// The profile's IANA time zone. Taps take their `day` in this zone, not the phone's.
+    public var timeZone: String?
+    /// The resolved root after one tap, by the action's `variant` key. Absent on older servers.
+    public var variants: [String: SnapshotVariant]?
 
     public init(
         schemaVersion: Int = 1, definitionId: String, version: Int, family: Family, generatedAt: String,
-        hash: String, root: Node, background: WidgetColor? = nil, fullBleed: Bool? = nil, nextRefresh: String
+        hash: String, root: Node, background: WidgetColor? = nil, fullBleed: Bool? = nil, nextRefresh: String,
+        day: String? = nil, timeZone: String? = nil, variants: [String: SnapshotVariant]? = nil
     ) {
         self.schemaVersion = schemaVersion; self.definitionId = definitionId; self.version = version
         self.family = family; self.generatedAt = generatedAt; self.hash = hash; self.root = root
         self.background = background; self.fullBleed = fullBleed; self.nextRefresh = nextRefresh
+        self.day = day; self.timeZone = timeZone; self.variants = variants
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        definitionId = try c.decode(String.self, forKey: .definitionId)
+        version = try c.decode(Int.self, forKey: .version)
+        family = try c.decode(Family.self, forKey: .family)
+        generatedAt = try c.decode(String.self, forKey: .generatedAt)
+        hash = try c.decode(String.self, forKey: .hash)
+        root = try c.decode(Node.self, forKey: .root)
+        background = try c.decodeIfPresent(WidgetColor.self, forKey: .background)
+        fullBleed = try c.decodeIfPresent(Bool.self, forKey: .fullBleed)
+        nextRefresh = try c.decode(String.self, forKey: .nextRefresh)
+        // The offline-tap fields never fail a snapshot: whatever is malformed is treated as absent.
+        day = (try? c.decodeIfPresent(String.self, forKey: .day)) ?? nil
+        timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? nil
+        variants = SnapshotVariant.decodeLossy(from: c, forKey: .variants)
     }
 
     /// False when the server produced a schema newer than this build understands; render a
@@ -32,6 +58,19 @@ public struct Snapshot: Equatable, Sendable, Codable {
 
     public var generatedAtDate: Date? { ISODate.parse(generatedAt) }
     public var nextRefreshDate: Date? { ISODate.parse(nextRefresh) }
+}
+
+/// What a snapshot looks like after one tap (`SnapshotVariants` in types.ts): the resolved root, with no variants of its own.
+public struct SnapshotVariant: Equatable, Sendable, Codable {
+    public var root: Node
+
+    public init(root: Node) { self.root = root }
+
+    /// Decodes `{ key: { root } }`, dropping the entries that aren't understood. Nil when absent or not an object.
+    static func decodeLossy<K: CodingKey>(from c: KeyedDecodingContainer<K>, forKey key: K) -> [String: SnapshotVariant]? {
+        guard let lossy = (try? c.decodeIfPresent([String: Lossy<SnapshotVariant>].self, forKey: key)) ?? nil else { return nil }
+        return lossy.compactMapValues(\.value)
+    }
 }
 
 /// `app` of a definition (S2): the icon name, color and main screen the builder set. Everything optional.
