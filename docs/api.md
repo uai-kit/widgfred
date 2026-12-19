@@ -65,7 +65,8 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
 
 - iOS: medium/large widgets wrap the node in `Link(destination:)`. **systemSmall supports only a whole-widget tap**, so the
   first `open` in tree order becomes `.widgetURL(...)` (the validator warns when a small widget has several targets).
-- The app opens the URL, calls `GET /v1/device/screens/...` and presents the screen full screen with a close button. A node
+- The app opens the URL, calls `GET /v1/device/screens/...` and shows the screen as a mini app: it fills the whole app with
+  no close button, like a standalone app (leaving the app ends it; the app icon opens the Widgfred host). A node
   with `open` inside a screen pushes the next screen (navigation stack).
 - Screens are resolved like widgets, with `params` added to the scope: `{{ news.items[id = $$.params.id].title }}`.
   They are fetched when opened (always fresh) and not pushed.

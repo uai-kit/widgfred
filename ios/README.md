@@ -84,11 +84,15 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
 - **systemSmall**: WidgetKit only supports a whole-widget tap, so per-node links are **not** rendered; `SnapshotView` applies
   `.widgetURL(...)` with the **first `open` in tree order** (hidden nodes and their subtrees skipped). Other targets in a
   small widget are ignored on the device (the builder validator warns about it).
-- **App** (`onOpenURL`): `widgfred://open?...` presents `ScreenHost` full screen when paired (pairing links keep working;
+- **Mini app** (`MiniAppPresentation` in WidgetCore): opened from a widget, `ScreenHost` *is* the app — it replaces the
+  Widgets/Diagnostics host and has no close button; you leave with the Home gesture. Going to the background ends it, so
+  the app icon opens the host and the next widget tap opens the mini app again. Opened from the gallery, it is a
+  full-screen sheet with a close button (the testing view).
+- **App** (`onOpenURL`): `widgfred://open?...` shows `ScreenHost` as the mini app when paired (pairing links keep working;
   when unpaired the pairing screen is shown and the link is dropped). `ScreenHost` is a `NavigationStack`: it calls
   `GET /v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON>` (always fresh, not cached or pushed), shows a
   loading state, an error state with **Retry** (404 → "no longer exists"; 401 → unpaired like everywhere else), the screen
-  rendered by `ScreenView` (title in the nav bar, close button), and a node with `open` pushes the next screen.
+  rendered by `ScreenView` (title in the nav bar; close button only in the gallery sheet), and a node with `open` pushes the next screen.
 - **Renderer**: `ScrollView` → `ScrollView { VStack }` (screens only). The tap strategy comes from the environment
   (`openStrategy`: `.link` in widgets, `.button` in the app, `.none` for small) and the app supplies the `openScreen` action.
   The **Widgets** tab uses `.button`: tapping a node with `open` in a rendered widget opens its screen, so the feature is

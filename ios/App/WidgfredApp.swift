@@ -44,6 +44,8 @@ struct WidgfredApp: App {
                 .onOpenURL { model.handle(url: $0) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { model.syncWithStore() }
+                    // Leaving ends a mini app, so the app icon opens the host and a widget tap opens it again.
+                    if phase == .background { model.presentation.enteredBackground() }
                 }
         }
     }
@@ -55,14 +57,21 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.isPaired {
-                MainTabView()
-            } else {
+            if !model.isPaired {
                 PairView()
+            } else if let route = model.presentation.miniApp {
+                // Opened from a widget: the mini app is the app, with no close button.
+                ScreenHost(root: route, closable: false, exit: { model.presentation.endMiniApp() })
+                    .id(route.id)
+            } else {
+                MainTabView()
             }
         }
-        .fullScreenCover(item: $model.screenRoute) { route in
-            ScreenHost(root: route)
+        .fullScreenCover(item: Binding(
+            get: { model.presentation.sheet },
+            set: { if $0 == nil { model.presentation.closeSheet() } }
+        )) { route in
+            ScreenHost(root: route, closable: true)
         }
     }
 }
