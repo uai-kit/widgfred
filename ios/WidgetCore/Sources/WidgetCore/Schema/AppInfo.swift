@@ -159,10 +159,11 @@ public struct ActivityEvent: Equatable, Sendable {
         case snapshotFetched
         case screenOpened(screen: String)
         case checkSet(list: String?, item: String, itemName: String?, done: Bool, day: String?)
-        /// `value` is nil when cleared; `day` is "" for date items.
+        /// `value` is nil when cleared; `day` is "" for date items. `today`: whether `day` is the user's today (in the
+        /// profile's time zone) when the list was read; nil from older servers and for date items.
         case valueSet(
             store: String, item: String, itemName: String?, kind: ChangeKind?, value: ChangeValue?,
-            optionLabel: String?, day: String?
+            optionLabel: String?, day: String?, today: Bool? = nil
         )
     }
 
@@ -215,9 +216,10 @@ struct RawActivity: Decodable {
         var kind: ChangeKind?
         var value: ChangeValue?
         var optionLabel: String?
+        var today: Bool?
 
         private enum Keys: String, CodingKey {
-            case version, screen, list, item, done, day, itemName, store, kind, value, optionLabel
+            case version, screen, list, item, done, day, itemName, store, kind, value, optionLabel, today
         }
 
         init(from decoder: Decoder) throws {
@@ -233,6 +235,7 @@ struct RawActivity: Decodable {
             kind = try? c.decodeIfPresent(ChangeKind.self, forKey: .kind)
             value = (try? c.decodeIfPresent(ChangeValue.self, forKey: .value)) ?? nil
             optionLabel = try? c.decodeIfPresent(String.self, forKey: .optionLabel)
+            today = try? c.decodeIfPresent(Bool.self, forKey: .today)
         }
     }
 
@@ -267,7 +270,7 @@ extension ActivityEvent {
             guard let store = d?.store, let item = d?.item else { return nil }
             kind = .valueSet(
                 store: store, item: item, itemName: d?.itemName, kind: d?.kind, value: d?.value,
-                optionLabel: d?.optionLabel, day: d?.day
+                optionLabel: d?.optionLabel, day: d?.day, today: d?.today
             )
         default:
             return nil

@@ -110,7 +110,7 @@ allow-listed `detail` (the stored event detail is never passed on as is, and dev
 | `snapshot.fetched` | `{}` |
 | `screen.opened` | `{ screen }` |
 | `check.set` | `{ list, item, itemName?, done, day }`; `itemName` is the item's name in the published version, omitted when the item is no longer there |
-| `value.set` | `{ store, item, itemName?, kind, value, optionLabel?, day }`; `value` is the new count, option id or day, and `null` when cleared; `day` is the user's local day that changed (`""` for `date` items); `itemName` and `optionLabel` (the label of the option set) come from the published version and are omitted when they're no longer there |
+| `value.set` | `{ store, item, itemName?, kind, value, optionLabel?, day, today? }`; `value` is the new count, option id or day, and `null` when cleared; `day` is the user's local day that changed (`""` for `date` items); `today` (absent for `date` items) is whether `day` is the user's today in their time zone when the list is read, so devices word it as "today" without guessing the time zone; `itemName` and `optionLabel` (the label of the option set) come from the published version and are omitted when they're no longer there |
 
 `thisDevice` is `true` when the event came from the calling device and `false` otherwise, including events that have no
 device. Push events are not returned: they carry no definition. An index on `events (definition_id, id)` backs the query.
@@ -399,7 +399,8 @@ the local day it is stored under (`""` for `date` items; a cleared `date` answer
   refresh, no push.
 - `requestId` is scoped per (user, definition) and kept 24 h in `store_requests` (older ones are pruned on write). It is looked
   up and recorded inside the serialized section; a reused id is a no-op that answers the current value of the item recorded
-  with it, whatever the new body says. `add` isn't idempotent, so clients send a fresh `requestId` per tap and reuse it on retry.
+  with it, whatever the new body says (it is looked up before the store, item and operation are checked, so a retry still
+  answers after a republish removed its item). `add` isn't idempotent, so clients send a fresh `requestId` per tap and reuse it on retry.
 - Check-ins and value changes of one (user, definition) share one queue, so their snapshot refreshes never overlap.
 - A real change logs `value.set` (`{ store, item, kind, value, day }`), re-resolves the user's snapshots before answering and
   schedules pushes for the families that changed.

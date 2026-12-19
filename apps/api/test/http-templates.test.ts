@@ -22,8 +22,8 @@ const findNodes = (n: any, pred: (x: any) => boolean, acc: any[] = []): any[] =>
 const visible = (n: any): any =>
   n && typeof n === "object" ? { ...n, children: (n.children ?? []).filter((c: any) => !c.hidden).map(visible) } : n;
 
-const previewAt = async (def: WidgetDefinition, ms: number): Promise<Preview> => {
-  const res = await makeHarness({ clock: fixedClock(ms) }).req("POST", "/v1/builder/preview", { body: { definition: def, data: "sample" } });
+const previewAt = async (def: WidgetDefinition, ms: number, data: "sample" | "live" = "sample"): Promise<Preview> => {
+  const res = await makeHarness({ clock: fixedClock(ms) }).req("POST", "/v1/builder/preview", { body: { definition: def, data } });
   expect(res.status).toBe(200);
   return (await res.json()) as Preview;
 };
@@ -129,24 +129,41 @@ describe("every starter template resolves in sample mode (families and screens)"
     expect(findNodes(out.screens.water.root, (n) => n.type === "Chart")[0].data).toHaveLength(35);
   });
 
-  it("days since: a reset button for the counter, and the trip shows days to go, then days ago", async () => {
+  it.each(["tpl_water", "tpl_days_since", "tpl_mood"])("%s: every family and screen resolves live (no stored values yet) with no issues", async (id) => {
+    const def = TEMPLATES.find((t) => t.id === id)!;
+    const out = await previewAt(def, Date.UTC(2027, 2, 24, 12), "live");
+    expect(out.issues).toEqual([]);
+    for (const family of FAMILIES) if (def.families[family]) expect(out.snapshots[family], `${family} snapshot`).toBeDefined();
+    for (const screen of Object.keys(def.screens ?? {})) expect(out.screens[screen], `${screen} screen`).toBeDefined();
+  });
+
+  it.each(["sample", "live"] as const)("days since (%s): the trip shows \"in N days\", then \"N days ago\", in the widget and the screen", async (data) => {
+    const def = TEMPLATES.find((t) => t.id === "tpl_days_since")!;
+    const before = await previewAt(def, Date.UTC(2027, 2, 24, 12), data); // 10 days before the trip
+    expect(before.issues).toEqual([]);
+    for (const root of [before.snapshots.systemMedium.root, before.screens.counters.root]) {
+      const s = JSON.stringify(visible(root));
+      expect(s).toContain("in 10 days");
+      expect(s).not.toContain("days ago");
+    }
+    const after = await previewAt(def, Date.UTC(2027, 3, 13, 12), data); // 10 days after
+    expect(after.issues).toEqual([]);
+    for (const root of [after.snapshots.systemMedium.root, after.screens.counters.root]) {
+      const s = JSON.stringify(visible(root));
+      expect(s).toContain("10 days ago");
+      expect(s).not.toContain("in 10 days");
+    }
+  });
+
+  it("days since: a reset button for the counter only", async () => {
     const def = TEMPLATES.find((t) => t.id === "tpl_days_since")!;
     expect(def).toBeDefined();
-    const before = await previewAt(def, Date.UTC(2027, 2, 24, 12)); // 10 days before the trip
+    const before = await previewAt(def, Date.UTC(2027, 2, 24, 12));
     expect(before.issues).toEqual([]);
-    const medium = JSON.stringify(visible(before.snapshots.systemMedium.root));
-    expect(medium).toContain("days to go");
-    expect(medium).not.toContain("days ago");
     const reset = findNodes(before.snapshots.systemSmall.root, (n) => n.change).map((n) => n.change);
     expect(reset).toEqual([expect.objectContaining({ store: "counters", item: "smoke", op: "today", label: "Reset Smoke-free" })]);
     const screenResets = findNodes(before.screens.counters.root, (n) => n.change && !n.hidden).map((n) => n.change.item);
     expect(screenResets).toEqual(["smoke"]);
-
-    const after = await previewAt(def, Date.UTC(2027, 3, 13, 12)); // 10 days after
-    expect(after.issues).toEqual([]);
-    const later = JSON.stringify(visible(after.snapshots.systemMedium.root));
-    expect(later).toContain("days ago");
-    expect(later).not.toContain("days to go");
   });
 
   it("mood: five mood buttons, a clear button in the screen, and colored days", async () => {

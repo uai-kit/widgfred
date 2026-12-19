@@ -86,13 +86,11 @@
                 { "type": "Text", "text": "{{ counters.get.trip.name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
               ]},
               { "type": "Spacer", "minLength": 0 },
-              { "type": "Text", "text": "{{ $string(counters.get.trip.daysUntil) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText",
+              { "type": "Text", "text": "{{ counters.get.trip.daysUntil = 0 ? 'Today' : counters.get.trip.daysUntil = 1 ? 'in 1 day' : 'in ' & $string(counters.get.trip.daysUntil) & ' days' }}",
+                "font": 30, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "lineLimit": 1, "minScale": 0.5,
                 "hidden": "{{ $not($exists(counters.get.trip.daysUntil)) }}" },
-              { "type": "Text", "text": "{{ counters.get.trip.daysUntil = 1 ? 'day to go' : 'days to go' }}", "font": "caption", "color": "#8E8E93",
-                "hidden": "{{ $not($exists(counters.get.trip.daysUntil)) }}" },
-              { "type": "Text", "text": "{{ $string(counters.get.trip.daysSince) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true,
-                "hidden": "{{ $exists(counters.get.trip.daysUntil) or $not($exists(counters.get.trip.daysSince)) }}" },
-              { "type": "Text", "text": "{{ counters.get.trip.daysSince = 1 ? 'day ago' : 'days ago' }}", "font": "caption", "color": "#8E8E93",
+              { "type": "Text", "text": "{{ counters.get.trip.daysSince = 1 ? '1 day ago' : $string(counters.get.trip.daysSince) & ' days ago' }}",
+                "font": 30, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "lineLimit": 1, "minScale": 0.5,
                 "hidden": "{{ $exists(counters.get.trip.daysUntil) or $not($exists(counters.get.trip.daysSince)) }}" },
               { "type": "Spacer", "minLength": 0 },
               { "type": "Text", "text": "{{ counters.get.trip.note }}", "font": "caption", "color": "#8E8E93", "lineLimit": 1, "frame": { "height": 30, "alignment": "leading" } }
@@ -123,7 +121,7 @@
                   ]},
                   { "type": "VStack", "align": "leading", "spacing": 2, "children": [
                     { "type": "Text", "text": "{{ c.name }}", "font": "headline", "color": "#FFFFFF", "lineLimit": 1 },
-                    { "type": "Text", "text": "{{ $exists(c.daysUntil) ? (c.daysUntil = 1 ? '1 day to go' : $string(c.daysUntil) & ' days to go') : $exists(c.daysSince) ? (c.daysSince = 1 ? '1 day' : $string(c.daysSince) & ' days') : 'Not started yet' }}",
+                    { "type": "Text", "text": "{{ $exists(c.date) ? ($exists(c.daysUntil) ? (c.daysUntil = 0 ? 'Today' : c.daysUntil = 1 ? 'in 1 day' : 'in ' & $string(c.daysUntil) & ' days') : (c.daysSince = 1 ? '1 day ago' : $string(c.daysSince) & ' days ago')) : $exists(c.daysSince) ? (c.daysSince = 1 ? '1 day' : $string(c.daysSince) & ' days') : 'Not started yet' }}",
                       "font": "subheadline", "color": "{{ c.color }}", "monospacedDigit": true, "lineLimit": 1 },
                     { "type": "Text", "text": "{{ c.note }}", "font": "footnote", "color": "#8E8E93", "lineLimit": 1 }
                   ]},

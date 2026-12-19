@@ -2,9 +2,9 @@
 // (lists from data). A node has one tap action.
 import type { ChangeAction, CheckAction, OpenAction, Repeat, StoreSourceRef, TrackerSourceRef } from "@widgfred/schema";
 import { Plus, X } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import {
-  changeChoice, changeKinds, changeOptions, getChange, withChangeChoice, withChangeItem, withChangeStore, type ChangeOp,
+  changeChoice, changeKinds, changeOptions, getChange, parseAmount, withChangeChoice, withChangeItem, withChangeStore, type ChangeOp,
 } from "../lib/change.ts";
 import { getCheck, switchTap, withCheckList, type TapMode } from "../lib/check.ts";
 import { addParam, getOpen, paramEntries, removeParam, renameParam, setParam, withOpenScreen } from "../lib/screens.ts";
@@ -125,6 +125,8 @@ function ChangeEditor({ change, stores, repeatAs, onChange }: {
   const set = (op: ChangeOp, v?: number | string) => onChange(withChangeChoice(change, op, v));
   const pickOp = (op: ChangeOp) => set(op, op === "log" ? options[0]?.id ?? "" : choice.amount);
   const amount = Math.abs(choice.amount);
+  // What the user is typing in Amount; only whole numbers of 1 or more reach the definition (empty is allowed while typing).
+  const [amountDraft, setAmountDraft] = useState<string | null>(null);
   return (
     <>
       <div className="field">
@@ -173,9 +175,16 @@ function ChangeEditor({ change, stores, repeatAs, onChange }: {
             <div className="field">
               <div className="field-head"><label htmlFor={`${uid}-amount`}>Amount</label></div>
               <input
-                id={`${uid}-amount`} className="input input-narrow" type="number" min={1} step={1} inputMode="numeric" aria-label="Amount" value={amount}
-                onChange={(e) => set(choice.op, e.target.value === "" ? 1 : Number(e.target.value))}
+                id={`${uid}-amount`} className="input input-narrow" inputMode="numeric" aria-label="Amount" aria-describedby={`${uid}-amount-help`}
+                value={amountDraft ?? String(amount)}
+                onChange={(e) => {
+                  setAmountDraft(e.target.value);
+                  const n = parseAmount(e.target.value);
+                  if (n !== undefined) set(choice.op, n);
+                }}
+                onBlur={() => setAmountDraft(null)}
               />
+              <div className="help" id={`${uid}-amount-help`}>A whole number, 1 or more.</div>
             </div>
           )}
           {choice.op === "log" && (

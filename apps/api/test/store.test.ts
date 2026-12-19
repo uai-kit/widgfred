@@ -489,6 +489,17 @@ describe("POST /v1/device/values", () => {
       expect(h.db.listStoreValues("demo-user", id, "v").find((r) => r.item === "mood")!.value).toBe("bad");
     });
 
+    it("answers the recorded item's value even when the new body's operation doesn't fit or names an unknown item", async () => {
+      const { h, id, device } = await storeHarness();
+      await post(h, device.token, body(id));
+      const misfit = await post(h, device.token, { definitionId: id, store: "v", item: "mood", add: 1, requestId: "tap-1" });
+      expect(misfit.status).toBe(200);
+      expect(await json(misfit)).toEqual({ value: 1, day: TODAY });
+      const unknown = await post(h, device.token, { definitionId: id, store: "v", item: "gone", add: 1, requestId: "tap-1" });
+      expect(unknown.status).toBe(200);
+      expect(await json(unknown)).toEqual({ value: 1, day: TODAY });
+    });
+
     it("is recorded for no-ops too, is scoped per user and definition, and expires after 24 h", async () => {
       const { h, clock, id, device } = await storeHarness();
       await post(h, device.token, body(id, { add: -1 })); // clamped: a no-op that still records the id
@@ -607,11 +618,12 @@ describe("app hub", () => {
     const res = await h.req("GET", `/v1/device/apps/${id}/activity`, { token: device.token });
     const rows = ((await json(res)) as any[]).filter((r) => r.type === "value.set");
     expect(rows.map((r) => r.detail)).toEqual([
-      { store: "v", item: "water", itemName: "Glasses", kind: "count", value: 1, day: "2026-12-20" },
+      // `today`: whether `day` is the user's today when the list is read (absent for date items, whose day is "").
+      { store: "v", item: "water", itemName: "Glasses", kind: "count", value: 1, day: "2026-12-20", today: true },
       { store: "v", item: "smoke", itemName: "Days since smoking", kind: "date", value: TODAY, day: "" },
-      { store: "v", item: "mood", itemName: "Mood", kind: "choice", value: null, day: TODAY },
-      { store: "v", item: "mood", itemName: "Mood", kind: "choice", value: "good", optionLabel: "Good", day: TODAY },
-      { store: "v", item: "water", itemName: "Glasses", kind: "count", value: 3, day: TODAY },
+      { store: "v", item: "mood", itemName: "Mood", kind: "choice", value: null, day: TODAY, today: false },
+      { store: "v", item: "mood", itemName: "Mood", kind: "choice", value: "good", optionLabel: "Good", day: TODAY, today: false },
+      { store: "v", item: "water", itemName: "Glasses", kind: "count", value: 3, day: TODAY, today: false },
     ]);
     expect(rows[0]).toMatchObject({ type: "value.set", thisDevice: true });
   });
@@ -623,7 +635,7 @@ describe("app hub", () => {
     h.db.updateDraft(id, { ...edited, id }, "2026-12-19T00:00:00.000Z");
     expect((await publish(h, id)).status).toBe(200);
     const rows = ((await json(await h.req("GET", `/v1/device/apps/${id}/activity`, { token: device.token }))) as any[]).filter((r) => r.type === "value.set");
-    expect(rows[0].detail).toEqual({ store: "v", item: "mood", kind: "choice", value: "good", day: TODAY });
+    expect(rows[0].detail).toEqual({ store: "v", item: "mood", kind: "choice", value: "good", day: TODAY, today: true });
   });
 
   it("info: permission { kind: values } and data.stores ignore removed items and values that don't fit", async () => {

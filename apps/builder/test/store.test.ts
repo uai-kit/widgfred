@@ -12,7 +12,7 @@ import { PropertyPanel } from "../src/editor/PropertyPanel.tsx";
 import { KindPicker, SourceModal } from "../src/editor/SourceModal.tsx";
 import { StoreEditor } from "../src/editor/StoreEditor.tsx";
 import {
-  changeChoice, changeKinds, changeOptions, defaultChange, getChange, storeSources, withChangeChoice, withChangeItem, withChangeStore,
+  changeChoice, changeKinds, changeOptions, defaultChange, getChange, parseAmount, storeSources, withChangeChoice, withChangeItem, withChangeStore,
 } from "../src/lib/change.ts";
 import { repeatNamesByList, switchTap } from "../src/lib/check.ts";
 import {
@@ -471,6 +471,12 @@ describe("Change a value (editor)", () => {
     expect(out).not.toContain("Screen to open");
     expect(out).not.toContain("List to check");
   });
+  it("reads a typed amount: whole numbers of 1 or more, anything else (empty while typing) is not an amount yet", () => {
+    expect(parseAmount("12")).toBe(12);
+    expect(parseAmount(" 3 ")).toBe(3);
+    for (const t of ["", "0", "-2", "1.5", "abc", "1e3"]) expect(parseAmount(t), t).toBeUndefined();
+  });
+
   it("shows the amount of a removal as a positive number", () => {
     const out = editor({ change: { store: "water", item: "glasses", add: -3 }, stores: [WATER] });
     expect(option(out, "remove")).toContain("selected");

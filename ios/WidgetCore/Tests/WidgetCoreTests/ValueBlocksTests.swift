@@ -192,9 +192,12 @@ final class ChangeDecodeTests: XCTestCase {
         func text(_ kind: ActivityEvent.Kind) -> String {
             ActivityEvent(at: "2026-12-19T10:00:00Z", kind: kind, thisDevice: true).text(now: now, calendar: utc())
         }
-        func set(_ item: String, _ name: String?, _ kind: ChangeKind?, _ value: ChangeValue?, label: String? = nil, day: String?) -> ActivityEvent.Kind {
-            .valueSet(store: "s", item: item, itemName: name, kind: kind, value: value, optionLabel: label, day: day)
+        func set(_ item: String, _ name: String?, _ kind: ChangeKind?, _ value: ChangeValue?, label: String? = nil, day: String?, today: Bool? = nil) -> ActivityEvent.Kind {
+            .valueSet(store: "s", item: item, itemName: name, kind: kind, value: value, optionLabel: label, day: day, today: today)
         }
+        // The server's `today` (the user's day, in the profile's time zone) wins over the device calendar.
+        XCTAssertEqual(text(set("glasses", "Glasses", .count, .number(3), day: "2026-12-18", today: true)), "Glasses: 3 today")
+        XCTAssertEqual(text(set("glasses", "Glasses", .count, .number(3), day: "2026-12-19", today: false)), "Glasses: 3 on Dec 19")
         XCTAssertEqual(text(set("glasses", "Glasses", .count, .number(3), day: "2026-12-19")), "Glasses: 3 today")
         XCTAssertEqual(text(set("glasses", "Glasses", .count, .number(3), day: "2026-12-18")), "Glasses: 3 on Dec 18")
         XCTAssertEqual(text(set("glasses", "Glasses", .count, .number(3), day: "2025-12-18")), "Glasses: 3 on Dec 18, 2025")
@@ -210,7 +213,7 @@ final class ChangeDecodeTests: XCTestCase {
     func testDecodesValueSetActivity() throws {
         let json = """
         [{"at":"2026-12-19T10:00:00Z","type":"value.set","thisDevice":true,
-          "detail":{"store":"water","item":"glasses","itemName":"Glasses","kind":"count","value":3,"day":"2026-12-19"}},
+          "detail":{"store":"water","item":"glasses","itemName":"Glasses","kind":"count","value":3,"day":"2026-12-19","today":true}},
          {"at":"2026-12-19T09:00:00Z","type":"value.set",
           "detail":{"store":"mood","item":"m","kind":"choice","value":null,"day":"2026-12-19"}},
          {"at":"2026-12-19T08:00:00Z","type":"value.set",
@@ -221,7 +224,7 @@ final class ChangeDecodeTests: XCTestCase {
         """
         let events = try JSONDecoder().decode(ActivityList.self, from: Data(json.utf8)).events
         XCTAssertEqual(events.map(\.kind), [
-            .valueSet(store: "water", item: "glasses", itemName: "Glasses", kind: .count, value: .number(3), optionLabel: nil, day: "2026-12-19"),
+            .valueSet(store: "water", item: "glasses", itemName: "Glasses", kind: .count, value: .number(3), optionLabel: nil, day: "2026-12-19", today: true),
             .valueSet(store: "mood", item: "m", itemName: nil, kind: .choice, value: nil, optionLabel: nil, day: "2026-12-19"),
             .valueSet(store: "mood", item: "m", itemName: "Mood", kind: .choice, value: .string("good"), optionLabel: "Good", day: "2026-12-19"),
             .valueSet(store: "d", item: "s", itemName: nil, kind: .date, value: .string("2026-12-19"), optionLabel: nil, day: ""),

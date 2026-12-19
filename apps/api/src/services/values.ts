@@ -65,11 +65,6 @@ export function createValueService(deps: {
     set(device: DeviceRow, req: ValueRequest): Promise<{ value: number | string | null; day: string }> {
       const published = db.getPublished(req.definitionId);
       if (!published || published.userId !== device.userId) throw notFound("definition");
-      const hasStore = published.content.dataSources.some((ds) => isStoreSource(ds) && ds.id === req.store);
-      if (!hasStore) throw notFound("store");
-      const item = storeItem(published.content, req.store, req.item);
-      if (!item) throw notFound("item");
-      const operation = operationOf(item, req);
       const user = db.getUser(device.userId)!;
       const { definitionId } = published;
 
@@ -90,6 +85,12 @@ export function createValueService(deps: {
             return recorded ? answer(seen.store, recorded) : { value: null, day: "" };
           }
         }
+        // Checked after the retry lookup, so a retry answers even if its body no longer fits (S4).
+        const hasStore = published.content.dataSources.some((ds) => isStoreSource(ds) && ds.id === req.store);
+        if (!hasStore) throw notFound("store");
+        const item = storeItem(published.content, req.store, req.item);
+        if (!item) throw notFound("item");
+        const operation = operationOf(item, req);
 
         const day = dayOf(item);
         const raw = db.getStoreValue(user.id, definitionId, req.store, item.id, day);

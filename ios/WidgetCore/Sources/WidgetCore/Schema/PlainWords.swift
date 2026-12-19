@@ -55,7 +55,7 @@ extension ActivityEvent {
             return "Opened \(screen.humanized)"
         case .checkSet(_, let item, let itemName, let done, _):
             return "\(done ? "Checked off" : "Unchecked") \(itemName ?? item)"
-        case .valueSet(_, let item, let itemName, let kind, let value, let optionLabel, let day):
+        case .valueSet(_, let item, let itemName, let kind, let value, let optionLabel, let day, let serverToday):
             let name = itemName ?? item
             guard let value else { return "\(name): cleared" }
             switch kind {
@@ -65,7 +65,8 @@ extension ActivityEvent {
                 return "\(name): \(optionLabel ?? value.text)"
             case .count, nil:
                 guard let day, !day.isEmpty else { return "\(name): \(value.text)" }
-                let isToday = day == ShortDate.dayString(now, calendar: calendar)
+                // The server knows the user's day; the device calendar is only the fallback for older servers.
+                let isToday = serverToday ?? (day == ShortDate.dayString(now, calendar: calendar))
                 return "\(name): \(value.text) \(isToday ? "today" : "on \(ShortDate.text(day: day, now: now, calendar: calendar))")"
             }
         }

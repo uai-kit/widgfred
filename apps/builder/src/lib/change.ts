@@ -39,6 +39,12 @@ export function changeChoice(change: ChangeAction): ChangeChoice {
 }
 
 /** Writes a choice back as the authored change: exactly one of `add`, `set` or `today` is left on it. */
+/** A typed Amount: a whole number of 1 or more, else undefined (e.g. the empty field while the user retypes it). */
+export function parseAmount(text: string): number | undefined {
+  const t = text.trim();
+  return /^[0-9]+$/.test(t) && Number(t) >= 1 ? Number(t) : undefined;
+}
+
 export function withChangeChoice(change: ChangeAction, op: ChangeOp, value?: number | string): ChangeAction {
   const base = { store: change.store, item: change.item };
   switch (op) {

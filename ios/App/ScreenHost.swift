@@ -98,7 +98,8 @@ final class ScreenModel {
     /// Tap on a node with `check`: sets the opposite of today's state, then reloads this screen and the widgets.
     /// A failure leaves the screen as it was and raises the alert; a 401 goes through the app's revoke handling.
     func check(_ action: CheckAction, route: ScreenRoute, app: AppModel) async {
-        guard !isChecking else { return }
+        // One tap request at a time per screen (check-ins and value changes alike), so reloads never overlap.
+        guard !isChecking, !isChanging else { return }
         guard let client = app.client() else {
             checkFailed = true
             return

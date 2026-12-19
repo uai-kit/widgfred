@@ -2,8 +2,9 @@ import { appHome, FAMILIES, isHttpSource, isStoreSource, isTrackerSource, type F
 import type { Db, DeviceRow, PublishedRow } from "../db.ts";
 import { notFound } from "../http.ts";
 import { readValue } from "../resolver/store.ts";
+import { localDay } from "../resolver/tracker.ts";
 import { analyzeTemplate } from "../sources/secrets.ts";
-import type { EventLogEntry, EventType } from "../types.ts";
+import type { Clock, EventLogEntry, EventType } from "../types.ts";
 
 export type Permission =
   | { kind: "network"; host: string }
@@ -91,8 +92,8 @@ function permissionsOf(content: WidgetDefinition, serviceTitle: (ref: string) =>
 }
 
 /** What the app hub shows about one published definition of the device's user. */
-export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => string | undefined }) {
-  const { db, serviceTitle } = deps;
+export function createAppService(deps: { db: Db; clock: Clock; serviceTitle: (ref: string) => string | undefined }) {
+  const { db, clock, serviceTitle } = deps;
 
   /** 404 unless the definition is published and belongs to the device's user. */
   function owned(device: DeviceRow, definitionId: string): PublishedRow {
@@ -102,7 +103,7 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
   }
 
   /** The allow-listed detail of one event: nothing of the stored detail_json is passed on as is. */
-  function detailOf(e: EventLogEntry, content: WidgetDefinition): ActivityEntry["detail"] {
+  function detailOf(e: EventLogEntry, content: WidgetDefinition, today: string): ActivityEntry["detail"] {
     const d = e.detail;
     switch (e.type) {
       case "definition.published":
@@ -126,6 +127,8 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
         return {
           store: d.store, item: d.item, ...(item && { itemName: item.name }), kind: d.kind, value: d.value,
           ...(label !== undefined && { optionLabel: label }), day: d.day,
+          // Whether `day` is the user's today when the list is read; date items have no day.
+          ...(d.day !== "" && { today: d.day === today }),
         };
       }
       default:
@@ -176,8 +179,9 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
     /** Newest first. Events of a definition belong to its owner, so the ownership check is the user filter. */
     activity(device: DeviceRow, definitionId: string, limit: number): ActivityEntry[] {
       const { content } = owned(device, definitionId);
+      const today = localDay(clock.now(), db.getUser(device.userId)!.timeZone);
       return db.listDefinitionEvents(definitionId, ACTIVITY_TYPES, limit).map((e) => {
-        const detail = detailOf(e, content);
+        const detail = detailOf(e, content, today);
         return {
           at: e.at,
           type: e.type,

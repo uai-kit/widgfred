@@ -55,7 +55,7 @@ export function createServices(deps: ServiceDeps) {
   const serialized = createSerialQueue();
   const checks = createCheckService({ db, events, clock, snapshots, pipeline, serialized });
   const values = createValueService({ db, events, clock, snapshots, pipeline, serialized });
-  const apps = createAppService({ db, serviceTitle: (ref) => sources.get(ref)?.source.title });
+  const apps = createAppService({ db, clock, serviceTitle: (ref) => sources.get(ref)?.source.title });
   return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks, values, apps };
 }
 
