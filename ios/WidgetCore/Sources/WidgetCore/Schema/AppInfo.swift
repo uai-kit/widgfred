@@ -5,7 +5,10 @@ import Foundation
 
 /// What an app may do (S7). Unknown kinds are dropped while decoding.
 public enum AppPermission: Equatable, Sendable {
+    /// A host, a pattern with `*` ("*.dyn.example.com"), or exactly "*" (unknown: chosen by its data).
     case network(host: String)
+    /// A named service the app gets its data from.
+    case service(name: String)
     case secret(name: String)
     case checkins
     case push
@@ -86,6 +89,7 @@ extension AppPermission: Decodable {
         switch try c.decode(String.self, forKey: .kind) {
         case "network": self = .network(host: try c.decode(String.self, forKey: .host))
         case "secret": self = .secret(name: try c.decode(String.self, forKey: .name))
+        case "service": self = .service(name: try c.decode(String.self, forKey: .name))
         case "checkins": self = .checkins
         case "push": self = .push
         default:

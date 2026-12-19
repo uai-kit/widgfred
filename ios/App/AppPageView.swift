@@ -12,6 +12,8 @@ final class AppPageModel {
     private(set) var activityError: String?
     private(set) var showsAllActivity = false
     private(set) var isLoadingActivity = false
+    /// Previews are not fetched while the app is turned off (its widgets fetch nothing).
+    private(set) var previewsEnabled = true
     let previews = WidgetPreviewsModel()
 
     static let recentCount = 20
@@ -27,8 +29,21 @@ final class AppPageModel {
         guard let client = app.client() else { return }
         async let details: Void = loadInfo(client: client, app: app)
         async let activity: Void = loadActivity(all: showsAllActivity, client: client, app: app)
-        async let widgets: Void = previews.load(definition: definition, client: client, app: app)
+        previewsEnabled = app.isEnabled(definition.id)
+        async let widgets: Void = loadPreviews(client: client, app: app)
         _ = await (details, activity, widgets)
+    }
+
+    private func loadPreviews(client: APIClient, app: AppModel) async {
+        guard previewsEnabled else { return }
+        await previews.load(definition: definition, client: client, app: app)
+    }
+
+    /// After the on/off switch changes: fetch the previews once the app is on again.
+    func enabledChanged(app: AppModel) async {
+        previewsEnabled = app.isEnabled(definition.id)
+        guard previewsEnabled, let client = app.client() else { return }
+        await loadPreviews(client: client, app: app)
     }
 
     func showAll(app: AppModel) async {
@@ -103,6 +118,7 @@ struct AppPageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load(app: app) }
         .task { await model.load(app: app) }
+        .onChange(of: app.isEnabled(definition.id)) { Task { await model.enabledChanged(app: app) } }
         .sheet(isPresented: $showAddToHome) { AddToHomeScreenView(definition: definition) }
     }
 
@@ -139,7 +155,11 @@ struct AppPageView: View {
     private var widgets: some View {
         // Not in a card: the previews are as wide as the real widgets.
         PageSection("Widgets", card: false) {
-            WidgetPreviewsView(definition: definition, model: model.previews)
+            if app.isEnabled(definition.id) {
+                WidgetPreviewsView(definition: definition, model: model.previews)
+            } else {
+                Text("Turned off: its widgets don't update.").font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -233,6 +253,7 @@ private extension AppPermission {
     var symbol: String {
         switch self {
         case .network: "network"
+        case .service: "link"
         case .secret: "key"
         case .checkins: "checkmark.circle"
         case .push: "bell.badge"

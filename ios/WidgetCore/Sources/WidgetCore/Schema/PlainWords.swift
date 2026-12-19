@@ -2,6 +2,31 @@ import Foundation
 
 // The app page's plain-words strings (S4, S6, S7), kept here so they are unit-tested.
 
+extension String {
+    /// An id in words for people: splits on `-`, `_` and camelCase, first letter uppercase, the rest lowercase
+    /// ("habits" → "Habits", "morning_run" → "Morning run", "storyDetail" → "Story detail").
+    public var humanized: String {
+        var words: [String] = []
+        var word = ""
+        let chars = Array(self)
+        for (i, ch) in chars.enumerated() {
+            if ch == "-" || ch == "_" || ch.isWhitespace {
+                if !word.isEmpty { words.append(word); word = "" }
+                continue
+            }
+            if ch.isUppercase, !word.isEmpty {
+                let prevLower = chars[i - 1].isLowercase || chars[i - 1].isNumber
+                let acronymEnd = chars[i - 1].isUppercase && i + 1 < chars.count && chars[i + 1].isLowercase
+                if prevLower || acronymEnd { words.append(word); word = "" }
+            }
+            word.append(ch)
+        }
+        if !word.isEmpty { words.append(word) }
+        let text = words.map { $0.lowercased() }.joined(separator: " ")
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+}
+
 extension Family {
     /// "small" / "medium" / "large".
     public var sizeName: String {
@@ -24,7 +49,7 @@ extension ActivityEvent {
         case .snapshotFetched:
             return "Widget refreshed\(size)"
         case .screenOpened(let screen):
-            return "Opened \(screen)"
+            return "Opened \(screen.humanized)"
         case .checkSet(_, let item, let itemName, let done, _):
             return "\(done ? "Checked off" : "Unchecked") \(itemName ?? item)"
         }
@@ -84,7 +109,8 @@ public struct ActivityLine: Equatable, Sendable, Identifiable {
 extension AppPermission {
     public var text: String {
         switch self {
-        case .network(let host): "Connects to \(host)"
+        case .network(let host): host == "*" ? "Connects to sites chosen by its data" : "Connects to \(host)"
+        case .service(let name): "Gets data from \(name)"
         case .secret(let name): "Uses your saved key \(name)"
         case .checkins: "Saves your check-ins"
         case .push: "Gets updates in the background"
@@ -95,7 +121,7 @@ extension AppPermission {
 extension AppDataList {
     /// "habits: 6 items, 143 check-ins since Mar 2".
     public func text(now: Date = Date(), calendar: Calendar = .current) -> String {
-        var s = "\(id): \(items) \(items == 1 ? "item" : "items"), \(checkins) \(checkins == 1 ? "check-in" : "check-ins")"
+        var s = "\(id.humanized): \(items) \(items == 1 ? "item" : "items"), \(checkins) \(checkins == 1 ? "check-in" : "check-ins")"
         if let since, let day = ShortDate.parse(day: since) {
             let year = calendar.component(.year, from: now)
             s += " since \(ShortDate.text(month: day.month, day: day.day, year: day.year == year ? nil : day.year))"

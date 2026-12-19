@@ -188,6 +188,14 @@ final class AppHubTests: XCTestCase {
         XCTAssertEqual(fg("blue"), white)
     }
 
+    func testIconPrimarySecondaryTertiaryUseTheBuildersLightValues() {
+        func bg(_ color: String) -> RGBA { AppIcon(id: "wd_1", name: "A", app: AppIdentity(icon: nil, color: color, home: nil)).background }
+        XCTAssertEqual(bg("primary"), RGBA(r: 0x00, g: 0x00, b: 0x00))
+        XCTAssertEqual(bg("secondary"), RGBA(r: 0x8A, g: 0x8A, b: 0x8E))
+        XCTAssertEqual(bg("tertiary"), RGBA(r: 0xC4, g: 0xC4, b: 0xC7))
+        XCTAssertEqual(bg("clear"), AppIcon.derivedColor(for: "wd_1"), "clear keeps the derived fallback")
+    }
+
     func testIconFromDefinition() {
         let d = DefinitionSummary(id: "wd_1", name: "Habits", version: 1, families: [], app: AppIdentity(icon: "drop", color: "blue", home: nil))
         XCTAssertEqual(AppIcon(definition: d).glyph, .symbol("drop.fill"))
@@ -203,7 +211,8 @@ final class AppHubTests: XCTestCase {
         XCTAssertEqual(text(.snapshotResolved(version: 4), family: .systemSmall), "Widget updated (small)")
         XCTAssertEqual(text(.snapshotResolved(version: 4), family: .systemMedium), "Widget updated (medium)")
         XCTAssertEqual(text(.snapshotFetched, family: .systemLarge), "Widget refreshed (large)")
-        XCTAssertEqual(text(.screenOpened(screen: "habits")), "Opened habits")
+        XCTAssertEqual(text(.screenOpened(screen: "habits")), "Opened Habits")
+        XCTAssertEqual(text(.screenOpened(screen: "storyDetail")), "Opened Story detail")
         XCTAssertEqual(text(.checkSet(list: "h", item: "water_8", itemName: "Water", done: true, day: nil)), "Checked off Water")
         XCTAssertEqual(text(.checkSet(list: "h", item: "water_8", itemName: nil, done: true, day: nil)), "Checked off water_8")
         XCTAssertEqual(text(.checkSet(list: "h", item: "water_8", itemName: "Water", done: false, day: nil)), "Unchecked Water")
@@ -219,7 +228,7 @@ final class AppHubTests: XCTestCase {
         XCTAssertEqual(lines.map(\.text), [
             "Widget refreshed (small) · 3 times",
             "Widget refreshed (medium)",
-            "Opened habits",
+            "Opened Habits",
             "Widget refreshed (small)",
         ])
         XCTAssertEqual(lines[0].count, 3)
@@ -227,8 +236,33 @@ final class AppHubTests: XCTestCase {
         XCTAssertEqual(Set(lines.map(\.id)).count, lines.count)
     }
 
+    func testHumanizedIds() {
+        XCTAssertEqual("habits".humanized, "Habits")
+        XCTAssertEqual("morning_run".humanized, "Morning run")
+        XCTAssertEqual("storyDetail".humanized, "Story detail")
+        XCTAssertEqual("daily-habit_list".humanized, "Daily habit list")
+        XCTAssertEqual("__a--b__".humanized, "A b")
+        XCTAssertEqual("".humanized, "")
+        XCTAssertEqual("Habits".humanized, "Habits")
+    }
+
+    func testServiceAndPatternPermissions() throws {
+        let json = """
+        {"id":"wd_1","name":"A","version":1,"families":[],"screens":[],
+         "permissions":[{"kind":"service","name":"Strava"},{"kind":"network","host":"*.dyn.example.com"},
+                        {"kind":"network","host":"*"},{"kind":"service"}],"data":{"lists":[]}}
+        """
+        let info = try JSONDecoder().decode(AppInfo.self, from: Data(json.utf8))
+        XCTAssertEqual(info.permissions, [.service(name: "Strava"), .network(host: "*.dyn.example.com"), .network(host: "*")])
+        XCTAssertEqual(info.permissions.map(\.text), [
+            "Gets data from Strava", "Connects to *.dyn.example.com", "Connects to sites chosen by its data",
+        ])
+    }
+
     func testPermissionWording() {
         XCTAssertEqual(AppPermission.network(host: "api.example.com").text, "Connects to api.example.com")
+        XCTAssertEqual(AppPermission.network(host: "*").text, "Connects to sites chosen by its data")
+        XCTAssertEqual(AppPermission.service(name: "Strava").text, "Gets data from Strava")
         XCTAssertEqual(AppPermission.secret(name: "OPENWEATHER_KEY").text, "Uses your saved key OPENWEATHER_KEY")
         XCTAssertEqual(AppPermission.checkins.text, "Saves your check-ins")
         XCTAssertEqual(AppPermission.push.text, "Gets updates in the background")
@@ -236,10 +270,10 @@ final class AppHubTests: XCTestCase {
 
     func testDataWording() {
         let now = ISODate.parse("2026-06-01T00:00:00Z")!
-        XCTAssertEqual(AppDataList(id: "habits", items: 6, checkins: 143, since: "2026-03-02").text(now: now, calendar: utc()), "habits: 6 items, 143 check-ins since Mar 2")
-        XCTAssertEqual(AppDataList(id: "habits", items: 1, checkins: 1, since: "2026-03-02").text(now: now, calendar: utc()), "habits: 1 item, 1 check-in since Mar 2")
-        XCTAssertEqual(AppDataList(id: "habits", items: 2, checkins: 0, since: nil).text(now: now, calendar: utc()), "habits: 2 items, 0 check-ins")
-        XCTAssertEqual(AppDataList(id: "habits", items: 2, checkins: 3, since: "2025-12-31").text(now: now, calendar: utc()), "habits: 2 items, 3 check-ins since Dec 31, 2025")
+        XCTAssertEqual(AppDataList(id: "habits", items: 6, checkins: 143, since: "2026-03-02").text(now: now, calendar: utc()), "Habits: 6 items, 143 check-ins since Mar 2")
+        XCTAssertEqual(AppDataList(id: "habits", items: 1, checkins: 1, since: "2026-03-02").text(now: now, calendar: utc()), "Habits: 1 item, 1 check-in since Mar 2")
+        XCTAssertEqual(AppDataList(id: "habits", items: 2, checkins: 0, since: nil).text(now: now, calendar: utc()), "Habits: 2 items, 0 check-ins")
+        XCTAssertEqual(AppDataList(id: "habits", items: 2, checkins: 3, since: "2025-12-31").text(now: now, calendar: utc()), "Habits: 2 items, 3 check-ins since Dec 31, 2025")
     }
 
     func testRelativeUpdatedText() {
@@ -313,7 +347,7 @@ final class AppHubTests: XCTestCase {
         return s
     }
 
-    private func stubbedClient(_ credentials: Credentials) throws -> APIClient {
+    private let stubbedClient: @Sendable (Credentials) throws -> APIClient = { credentials in
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubURLProtocol.self]
         return try APIClient(credentials: credentials, session: URLSession(configuration: config))
@@ -361,6 +395,68 @@ final class AppHubTests: XCTestCase {
         XCTAssertNil(creds.load())
         XCTAssertNil(cache.loadDefinitions())
         XCTAssertTrue(prefs.isEnabled("wd_c"))
+    }
+
+    // Cache-first (R4-001): the intent pickers answer from the cache and refresh in the background.
+    private final class Scheduled: @unchecked Sendable {
+        private let lock = NSLock()
+        private var jobs: [@Sendable () async -> Void] = []
+        func add(_ job: @escaping @Sendable () async -> Void) { lock.withLock { jobs.append(job) } }
+        var count: Int { lock.withLock { jobs.count } }
+        func runAll() async { for job in lock.withLock({ jobs }) { await job() } }
+    }
+
+    func testCacheFirstAnswersFromCacheAndRefreshesInTheBackground() async throws {
+        StubURLProtocol.install { _ in (200, [:], Data(#"[{"id":"wd_new","name":"New","version":2,"families":[]}]"#.utf8)) }
+        let cache = tempCache()
+        defer { cache.wipe() }
+        cache.storeDefinitions([DefinitionSummary(id: "wd_c", name: "Cached", version: 1, families: [])])
+        let scheduled = Scheduled()
+        let list = await DefinitionDirectory.cacheFirst(
+            credentials: try store(paired: true), cache: cache, makeClient: stubbedClient, background: scheduled.add
+        )
+        XCTAssertEqual(list.map(\.id), ["wd_c"])
+        XCTAssertEqual(StubURLProtocol.seen.count, 0, "no request before the background refresh")
+        XCTAssertEqual(scheduled.count, 1)
+        await scheduled.runAll()
+        XCTAssertEqual(StubURLProtocol.seen.count, 1)
+        XCTAssertEqual(cache.loadDefinitions()?.definitions.map(\.id), ["wd_new"])
+    }
+
+    func testCacheFirstFetchesWhenTheCacheIsEmpty() async throws {
+        StubURLProtocol.install { _ in (200, [:], Data(#"[{"id":"wd_new","name":"New","version":2,"families":[]}]"#.utf8)) }
+        let cache = tempCache()
+        defer { cache.wipe() }
+        let scheduled = Scheduled()
+        let list = await DefinitionDirectory.cacheFirst(
+            credentials: try store(paired: true), cache: cache, makeClient: stubbedClient, background: scheduled.add
+        )
+        XCTAssertEqual(list.map(\.id), ["wd_new"])
+        XCTAssertEqual(scheduled.count, 0)
+        XCTAssertEqual(cache.loadDefinitions()?.definitions.map(\.id), ["wd_new"])
+    }
+
+    func testCacheFirstWithAnEmptyCachedListFetches() async throws {
+        StubURLProtocol.install { _ in (200, [:], Data(#"[{"id":"wd_new","name":"New","version":2,"families":[]}]"#.utf8)) }
+        let cache = tempCache()
+        defer { cache.wipe() }
+        cache.storeDefinitions([])
+        let list = await DefinitionDirectory.cacheFirst(
+            credentials: try store(paired: true), cache: cache, makeClient: stubbedClient, background: { _ in }
+        )
+        XCTAssertEqual(list.map(\.id), ["wd_new"])
+    }
+
+    func testCacheFirstUnpairedDoesNotRefresh() async throws {
+        let cache = tempCache()
+        defer { cache.wipe() }
+        cache.storeDefinitions([DefinitionSummary(id: "wd_c", name: "Cached", version: 1, families: [])])
+        let scheduled = Scheduled()
+        let list = await DefinitionDirectory.cacheFirst(
+            credentials: try store(paired: false), cache: cache, makeClient: stubbedClient, background: scheduled.add
+        )
+        XCTAssertEqual(list.map(\.id), ["wd_c"])
+        XCTAssertEqual(scheduled.count, 0)
     }
 
     func testIntentRoutesAreOnlyForDefinitionsWithAMainView() {

@@ -44,12 +44,19 @@ public struct AppIcon: Equatable, Sendable {
 
     // MARK: Colors
 
-    /// A hex or semantic color as an opaque RGB. Colors that make no sense as an icon background (primary,
-    /// secondary, tertiary, clear, unknown) are rejected, so the derived color is used instead.
+    /// A hex or semantic color as an opaque RGB. primary, secondary and tertiary are the builder's light values
+    /// (the schema's colors.ts: #000000, #8A8A8E, #C4C4C7). Colors that make no sense as an icon background (clear,
+    /// unknown) are rejected, so the derived color is used instead.
     static func resolve(_ color: String) -> RGBA? {
         switch ColorLiteral(string: color) {
         case .rgba(let c): return RGBA(r: c.r, g: c.g, b: c.b)
-        case .semantic(let s): return s.iconRGBA
+        case .semantic(let s):
+            switch s {
+            case .primary: return RGBA(r: 0x00, g: 0x00, b: 0x00)
+            case .secondary: return RGBA(r: 0x8A, g: 0x8A, b: 0x8E)
+            case .tertiary: return RGBA(r: 0xC4, g: 0xC4, b: 0xC7)
+            default: return s.iconRGBA
+            }
         case .unknown: return nil
         }
     }

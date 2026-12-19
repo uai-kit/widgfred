@@ -29,17 +29,18 @@ struct MiniAppEntity: AppEntity {
     }
 }
 
-/// Published definitions with a main view: the API, falling back to the App Group cache (`DefinitionDirectory`).
+/// Published definitions with a main view: the App Group cache first, refreshed from the API in the background
+/// (`DefinitionDirectory.cacheFirst`).
 struct MiniAppQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [MiniAppEntity] {
         let wanted = Set(identifiers)
-        return await DefinitionDirectory.withMainView(DefinitionDirectory.load())
+        return await DefinitionDirectory.withMainView(DefinitionDirectory.cacheFirst())
             .filter { wanted.contains($0.id) }
             .compactMap(MiniAppEntity.init)
     }
 
     func suggestedEntities() async throws -> [MiniAppEntity] {
-        await DefinitionDirectory.withMainView(DefinitionDirectory.load()).compactMap(MiniAppEntity.init)
+        await DefinitionDirectory.withMainView(DefinitionDirectory.cacheFirst()).compactMap(MiniAppEntity.init)
     }
 }
 

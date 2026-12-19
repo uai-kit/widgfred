@@ -118,6 +118,14 @@ describe("AppSection", () => {
     expect(out).toContain("app-tile");
   });
 
+  it("names the Icon and Color controls for screen readers", () => {
+    const out = render(habits());
+    expect(out).toMatch(/id="app-icon-label"[^>]*>Icon</);
+    expect(out).toContain('role="group" aria-labelledby="app-icon-label"');
+    expect(out).toMatch(/id="app-color-label"[^>]*>Color</);
+    expect(out).toContain('role="group" aria-labelledby="app-color-label"');
+  });
+
   it("lists the screen ids as main screen options and selects the current one", () => {
     const out = render(habits());
     expect(out).toMatch(/<option value="habits"[^>]*>habits<\/option>/);

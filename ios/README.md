@@ -128,13 +128,15 @@ letter of its name on a color derived from its id (`AppIcon`, WidgetCore: pure d
 1. Header: icon, name, description and **Open** (the main view `home` as a closable sheet; hidden when the app has no
    main view).
 2. **Add to Home Screen** (hidden without a main view): see below.
-3. **Widgets**: the light/dark previews per family (a tap on a node with `open` presents its screen).
+3. **Widgets**: the light/dark previews per family (a tap on a node with `open` presents its screen). When the app is
+   turned off they are not fetched: "Turned off: its widgets don't update."
 4. **Preferences**: **Turned on** (below).
 5. **Activity**: the latest 20 lines from `GET /v1/device/apps/:id/activity` in plain words ("Updated to version 4", "Widget
    updated (small)", "Widget refreshed (medium)", "Opened habits", "Checked off Water"). Consecutive refreshes of one family
    collapse into one line with a count. **Show all** requests `limit=200`. Unknown event types are skipped.
-6. **Data** and **Permissions** from `GET /v1/device/apps/:id` ("habits: 6 items, 143 check-ins since Mar 2", "Connects to
-   api.example.com", "Uses your saved key OPENWEATHER_KEY", "Saves your check-ins", "Gets updates in the background").
+6. **Data** and **Permissions** from `GET /v1/device/apps/:id` ("Habits: 6 items, 143 check-ins since Mar 2", "Connects to
+   api.example.com", "Connects to sites chosen by its data" (host `*`), "Gets data from <service>", "Uses your saved key OPENWEATHER_KEY",
+   "Saves your check-ins", "Gets updates in the background"). Ids are shown in words (`humanized`: "morning_run" → "Morning run").
 7. **About**: "Version N", "Updated <date>", "Updates arrive automatically when the builder publishes".
 
 The plain-words strings live in WidgetCore (`PlainWords.swift`) and are covered by `swift test`.
@@ -148,16 +150,19 @@ and **Go to Widgfred**; the Apps row shows **Off**. Turning it back on reloads a
 definitions that have a main view, from `DefinitionDirectory`: the API, falling back to the App Group cache). It opens
 Widgfred straight into that app's main view as the whole app (`openAppWhenRun`; `perform()` hands the route to
 `AppModel.shared.presentation.openFromWidget`, exactly like a widget link, so the launch gate treats both the same). A
-turned-off app still opens and shows its off state. `WidgfredShortcuts` adds the App Shortcut "Open <app> in Widgfred"; the
+turned-off app still opens and shows its off state. On a cold launch the intent may arrive after the 0.4 s launch gate, so the hub can show briefly (device check pending). The intent pickers (here and the widget's "Edit Widget") answer from the App Group cache and refresh it from the API in the background (`DefinitionDirectory.cacheFirst`). `WidgfredShortcuts` adds the App Shortcut "Open <app> in Widgfred"; the
 Apps list calls `updateAppShortcutParameters()` after it loads so the phrases follow the published apps.
 
 **Add to Home Screen.** iOS has no API for adding a Home Screen icon, so the app page's **Add to Home Screen** sheet shows
 the icon preview and offers **Save icon** (the share sheet of a 1024×1024 PNG made by `AppIconRenderer`; no Photos
 permission) and **Open Shortcuts** (`shortcuts://`), with these steps:
 
-1. Save the icon.
-2. In Shortcuts, tap +, add "Open mini app", choose <name>.
-3. Tap Share → Add to Home Screen, tap the icon → Choose Photo, name it <name>.
+1. Tap Save icon, then Save Image.
+2. Open Shortcuts, tap +, add the action "Open mini app" and choose <name>.
+3. Tap the share button, then Add to Home Screen.
+4. Tap the icon, choose Choose Photo, pick the saved icon and name it <name>.
+
+If the PNG can't be made the sheet says "Couldn't make the icon image. You can pick any photo instead."
 
 ### Check buttons (built-in lists)
 

@@ -195,7 +195,7 @@ describe("GET /v1/device/apps/:definitionId", () => {
     expect(body.data.lists[0]).not.toHaveProperty("since");
   });
 
-  it("lists each distinct web API host and secret name once (names only), push last, no data lists", async () => {
+  it("lists each distinct web API host (bindings as *), registered services, secret names once (names only), push last", async () => {
     const h = makeHarness({ config: { secrets: [{ name: "KEY_A", value: "vvv-secret-a", hosts: ["api.example.com"] }] } });
     insertPublished(h, DEMO_USER.id, {
       id: "wd_web", name: "Web", description: "Weather",
@@ -214,7 +214,10 @@ describe("GET /v1/device/apps/:definitionId", () => {
     const body = await json(await get(h, a.token, "/apps/wd_web"));
     expect(body.permissions).toEqual([
       { kind: "network", host: "api.example.com" },
+      { kind: "network", host: "*.zones.test" },
       { kind: "network", host: "other.example.org" },
+      { kind: "network", host: "*" },
+      { kind: "service", name: "Bookings today" },
       { kind: "secret", name: "KEY_A" },
       { kind: "secret", name: "KEY_B" },
       { kind: "push" },

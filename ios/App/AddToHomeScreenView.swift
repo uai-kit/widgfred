@@ -8,6 +8,7 @@ struct AddToHomeScreenView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var iconFile: URL?
+    @State private var iconFailed = false
 
     private var icon: AppIcon { AppIcon(definition: definition) }
 
@@ -24,6 +25,9 @@ struct AddToHomeScreenView: View {
                                 Label("Save icon", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                        } else if iconFailed {
+                            Text("Couldn't make the icon image. You can pick any photo instead.")
+                                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
                         Button {
                             if let url = URL(string: "shortcuts://") { openURL(url) }
@@ -34,9 +38,10 @@ struct AddToHomeScreenView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        step(1, "Save the icon.")
-                        step(2, "In Shortcuts, tap +, add \"Open mini app\", choose \(definition.name).")
-                        step(3, "Tap Share → Add to Home Screen, tap the icon → Choose Photo, name it \(definition.name).")
+                        step(1, "Tap Save icon, then Save Image.")
+                        step(2, "Open Shortcuts, tap +, add the action \"Open mini app\" and choose \(definition.name).")
+                        step(3, "Tap the share button, then Add to Home Screen.")
+                        step(4, "Tap the icon, choose Choose Photo, pick the saved icon and name it \(definition.name).")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -48,7 +53,10 @@ struct AddToHomeScreenView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
         }
-        .task { @MainActor in iconFile = AppIconRenderer.writePNG(icon: icon, name: definition.name) }
+        .task { @MainActor in
+            iconFile = AppIconRenderer.writePNG(icon: icon, name: definition.name)
+            iconFailed = iconFile == nil
+        }
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

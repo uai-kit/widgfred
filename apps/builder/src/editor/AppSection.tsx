@@ -28,25 +28,29 @@ export function AppSection({ def, onChange }: { def: WidgetDefinition; onChange:
         <div className="app-fields">
           <div className="field">
             <div className="field-head">
-              <label>Icon</label>
+              <span className="label" id="app-icon-label">Icon</span>
               {def.app?.icon !== undefined && (
                 <button type="button" className="icon-btn" title="Remove the icon" aria-label="Remove the icon" onClick={() => onChange(setApp(def, { icon: undefined }))}>
                   <X size={13} />
                 </button>
               )}
             </div>
-            <IconPicker value={def.app?.icon} onChange={(icon) => onChange(setApp(def, { icon }))} />
+            <div role="group" aria-labelledby="app-icon-label">
+              <IconPicker value={def.app?.icon} onChange={(icon) => onChange(setApp(def, { icon }))} />
+            </div>
           </div>
           <div className="field">
             <div className="field-head">
-              <label>Color</label>
+              <span className="label" id="app-color-label">Color</span>
               {def.app?.color !== undefined && (
                 <button type="button" className="icon-btn" title="Remove the color" aria-label="Remove the color" onClick={() => onChange(setApp(def, { color: undefined }))}>
                   <X size={13} />
                 </button>
               )}
             </div>
-            <LiteralPicker value={def.app?.color} placeholder="accent" label="App color" onChange={(color) => onChange(setApp(def, { color }))} />
+            <div role="group" aria-labelledby="app-color-label">
+              <LiteralPicker value={def.app?.color} placeholder="accent" label="App color" onChange={(color) => onChange(setApp(def, { color }))} />
+            </div>
           </div>
           <div className="field">
             <div className="field-head"><label htmlFor="app-home">Main screen</label></div>

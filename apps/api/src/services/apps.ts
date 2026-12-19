@@ -1,11 +1,13 @@
 import { appHome, FAMILIES, isHttpSource, isTrackerSource, type Family, type WidgetDefinition } from "@widgfred/schema";
 import type { Db, DeviceRow, PublishedRow } from "../db.ts";
 import { notFound } from "../http.ts";
-import { analyzeTemplate, authorityOf } from "../sources/secrets.ts";
+import { analyzeTemplate } from "../sources/secrets.ts";
 import type { EventLogEntry, EventType } from "../types.ts";
 
 export type Permission =
   | { kind: "network"; host: string }
+  /** A registered source (`ref`), by its title: data from the company's web app. */
+  | { kind: "service"; name: string }
   | { kind: "secret"; name: string }
   | { kind: "checkins" }
   | { kind: "push" };
@@ -35,31 +37,41 @@ export interface ActivityEntry {
 /** The event types the device shows. Anything else (push, not_modified, unchanged, ...) never reaches it. */
 const ACTIVITY_TYPES: EventType[] = ["definition.published", "snapshot.resolved", "snapshot.fetched", "screen.opened", "check.set"];
 
-/** The host a URL template reaches, when it is the author's own literal text; undefined when it can't be told. */
-function hostOf(template: string): string | undefined {
+const BINDING = "wfbinding";
+
+/**
+ * The host a URL template reaches. A binding in the site address shows as `*` (e.g. `*.zones.test`); `*` alone when
+ * the host can't be told at all (the whole address comes from data), so the app page never leaves a site out.
+ */
+function hostOf(template: string): string {
   const { pieces } = analyzeTemplate(template);
-  if (!authorityOf(pieces).every((p) => "text" in p)) return undefined; // a binding in the site address
-  const flat = pieces.map((p) => ("text" in p ? p.text : "x")).join("");
+  const flat = pieces.map((p) => ("text" in p ? p.text : BINDING)).join("");
   try {
-    return new URL(flat).hostname || undefined;
+    const host = new URL(flat).hostname.replaceAll(BINDING, "*");
+    return host === "" || /^\*+$/.test(host) ? "*" : host;
   } catch {
-    return undefined;
+    return "*";
   }
 }
 
-function permissionsOf(content: WidgetDefinition): Permission[] {
+function permissionsOf(content: WidgetDefinition, serviceTitle: (ref: string) => string | undefined): Permission[] {
   const hosts = new Set<string>();
+  const services = new Set<string>();
   const secrets = new Set<string>();
   for (const ds of content.dataSources) {
+    if ("ref" in ds && typeof ds.ref === "string") {
+      services.add(serviceTitle(ds.ref) ?? ds.ref);
+      continue;
+    }
     if (!isHttpSource(ds)) continue;
-    const host = hostOf(ds.http.url);
-    if (host) hosts.add(host);
+    hosts.add(hostOf(ds.http.url));
     for (const template of [ds.http.url, ...Object.values(ds.http.headers ?? {})]) {
       for (const piece of analyzeTemplate(template).pieces) if ("secret" in piece) secrets.add(piece.secret);
     }
   }
   return [
     ...[...hosts].map((host): Permission => ({ kind: "network", host })),
+    ...[...services].map((name): Permission => ({ kind: "service", name })),
     ...[...secrets].map((name): Permission => ({ kind: "secret", name })),
     ...(content.dataSources.some(isTrackerSource) ? [{ kind: "checkins" } as const] : []),
     { kind: "push" },
@@ -67,8 +79,8 @@ function permissionsOf(content: WidgetDefinition): Permission[] {
 }
 
 /** What the app hub shows about one published definition of the device's user. */
-export function createAppService(deps: { db: Db }) {
-  const { db } = deps;
+export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => string | undefined }) {
+  const { db, serviceTitle } = deps;
 
   /** 404 unless the definition is published and belongs to the device's user. */
   function owned(device: DeviceRow, definitionId: string): PublishedRow {
@@ -117,7 +129,7 @@ export function createAppService(deps: { db: Db }) {
         families: FAMILIES.filter((f) => content.families[f]),
         screens: Object.keys(content.screens ?? {}),
         ...(home !== undefined && { home }),
-        permissions: permissionsOf(content),
+        permissions: permissionsOf(content, serviceTitle),
         data: {
           lists: content.dataSources.filter(isTrackerSource).map((ds) => {
             const { count, since } = db.checkinStats(device.userId, definitionId, ds.id);

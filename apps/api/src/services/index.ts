@@ -49,7 +49,7 @@ export function createServices(deps: ServiceDeps) {
   const definitions = createDefinitionService({ db, events, clock, resolver, snapshots, pipeline });
   const devices = createDeviceService({ db, events, clock, config });
   const checks = createCheckService({ db, events, clock, snapshots, pipeline });
-  const apps = createAppService({ db });
+  const apps = createAppService({ db, serviceTitle: (ref) => sources.get(ref)?.source.title });
   return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks, apps };
 }
 

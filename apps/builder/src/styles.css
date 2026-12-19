@@ -141,7 +141,7 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; position: relative; }
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
-.field-head label, .inline-label { font-size: 12px; font-weight: 600; color: #4b5563; }
+.field-head label, .field-head .label, .inline-label { font-size: 12px; font-weight: 600; color: #4b5563; }
 .field-inline .field-head { min-height: 26px; }
 .field-inline .field-head label { flex: 1; }
 .req { color: var(--err); }

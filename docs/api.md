@@ -76,8 +76,10 @@ AppDetails = { id, name, description?, app?, version, publishedAt, families, scr
   omitted when the app has no main view.
 - `screens` is the list of screen ids (`[]` when there are none).
 - `permissions` lists what the app can do, in this order:
-  - `{ kind: "network", host }`: one per distinct host of its Web API sources, lowercased and without the port. A URL whose
-    host is built from a `{{ }}` binding has no known host and is skipped.
+  - `{ kind: "network", host }`: one per distinct host of its Web API sources, lowercased and without the port. A `{{ }}`
+    binding in the host shows as `*` (e.g. `*.zones.test`); `host` is exactly `*` when the whole address comes from data.
+  - `{ kind: "service", name }`: one per registered source (`ref`) it uses, by the source's title (data from the company's
+    web app).
   - `{ kind: "secret", name }`: one per distinct secret named as `{{ secrets.NAME }}` in a Web API source's URL or headers.
     Names only, never values.
   - `{ kind: "checkins" }`: when it has a built-in list.

@@ -28,11 +28,11 @@ struct DefinitionEntity: AppEntity {
 struct DefinitionQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [DefinitionEntity] {
         let wanted = Set(identifiers)
-        return await DefinitionDirectory.load().filter { wanted.contains($0.id) }.map(DefinitionEntity.init)
+        return await DefinitionDirectory.cacheFirst().filter { wanted.contains($0.id) }.map(DefinitionEntity.init)
     }
 
     func suggestedEntities() async throws -> [DefinitionEntity] {
-        await DefinitionDirectory.load().map(DefinitionEntity.init)
+        await DefinitionDirectory.cacheFirst().map(DefinitionEntity.init)
     }
 }
 
