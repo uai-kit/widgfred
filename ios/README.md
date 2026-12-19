@@ -173,6 +173,20 @@ the intent calls `APIClient.check(done: !done)` (`POST /v1/device/checks`) and W
 widget timelines, ignores taps while the request runs, and shows "Couldn't save your check-in. Try again." on failure,
 leaving the state as it was. The `Heatmap` node is drawn natively with `Canvas`.
 
+### Change-a-value buttons (built-in values)
+
+A node with `change: { store, item, op, ... }` (docs/api.md → *Change a value*) is wrapped by the `changeStrategy` environment
+value (without one it renders unwrapped) and reads its VoiceOver label from the server's `change.label` ("Add 1 to Glasses, 3 of 8").
+In widgets it becomes `Button(intent: ChangeValueIntent(...))` (`ios/Widgets/ChangeValueIntent.swift`). The intent carries the
+operation as a string parameter `op` (`add`/`set`/`clear`/`today`) plus an `add` amount and a `set` option, so no optional has to
+carry a null, and calls `APIClient.change` (`POST /v1/device/values`) with a fresh `requestId` per tap; revoked credentials are
+wiped and other failures throw "Couldn't save. Try again.". WidgetCore builds the body from the resolved `op`
+(`ChangeRequestBody`): `{ add }`, `{ set: "<option>" }`, `{ today: true }`, and for a clear the explicit `"set":null`. WidgetKit then
+reloads the timeline. In screens a tap sends the same request (fresh `requestId`), reloads the screen and all widget timelines quietly,
+ignores taps while a request runs, and shows "Couldn't save. Try again." on failure, leaving the value as it was. The app page words
+`value.set` activity ("Glasses: 3 today", "Mood: Good", "Days since smoking: reset to Dec 19"), the "Saves what you log"
+permission and stores in Data ("Water: 1 item, 42 entries since Nov 2"). A new Swift file needs `make generate`.
+
 ### Known limitation: `fullBleed`
 
 The schema's `fullBleed` maps to `contentMarginsDisabled()`, which is a `WidgetConfiguration` modifier and cannot change per

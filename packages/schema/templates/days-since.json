@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_days_since",
+  "name": "Days since",
+  "description": "Count the days since something happened, with a Reset button, and the days left until a trip.",
+  "app": { "icon": "calendar", "color": "#FF9F0A", "home": "counters" },
+  "dataSources": [
+    {
+      "id": "counters",
+      "store": {
+        "items": [
+          { "id": "smoke", "name": "Smoke-free", "note": "Tap Reset on the day you start", "kind": "date", "icon": "leaf", "color": "#32D7A0" },
+          { "id": "trip", "name": "Trip to Japan", "note": "Saturday, April 3", "kind": "date", "date": "2027-04-03", "icon": "sun", "color": "#FF9F0A" }
+        ]
+      }
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 30, "fallbackIntervalMinutes": 120 },
+  "families": {
+    "systemSmall": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 4,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "counters" },
+        "children": [
+          { "type": "HStack", "spacing": 6, "children": [
+            { "type": "Icon", "name": "leaf", "size": 13, "weight": "semibold", "color": "#32D7A0" },
+            { "type": "Text", "text": "{{ counters.get.smoke.name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+          ]},
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "Text", "text": "{{ $string(counters.get.smoke.daysSince) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText",
+            "hidden": "{{ $not($exists(counters.get.smoke.daysSince)) }}" },
+          { "type": "Text", "text": "{{ counters.get.smoke.daysSince = 1 ? 'day' : 'days' }}", "font": "caption", "color": "#8E8E93",
+            "hidden": "{{ $not($exists(counters.get.smoke.daysSince)) }}" },
+          { "type": "Text", "text": "Tap Reset to start counting", "font": "footnote", "color": "#8E8E93", "lineLimit": 2,
+            "hidden": "{{ $exists(counters.get.smoke.daysSince) }}" },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+            "change": { "store": "counters", "item": "smoke", "today": true },
+            "children": [
+              { "type": "Capsule", "fill": "#2C2C2E" },
+              { "type": "Text", "text": "Reset", "font": "subheadline", "weight": "semibold", "color": "#32D7A0" }
+            ]
+          }
+        ]
+      }
+    },
+    "systemMedium": {
+      "background": "#161618",
+      "root": {
+        "type": "HStack", "spacing": 12,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity" },
+        "open": { "screen": "counters" },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 4,
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "HStack", "spacing": 6, "children": [
+                { "type": "Icon", "name": "leaf", "size": 13, "weight": "semibold", "color": "#32D7A0" },
+                { "type": "Text", "text": "{{ counters.get.smoke.name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+              ]},
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "Text", "text": "{{ $string(counters.get.smoke.daysSince) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText",
+                "hidden": "{{ $not($exists(counters.get.smoke.daysSince)) }}" },
+              { "type": "Text", "text": "{{ counters.get.smoke.daysSince = 1 ? 'day' : 'days' }}", "font": "caption", "color": "#8E8E93",
+                "hidden": "{{ $not($exists(counters.get.smoke.daysSince)) }}" },
+              { "type": "Text", "text": "Tap Reset to start counting", "font": "footnote", "color": "#8E8E93", "lineLimit": 2,
+                "hidden": "{{ $exists(counters.get.smoke.daysSince) }}" },
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+                "change": { "store": "counters", "item": "smoke", "today": true },
+                "children": [
+                  { "type": "Capsule", "fill": "#2C2C2E" },
+                  { "type": "Text", "text": "Reset", "font": "subheadline", "weight": "semibold", "color": "#32D7A0" }
+                ]
+              }
+            ]
+          },
+          { "type": "Rectangle", "fill": "#2C2C2E", "frame": { "width": 1, "maxHeight": "infinity" } },
+          { "type": "VStack", "align": "leading", "spacing": 4,
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "HStack", "spacing": 6, "children": [
+                { "type": "Icon", "name": "sun", "size": 13, "weight": "semibold", "color": "#FF9F0A" },
+                { "type": "Text", "text": "{{ counters.get.trip.name }}", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+              ]},
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "Text", "text": "{{ counters.get.trip.daysUntil = 0 ? 'Today' : counters.get.trip.daysUntil = 1 ? 'in 1 day' : 'in ' & $string(counters.get.trip.daysUntil) & ' days' }}",
+                "font": 30, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "lineLimit": 1, "minScale": 0.5,
+                "hidden": "{{ $not($exists(counters.get.trip.daysUntil)) }}" },
+              { "type": "Text", "text": "{{ counters.get.trip.daysSince = 1 ? '1 day ago' : $string(counters.get.trip.daysSince) & ' days ago' }}",
+                "font": 30, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "lineLimit": 1, "minScale": 0.5,
+                "hidden": "{{ $exists(counters.get.trip.daysUntil) or $not($exists(counters.get.trip.daysSince)) }}" },
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "Text", "text": "{{ counters.get.trip.note }}", "font": "caption", "color": "#8E8E93", "lineLimit": 1, "frame": { "height": 30, "alignment": "leading" } }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "counters": {
+      "title": "Days since",
+      "background": "#0B0B0D",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 12,
+        "padding": { "horizontal": 16, "vertical": 12 },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 12,
+            "repeat": { "items": "{{ counters.items }}", "as": "c" },
+            "children": [
+              { "type": "HStack", "spacing": 12,
+                "padding": 14, "background": "#1C1C1E", "cornerRadius": 18,
+                "frame": { "maxWidth": "infinity" },
+                "children": [
+                  { "type": "ZStack", "frame": { "width": 40, "height": 40 }, "children": [
+                    { "type": "RoundedRectangle", "radius": 10, "fill": "{{ c.color }}", "opacity": 0.25 },
+                    { "type": "Icon", "name": "{{ c.icon }}", "size": 18, "weight": "semibold", "color": "{{ c.color }}" }
+                  ]},
+                  { "type": "VStack", "align": "leading", "spacing": 2, "children": [
+                    { "type": "Text", "text": "{{ c.name }}", "font": "headline", "color": "#FFFFFF", "lineLimit": 1 },
+                    { "type": "Text", "text": "{{ $exists(c.date) ? ($exists(c.daysUntil) ? (c.daysUntil = 0 ? 'Today' : c.daysUntil = 1 ? 'in 1 day' : 'in ' & $string(c.daysUntil) & ' days') : (c.daysSince = 1 ? '1 day ago' : $string(c.daysSince) & ' days ago')) : $exists(c.daysSince) ? (c.daysSince = 1 ? '1 day' : $string(c.daysSince) & ' days') : 'Not started yet' }}",
+                      "font": "subheadline", "color": "{{ c.color }}", "monospacedDigit": true, "lineLimit": 1 },
+                    { "type": "Text", "text": "{{ c.note }}", "font": "footnote", "color": "#8E8E93", "lineLimit": 1 }
+                  ]},
+                  { "type": "Spacer", "minLength": 4 },
+                  { "type": "ZStack", "frame": { "width": 72, "height": 34 },
+                    "hidden": "{{ $exists(c.date) }}",
+                    "change": { "store": "counters", "item": "{{ c.id }}", "today": true },
+                    "children": [
+                      { "type": "Capsule", "fill": "#2C2C2E" },
+                      { "type": "Text", "text": "Reset", "font": "subheadline", "weight": "semibold", "color": "{{ c.color }}" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

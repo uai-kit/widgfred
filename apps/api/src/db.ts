@@ -60,7 +60,22 @@ CREATE TABLE IF NOT EXISTS checkins (
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, definition_id, list, item, day)
 );
+CREATE TABLE IF NOT EXISTS store_values (
+  user_id TEXT NOT NULL, definition_id TEXT NOT NULL, store TEXT NOT NULL, item TEXT NOT NULL, day TEXT NOT NULL,
+  value TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, definition_id, store, item, day)
+);
+CREATE INDEX IF NOT EXISTS store_values_by_definition ON store_values (definition_id);
+CREATE TABLE IF NOT EXISTS store_requests (
+  user_id TEXT NOT NULL, definition_id TEXT NOT NULL, request_id TEXT NOT NULL, store TEXT NOT NULL, item TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, definition_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS store_requests_by_definition ON store_requests (definition_id);
 `;
+
+/** How long a value request id is remembered. */
+export const STORE_REQUEST_TTL_MS = 24 * 3_600_000;
 
 export type PushKind = "widget" | "apns";
 export type PushEnvironment = "sandbox" | "production";
@@ -149,7 +164,7 @@ export function openDb(path: string) {
     listDefinitions: (userId: string): DefinitionRow[] =>
       all("SELECT * FROM definitions WHERE user_id = ? ORDER BY draft_updated_at DESC", userId).map(toDefinition),
     deleteDefinition(id: string): void {
-      for (const table of ["definition_versions", "snapshots", "instances", "checkins"]) {
+      for (const table of ["definition_versions", "snapshots", "instances", "checkins", "store_values", "store_requests"]) {
         run(`DELETE FROM ${table} WHERE definition_id = ?`, id);
       }
       run("DELETE FROM definitions WHERE id = ?", id);
@@ -292,6 +307,55 @@ export function openDb(path: string) {
       )!;
       return { count: r.n, ...(r.since !== null && { since: r.since as string }) };
     },
+
+    // --- built-in values: one row per (user, definition, store, item, day); `day` is the user's local date, "" for date items
+    getStoreValue(userId: string, definitionId: string, store: string, item: string, day: string): string | undefined {
+      return get(
+        "SELECT value FROM store_values WHERE user_id = ? AND definition_id = ? AND store = ? AND item = ? AND day = ?",
+        userId, definitionId, store, item, day,
+      )?.value;
+    },
+    putStoreValue(userId: string, definitionId: string, store: string, item: string, day: string, value: string, at: string): void {
+      run(
+        `INSERT INTO store_values (user_id, definition_id, store, item, day, value, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, definition_id, store, item, day) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        userId, definitionId, store, item, day, value, at,
+      );
+    },
+    /** True when a row was removed. */
+    deleteStoreValue(userId: string, definitionId: string, store: string, item: string, day: string): boolean {
+      return Number(run(
+        "DELETE FROM store_values WHERE user_id = ? AND definition_id = ? AND store = ? AND item = ? AND day = ?",
+        userId, definitionId, store, item, day,
+      ).changes) > 0;
+    },
+    /** Every stored value of a store, by item then day (the resolver bounds the history itself). */
+    listStoreValues: (userId: string, definitionId: string, store: string): { item: string; day: string; value: string }[] =>
+      all(
+        "SELECT item, day, value FROM store_values WHERE user_id = ? AND definition_id = ? AND store = ? ORDER BY item, day",
+        userId, definitionId, store,
+      ).map((r) => ({ item: r.item, day: r.day, value: r.value })),
+
+    /** The (store, item) a request id was recorded with, while it is younger than 24 h (`nowIso` is the clock's now). */
+    getStoreRequest(userId: string, definitionId: string, requestId: string, nowIso: string): { store: string; item: string } | undefined {
+      const cutoff = new Date(Date.parse(nowIso) - STORE_REQUEST_TTL_MS).toISOString();
+      const r = get(
+        "SELECT store, item FROM store_requests WHERE user_id = ? AND definition_id = ? AND request_id = ? AND created_at > ?",
+        userId, definitionId, requestId, cutoff,
+      );
+      return r && { store: r.store, item: r.item };
+    },
+    /** Records the id (replacing an expired one) and prunes every id older than 24 h. */
+    putStoreRequest(userId: string, definitionId: string, requestId: string, store: string, item: string, at: string): void {
+      run("DELETE FROM store_requests WHERE created_at <= ?", new Date(Date.parse(at) - STORE_REQUEST_TTL_MS).toISOString());
+      run(
+        `INSERT INTO store_requests (user_id, definition_id, request_id, store, item, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, definition_id, request_id) DO UPDATE SET store = excluded.store, item = excluded.item, created_at = excluded.created_at`,
+        userId, definitionId, requestId, store, item, at,
+      );
+    },
+    countStoreRequests: (userId: string, definitionId: string): number =>
+      get("SELECT COUNT(*) AS n FROM store_requests WHERE user_id = ? AND definition_id = ?", userId, definitionId)!.n as number,
 
     // --- event log
     insertEvent(e: NewEvent): void {

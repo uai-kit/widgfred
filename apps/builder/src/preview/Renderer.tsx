@@ -118,6 +118,9 @@ export function NodeView({ node, path, axis }: { node: Node; path: string; axis:
     // A check button does nothing in the preview, but shows what the data says: checked or not.
     "data-check": node.check ? JSON.stringify({ list: node.check.list, item: node.check.item }) : undefined,
     "data-check-done": node.check ? String(node.check.done === true) : undefined,
+    // Same for a change button: it shows what the data says (its label) and does nothing when tapped. Only `open` acts.
+    "data-change": node.change ? JSON.stringify({ store: node.change.store, item: node.change.item }) : undefined,
+    "data-change-label": node.change?.label,
     "data-privacy": node.privacy === true ? "true" : undefined,
     title: ctx.debug && node.privacy === true ? "privacy: redacted on the Lock Screen" : undefined,
   };

@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_water",
+  "name": "Water",
+  "description": "Count your glasses of water with + and \u2212 right on the Home Screen. Tap to see your last five weeks.",
+  "app": { "icon": "drop", "color": "#30B0C7", "home": "water" },
+  "dataSources": [
+    {
+      "id": "water",
+      "store": {
+        "days": 35,
+        "items": [
+          { "id": "glasses", "name": "Water", "note": "Glasses today", "kind": "count", "goal": 8, "max": 30, "icon": "drop", "color": "#30B0C7" }
+        ]
+      }
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
+  "families": {
+    "systemSmall": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 4,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "water" },
+        "children": [
+          { "type": "HStack", "spacing": 6, "children": [
+            { "type": "Icon", "name": "drop", "size": 13, "weight": "semibold", "color": "#30B0C7" },
+            { "type": "Text", "text": "Water", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+          ]},
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "Text", "text": "{{ $string(water.get.glasses.value) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText" },
+          { "type": "Text", "text": "{{ 'of ' & $string(water.get.glasses.goal) & ' glasses' }}", "font": "caption", "color": "#8E8E93", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "HStack", "spacing": 8, "children": [
+            { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+              "change": { "store": "water", "item": "glasses", "add": -1 },
+              "children": [
+                { "type": "Capsule", "fill": "#2C2C2E" },
+                { "type": "Text", "text": "\u2212", "font": "headline", "weight": "bold", "color": "#FFFFFF" }
+              ]
+            },
+            { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+              "change": { "store": "water", "item": "glasses", "add": 1 },
+              "children": [
+                { "type": "Capsule", "fill": "#30B0C7" },
+                { "type": "Text", "text": "+", "font": "headline", "weight": "bold", "color": "#0B0B0D" }
+              ]
+            }
+          ]}
+        ]
+      }
+    },
+    "systemMedium": {
+      "background": "#161618",
+      "root": {
+        "type": "HStack", "spacing": 16,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity" },
+        "open": { "screen": "water" },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 4,
+            "frame": { "width": 120, "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "HStack", "spacing": 6, "children": [
+                { "type": "Icon", "name": "drop", "size": 13, "weight": "semibold", "color": "#30B0C7" },
+                { "type": "Text", "text": "Water", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 }
+              ]},
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "Text", "text": "{{ $string(water.get.glasses.value) }}", "font": 40, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText" },
+              { "type": "Text", "text": "{{ 'of ' & $string(water.get.glasses.goal) & ' glasses' }}", "font": "caption", "color": "#8E8E93", "lineLimit": 1 },
+              { "type": "Spacer", "minLength": 0 },
+              { "type": "HStack", "spacing": 8, "children": [
+                { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+                  "change": { "store": "water", "item": "glasses", "add": -1 },
+                  "children": [
+                    { "type": "Capsule", "fill": "#2C2C2E" },
+                    { "type": "Text", "text": "\u2212", "font": "headline", "weight": "bold", "color": "#FFFFFF" }
+                  ]
+                },
+                { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 30 },
+                  "change": { "store": "water", "item": "glasses", "add": 1 },
+                  "children": [
+                    { "type": "Capsule", "fill": "#30B0C7" },
+                    { "type": "Text", "text": "+", "font": "headline", "weight": "bold", "color": "#0B0B0D" }
+                  ]
+                }
+              ]}
+            ]
+          },
+          { "type": "VStack", "align": "leading", "spacing": 6,
+            "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+            "children": [
+              { "type": "Text", "text": "This week", "font": "caption", "weight": "semibold", "color": "#8E8E93" },
+              { "type": "Chart", "chart": "bar", "color": "#30B0C7", "showAxis": true,
+                "data": "{{ ( $d := water.get.glasses.days; $n := $count($d); [$map($filter($d, function($v, $i) { $i >= $n - 7 }), function($v) { { 'x': $fromMillis($toMillis($v.date), '[FNn,*-3]'), 'y': $v.value } })] ) }}",
+                "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "water": {
+      "title": "Water",
+      "background": "#0B0B0D",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 12,
+        "padding": { "horizontal": 16, "vertical": 12 },
+        "children": [
+          { "type": "VStack", "align": "center", "spacing": 10,
+            "padding": 18, "background": "#1C1C1E", "cornerRadius": 18,
+            "frame": { "maxWidth": "infinity" },
+            "children": [
+              { "type": "Text", "text": "{{ $string(water.get.glasses.value) }}", "font": 64, "weight": "bold", "design": "rounded", "color": "#FFFFFF", "monospacedDigit": true, "contentTransition": "numericText" },
+              { "type": "Text", "text": "{{ water.get.glasses.done ? 'Goal reached today' : 'of ' & $string(water.get.glasses.goal) & ' glasses today' }}", "font": "subheadline", "color": "#8E8E93" },
+              { "type": "Progress", "value": "{{ $min([1, water.get.glasses.value / water.get.glasses.goal]) }}", "color": "#30B0C7", "frame": { "maxWidth": "infinity" } },
+              { "type": "HStack", "spacing": 12, "children": [
+                { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 48 },
+                  "change": { "store": "water", "item": "glasses", "add": -1 },
+                  "children": [
+                    { "type": "Capsule", "fill": "#2C2C2E" },
+                    { "type": "Text", "text": "\u2212", "font": "title2", "weight": "bold", "color": "#FFFFFF" }
+                  ]
+                },
+                { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 48 },
+                  "change": { "store": "water", "item": "glasses", "add": 1 },
+                  "children": [
+                    { "type": "Capsule", "fill": "#30B0C7" },
+                    { "type": "Text", "text": "+", "font": "title2", "weight": "bold", "color": "#0B0B0D" }
+                  ]
+                }
+              ]}
+            ]
+          },
+          { "type": "VStack", "align": "leading", "spacing": 10,
+            "padding": 14, "background": "#1C1C1E", "cornerRadius": 18,
+            "frame": { "maxWidth": "infinity", "alignment": "leading" },
+            "children": [
+              { "type": "Text", "text": "Last 5 weeks", "font": "headline", "color": "#FFFFFF" },
+              { "type": "Chart", "chart": "bar", "color": "#30B0C7", "showAxis": false,
+                "data": "{{ [$map(water.get.glasses.days, function($v) { { 'x': $substring($v.date, 5), 'y': $v.value } })] }}",
+                "frame": { "maxWidth": "infinity", "height": 140 } },
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "flame", "size": 11, "color": "#30B0C7" },
+                { "type": "Text", "text": "{{ $string(water.get.glasses.streak) & ' days in a row at goal' }}", "font": "caption", "weight": "semibold", "color": "#8E8E93", "monospacedDigit": true },
+                { "type": "Spacer" },
+                { "type": "Text", "text": "{{ $string(water.get.glasses.total) & ' glasses' }}", "font": "caption", "color": "#8E8E93", "monospacedDigit": true }
+              ]}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -52,6 +52,9 @@ const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Screen ids: identifiers of at most 64 characters, the limit deep links accept (links.ts). */
 const SCREEN_ID = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 
+const CHANGE_OPS = ["add", "set", "clear", "today"] as const;
+const STORE_KINDS = ["count", "choice", "date"] as const;
+
 /** Cells a Heatmap can carry (371 days of a built-in list fit). */
 export const HEATMAP_MAX_VALUES = 400;
 
@@ -97,6 +100,48 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
     ...(authored ? {} : { done: z.boolean().optional() }),
   }).strict();
 
+  // Exactly one of add / set (an option id, or an explicit null to clear) / today. `item` may be a binding.
+  // The server fills `op`, `value`, `kind`, `itemName`, `goal`, `optionLabel` and `label` (devices never see the
+  // definition), so they only exist in resolved nodes.
+  const changeBase = {
+    store: z.string().min(1),
+    item: str,
+    add: z.number().int().refine((n) => n !== 0, "`add` must be a non-zero integer").optional(),
+    set: z.string().nullable().optional(),
+    today: z.literal(true).optional(),
+  };
+  const change = authored
+    ? z.object(changeBase).strict().superRefine((c, ctx) => {
+      const ops = [c.add, c.set, c.today].filter((v) => v !== undefined).length;
+      if (ops !== 1) {
+        ctx.addIssue({ code: "custom", message: "`change` needs exactly one of `add`, `set` (an option id, or null to clear) and `today`" });
+      }
+    })
+    : z.object({
+      ...changeBase,
+      op: z.enum(CHANGE_OPS),
+      value: z.union([z.number(), z.string(), z.null()]),
+      kind: z.enum(STORE_KINDS),
+      itemName: z.string(),
+      goal: z.number().int().min(1).optional(),
+      optionLabel: z.string().optional(),
+      label: z.string(),
+    }).strict().superRefine((c, ctx) => {
+      const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+      if (c.op === "add") {
+        if (c.add === undefined) fail("op `add` needs `add`");
+        if (c.set !== undefined || c.today !== undefined) fail("op `add` takes no `set` or `today`");
+      } else if (c.op === "set") {
+        if (typeof c.set !== "string") fail("op `set` needs an option id in `set`");
+        if (c.add !== undefined || c.today !== undefined) fail("op `set` takes no `add` or `today`");
+      } else if (c.op === "clear") {
+        if (c.set !== undefined && c.set !== null) fail("op `clear` takes `set: null`");
+        if (c.add !== undefined || c.today !== undefined) fail("op `clear` takes no `add` or `today`");
+      } else if (c.add !== undefined || c.set !== undefined) {
+        fail("op `today` takes no `add` or `set`");
+      }
+    });
+
   // Authored-only: the server expands it, so devices never see it.
   const repeat = authored
     ? { repeat: z.object({ items: Binding, as: z.string().regex(IDENTIFIER).optional(), limit: z.number().int().min(1).optional() }).strict().optional() }
@@ -105,6 +150,7 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
   const common = {
     open: open.optional(),
     check: check.optional(),
+    change: change.optional(),
     padding: padding.optional(),
     background: color.optional(),
     frame: frame.optional(),
@@ -233,7 +279,73 @@ export const TrackerSourceRef = z.object({
   }).strict(),
 }).strict();
 
-export const DataSourceRef = z.union([RegisteredSourceRef, HttpSourceRef, TrackerSourceRef]);
+/** Limits of built-in values. */
+export const STORE_LIMITS = {
+  items: 50, nameLength: 80, noteLength: 200, minDays: 7, maxDays: 371, defaultDays: 35,
+  defaultMax: 9999, minOptions: 2, maxOptions: 10, optionLabelLength: 40,
+} as const;
+export const STORE_ITEM_ID = TRACKER_ITEM_ID;
+
+/** `YYYY-MM-DD` that is a real calendar day. */
+export const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected a day as YYYY-MM-DD").refine((s) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}, "not a real calendar day");
+
+const storeItemBase = {
+  id: z.string().regex(STORE_ITEM_ID, "must be 1-64 letters, digits, `_` or `-`"),
+  name: z.string().min(1).max(STORE_LIMITS.nameLength),
+  note: z.string().max(STORE_LIMITS.noteLength).optional(),
+  icon: z.enum(ICON_NAMES).optional(),
+  color: ColorLiteral.optional(),
+};
+
+export const StoreOption = z.object({
+  id: z.string().regex(STORE_ITEM_ID, "must be 1-64 letters, digits, `_` or `-`"),
+  label: z.string().min(1).max(STORE_LIMITS.optionLabelLength),
+  icon: z.enum(ICON_NAMES).optional(),
+  color: ColorLiteral.optional(),
+}).strict();
+
+export const StoreItem = z.discriminatedUnion("kind", [
+  z.object({
+    ...storeItemBase,
+    kind: z.literal("count"),
+    goal: z.number().int().min(1).optional(),
+    max: z.number().int().min(1).optional(),
+  }).strict(),
+  z.object({
+    ...storeItemBase,
+    kind: z.literal("choice"),
+    options: z.array(StoreOption)
+      .min(STORE_LIMITS.minOptions, `at least ${STORE_LIMITS.minOptions} options`)
+      .max(STORE_LIMITS.maxOptions, `at most ${STORE_LIMITS.maxOptions} options`)
+      .superRefine((options, ctx) => {
+        const seen = new Set<string>();
+        options.forEach((o, i) => {
+          if (seen.has(o.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate option id "${o.id}"` });
+          seen.add(o.id);
+        });
+      }),
+  }).strict(),
+  z.object({ ...storeItemBase, kind: z.literal("date"), date: DAY.optional() }).strict(),
+]);
+
+export const StoreSourceRef = z.object({
+  id: SOURCE_ID,
+  store: z.object({
+    items: z.array(StoreItem).max(STORE_LIMITS.items, `at most ${STORE_LIMITS.items} items`).superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((it, i) => {
+        if (seen.has(it.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate item id "${it.id}"` });
+        seen.add(it.id);
+      });
+    }),
+    days: z.number().int().min(STORE_LIMITS.minDays).max(STORE_LIMITS.maxDays).optional(),
+  }).strict(),
+}).strict();
+
+export const DataSourceRef = z.union([RegisteredSourceRef, HttpSourceRef, TrackerSourceRef, StoreSourceRef]);
 
 export const RefreshPolicy = z.object({
   mode: z.enum(["push", "interval", "both"]),

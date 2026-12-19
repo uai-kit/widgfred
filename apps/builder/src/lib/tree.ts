@@ -160,6 +160,11 @@ export function checkSummary(check: { list?: unknown; item?: unknown }): string 
   return typeof check.list === "string" && check.list ? `Checks today · ${check.list}` : "Checks today";
 }
 
+/** "Changes a value · water" */
+export function changeSummary(change: { store?: unknown }): string {
+  return typeof change.store === "string" && change.store ? `Changes a value · ${change.store}` : "Changes a value";
+}
+
 /** Short human label for a node row in the layer tree. */
 export function nodeSummary(node: unknown): string {
   if (!node || typeof node !== "object") return "";
@@ -171,6 +176,7 @@ export function nodeSummary(node: unknown): string {
     return items ? `List · ${items}` : "List";
   }
   if (n.check && typeof n.check === "object") return checkSummary(n.check);
+  if (n.change && typeof n.change === "object") return changeSummary(n.change);
   switch (n.type) {
     case "Text":
       if (typeof n.text === "string") return clip(n.text);

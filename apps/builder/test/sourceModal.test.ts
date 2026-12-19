@@ -266,7 +266,7 @@ describe("add data source modal", () => {
     expect(out.indexOf("Built-in list")).toBeLessThan(out.indexOf("Bookings today"));
     expect(out.indexOf("Bookings today")).toBeLessThan(out.indexOf("Top news"));
     expect(out).toContain("Latest stories.");
-    expect(out.match(/class="kind-card"/g)).toHaveLength(4);
+    expect(out.match(/class="kind-card"/g)).toHaveLength(5); // web API, built-in list, built-in values and the two registered sources
     expect(out).not.toContain("Add data source</button>"); // the primary only appears in step 2
   });
   it("step 1 still offers the web API while the sources load or fail", () => {
@@ -360,12 +360,12 @@ describe("new things", () => {
     expect(r.success ? [] : r.error.issues).toEqual([]);
     expect(addScreen(base(), "blank1").screens!.blank1!.title).toBe("New screen");
   });
-  it("templates with web API sources or built-in lists are starter apps, the rest are business", () => {
+  it("templates with web API sources, built-in lists or built-in values are starter apps, the rest are business", () => {
     const http: WidgetDefinition = { ...base(), id: "h", dataSources: [{ id: "w", http: { url: "https://a.com/" } }] };
-    const own = (d: object) => "http" in d || "tracker" in d;
+    const own = (d: object) => "http" in d || "tracker" in d || "store" in d;
     const g = groupTemplates([...TEMPLATES, http]);
     expect(g.starter).toContain(http);
-    expect(g.starter.map((t) => t.id)).toContain("tpl_habit_tracker");
+    expect(g.starter.map((t) => t.id)).toEqual(expect.arrayContaining(["tpl_habit_tracker", "tpl_water", "tpl_days_since", "tpl_mood"]));
     expect(g.starter.every((t) => t.dataSources.some(own))).toBe(true);
     expect(g.business.every((t) => t.dataSources.every((d) => !own(d)))).toBe(true);
     expect(g.starter.length + g.business.length).toBe(TEMPLATES.length + 1);
@@ -463,7 +463,7 @@ describe("limit reason on step 1 (W5)", () => {
   it("says why nothing can be added and disables the choices", () => {
     const out = step1(full());
     expect(out).toContain("A widget can have up to 10 data sources. Remove one to add another.");
-    expect(out.match(/class="kind-card"[^>]*disabled=""/g)?.length).toBe(4);
+    expect(out.match(/class="kind-card"[^>]*disabled=""/g)?.length).toBe(5);
   });
   it("has no limit note below the maximum", () => {
     const out = step1(base());

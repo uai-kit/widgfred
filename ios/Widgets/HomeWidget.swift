@@ -27,6 +27,7 @@ struct HomeEntryView: View {
         case .snapshot(let snapshot):
             SnapshotView(snapshot: snapshot, mode: .widget)
                 .environment(\.checkStrategy, .widget(definitionId: snapshot.definitionId))
+                .environment(\.changeStrategy, .widget(definitionId: snapshot.definitionId))
                 .redacted(reason: entry.isPlaceholder ? .placeholder : [])
                 .overlay(alignment: .bottomTrailing) {
                     if entry.isStale, let asOf = entry.asOf { StaleChip(asOf: asOf) }

@@ -15,6 +15,8 @@ export {
   HEATMAP_MAX_VALUES,
   TRACKER_LIMITS,
   TRACKER_ITEM_ID,
+  STORE_LIMITS,
+  STORE_ITEM_ID,
 } from "./node.ts";
 export * from "./links.ts";
 export * from "./app.ts";

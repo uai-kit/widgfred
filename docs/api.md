@@ -50,6 +50,7 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 | POST | `/v1/device/instances` | `{ definitionId, family }` | `204` — idempotent upsert of `(deviceId, definitionId, family)`; this is the subscription the push fan-out uses |
 | GET | `/v1/device/snapshots/:definitionId?family=systemSmall` | headers: `If-None-Match` | `200 Snapshot` with `ETag: "<hash>"`, or `304`. Also registers the instance implicitly. `404 {"error":"not_found"}` if unpublished or the family isn't defined |
 | GET | `/v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON object>` | | `200 ScreenSnapshot` resolved live for the device's user with `params` in scope; logs `screen.opened`. `404 {"error":"not_found"}` if the definition isn't published or has no such screen. `400 {"error":"invalid_params"}` if `params` isn't a JSON object of scalars. `502 {"error":"resolve_failed", issues}` if the screen can't be resolved with those params (e.g. the story left the feed); the app shows an error with Retry |
+| POST | `/v1/device/values` | `{ definitionId, store, item, add? \| set? \| today?, requestId? }` (exactly one operation; a clear is the literal `"set": null`) | `200 { value, day }`. Changes a value of a built-in values store; see "Built-in values" below for the errors (`404`, `400 invalid_body`, `400 invalid_change`), clamping and `requestId` |
 | POST | `/v1/device/checks` | `{ definitionId, list, item, done }` (`list` and `item` match `/^[A-Za-z0-9_-]{1,64}$/`, `done` is a boolean) | `200 { done, day }`, where `day` is today's date (`YYYY-MM-DD`) in the user's time zone. Sets (`done: true`) or clears today's check-in of `item` in the built-in list `list`; idempotent, because the client sends the wanted state, not a toggle. When the state actually changes it logs `check.set` and re-resolves the user's snapshots of the definition **before** answering, so the next `GET /v1/device/snapshots/...` already shows the new `check.done`, then schedules debounced pushes for the families that changed; a request that changes nothing does no further work. If that re-resolve fails, the check-in still counts (`200`) and the stored snapshots are dropped, so the next fetch resolves them again. `404 {"error":"not_found"}` if the definition is unpublished, isn't the device user's, or has no such list or item. `400 {"error":"invalid_body"}` for a malformed body |
 
 Snapshots are resolved per **(user, definition, version, family)** and shared by all of that user's devices.
@@ -84,10 +85,14 @@ AppDetails = { id, name, description?, app?, version, publishedAt, families, scr
   - `{ kind: "secret", name }`: one per distinct secret named as `{{ secrets.NAME }}` in a Web API source's URL or headers.
     Names only, never values.
   - `{ kind: "checkins" }`: when it has a built-in list.
+  - `{ kind: "values" }`: when it has built-in values ("Saves what you log").
   - `{ kind: "push" }`: always, because updates arrive by push.
 - `data` is `{ lists: [{ id, items, checkins, since? }] }`, one entry per built-in list (`id` is the data source id).
   `items` is the number of items in the published version, `checkins` the number of this user's stored check-ins and
   `since` the oldest check-in day (`YYYY-MM-DD`), omitted when there are none.
+  An app with built-in values also has `stores: [{ id, items, entries, since? }]` (omitted without one): `items` is the number of
+  items of the published version, `entries` the stored values that still belong to an item and fit its kind ("Water: 1 item,
+  42 entries since Nov 2"), `since` the oldest day of those (`YYYY-MM-DD`, not counting `date` items), omitted when there is none.
 
 `GET /v1/device/apps/:definitionId/activity` returns `ActivityEntry[]`:
 
@@ -105,6 +110,7 @@ allow-listed `detail` (the stored event detail is never passed on as is, and dev
 | `snapshot.fetched` | `{}` |
 | `screen.opened` | `{ screen }` |
 | `check.set` | `{ list, item, itemName?, done, day }`; `itemName` is the item's name in the published version, omitted when the item is no longer there |
+| `value.set` | `{ store, item, itemName?, kind, value, optionLabel?, day, today? }`; `value` is the new count, option id or day, and `null` when cleared; `day` is the user's local day that changed (`""` for `date` items); `today` (absent for `date` items) is whether `day` is the user's today in their time zone when the list is read, so devices word it as "today" without guessing the time zone; `itemName` and `optionLabel` (the label of the option set) come from the published version and are omitted when they're no longer there |
 
 `thisDevice` is `true` when the event came from the calling device and `false` otherwise, including events that have no
 device. Push events are not returned: they carry no definition. An index on `events (definition_id, id)` backs the query.
@@ -169,7 +175,7 @@ instances of that definition → schedule a debounced push per device.
 `EventLogEntry = { id, at (ISO), type, deviceId?, definitionId?, family?, detail: object }`, where `type` is one of
 `event.received`, `snapshot.resolved`, `snapshot.unchanged`, `push.scheduled`, `push.sent`, `push.failed`,
 `snapshot.fetched`, `snapshot.not_modified`, `screen.opened`, `device.paired`, `device.revoked`, `definition.published`,
-`check.set` (detail `{ list, item, done, day }`).
+`check.set` (detail `{ list, item, done, day }`), `value.set` (detail `{ store, item, kind, value, day }`).
 `snapshot.fetched` after `push.sent` is how the PoC proves delivery (the end-to-end latency for H1).
 
 ## Data sources
@@ -317,6 +323,87 @@ POSTs `!done` to `POST /v1/device/checks`, a screen sends the request itself.
   be one of its items (publish checks this with sample data, at `<node path>/check`).
 - A node with `check` is interactive but isn't an `open` target, so it doesn't trigger the systemSmall "only the first
   `open` is used" warning. systemSmall allows check buttons.
+
+## Built-in values (store sources)
+
+A fourth kind of data source: items authored in the definition (counters, one choice per day, a date), with per-user values
+stored by the API (no web app involved). Made for counters, "days since" / countdowns and quick logs.
+
+```json
+{ "id": "v", "store": { "days": 35, "items": [
+  { "id": "water", "name": "Glasses", "kind": "count", "goal": 8, "max": 20 },
+  { "id": "mood", "name": "Mood", "kind": "choice", "options": [ { "id": "good", "label": "Good", "color": "#34C759" }, { "id": "bad", "label": "Bad" } ] },
+  { "id": "smoke", "name": "Days since smoking", "kind": "date", "date": "2026-12-01" } ] } }
+```
+
+Item kinds: `count` (integer, daily: resets at the user's midnight; `goal?`, `max?` default 9999), `choice` (one option per
+day, 2–10 options), `date` (one stored day, not daily; `date?` is the default when nothing is stored). It resolves to
+`{ today, items: [...], get: { <itemId>: item } }` (a resolved example, `days: 7`, 3 of a goal of 8 today and 8 yesterday):
+
+```json
+{ "id": "water", "name": "Glasses", "note": "", "kind": "count", "goal": 8, "value": 3, "done": false, "streak": 1,
+  "total": 11, "days": [ { "date": "2026-12-18", "value": 8 }, { "date": "2026-12-19", "value": 3 } ] }
+```
+
+- Every item carries its authored fields (`note` is `""` when absent) plus: `count` → `value` (today, 0 when none), `done`
+  (`value ≥ goal`, false without a goal), `streak` (days in a row up to today, or up to yesterday while today is below its
+  target, whose value reached the goal, or was > 0 without a goal; follows all stored days), `total` (sum over `days`),
+  `days: [{ date, value }]`; `choice` → `value` (option id or `null`), `option` (`{ id, label, icon?, color? }` or `null`),
+  `days: [{ date, value, color? }]`; `date` → `value` (stored day, else the authored `date`, else `null`), `daysSince`
+  (`today − value`, present when `value ≤ today`) and `daysUntil` (`value − today`, present when `value ≥ today`).
+- `days` is the history length (7–371, default 35): exactly that many days ending today, oldest first.
+- Values are stored per (user, definition, store, item, day) in `store_values` (day `""` for `date` items). After a republish
+  they are read through the current item: a value that doesn't fit its kind is ignored, an option that's gone resolves as
+  `null`, counts are clamped to the current `max`, and removed items are ignored (also in the hub's Data).
+- Sample mode makes up values from a hash of (item id, date); live mode reads the stored ones.
+- Like trackers, a definition with a store gets `nextRefresh` = the earlier of the fallback interval and the next midnight in
+  the user's time zone.
+
+### Change a value (`change`)
+
+Any authored node may carry `change: { store, item, add? | set? | today? }`: `store` is a store source id, `item` an item id
+(usually `{{ item.id }}`), and exactly one of `add` (a non-zero integer, `count`), `set` (an option id for `choice`, or `null` to
+clear a `choice` or `date`) or `today: true` (`date`). A node can't have more than one of `open`, `check` and `change`.
+Publish checks that `store` is a store source, that a literal `item` exists and that the operation fits its kind
+(`<node path>/change`); a bound `item` that doesn't exist or doesn't fit the operation is a resolve issue at the same path.
+
+The resolver fills what devices need (they never see the definition). A resolved `change`:
+
+```json
+{ "store": "v", "item": "water", "add": 1, "op": "add", "value": 3, "kind": "count", "itemName": "Glasses", "goal": 8,
+  "label": "Add 1 to Glasses, 3 of 8" }
+{ "store": "v", "item": "mood", "set": "good", "op": "set", "value": "bad", "kind": "choice", "itemName": "Mood",
+  "optionLabel": "Good", "label": "Log Good for Mood" }
+{ "store": "v", "item": "mood", "set": null, "op": "clear", "value": "bad", "kind": "choice", "itemName": "Mood", "label": "Clear Mood" }
+{ "store": "v", "item": "smoke", "today": true, "op": "today", "value": "2026-12-10", "kind": "date", "itemName": "Days since smoking",
+  "label": "Reset Days since smoking" }
+```
+
+Devices read the operation only from `op` (`add`, `set`, `clear`, `today`) plus `add` or `set`; `clear` is an authored
+`set: null`. `value` is the current value (number, option id, day or `null`), `goal` only for a `count` with a goal. Labels:
+"Add 2 to Glasses, 3" (no goal), "Remove 1 from Glasses, 3 of 8", "Log Good for Mood", "Clear Mood", "Reset Days since smoking",
+"Clear Days since smoking". A `change` in a hidden node is dropped from the snapshot.
+
+### `POST /v1/device/values`
+
+`{ definitionId, store, item, add? | set? | today?, requestId? }` → `200 { value, day }`: the item's value after the change and
+the local day it is stored under (`""` for `date` items; a cleared `date` answers its authored date, or `null`).
+
+- Exactly one of `add` (a non-zero safe integer), `set` (an option id, or an explicit JSON `null` meaning clear) or `today: true`.
+  **A clear must be sent as the literal `"set": null`**: a body with no operation, or with several, is `400 invalid_body`, never
+  a clear. `store`, `item`, option ids and `requestId` match `/^[A-Za-z0-9_-]{1,64}$/`.
+- `404 not_found` when the definition isn't published or isn't the device user's, or has no such store or item. `400
+  invalid_change` when the operation doesn't fit the kind or the option doesn't exist. `400 invalid_body` for a malformed body.
+- `count` values are clamped to 0…`max`; a count that reaches 0 has its row removed. A change that leaves the stored value as
+  it was (a clamped add, the current option, a clear with no stored row, `today` when already today) is a no-op: no event, no
+  refresh, no push.
+- `requestId` is scoped per (user, definition) and kept 24 h in `store_requests` (older ones are pruned on write). It is looked
+  up and recorded inside the serialized section; a reused id is a no-op that answers the current value of the item recorded
+  with it, whatever the new body says (it is looked up before the store, item and operation are checked, so a retry still
+  answers after a republish removed its item). `add` isn't idempotent, so clients send a fresh `requestId` per tap and reuse it on retry.
+- Check-ins and value changes of one (user, definition) share one queue, so their snapshot refreshes never overlap.
+- A real change logs `value.set` (`{ store, item, kind, value, day }`), re-resolves the user's snapshots before answering and
+  schedules pushes for the families that changed.
 
 ## Heatmap node
 

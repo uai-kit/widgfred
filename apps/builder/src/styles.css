@@ -323,6 +323,21 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
   .tracker-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 .kind-icon-list { background: #e6f6ec; color: #1f8a4c; }
+.kind-icon-values { background: #fff1e0; color: #b45f06; }
+
+/* built-in values form */
+.store-items { display: flex; flex-direction: column; gap: 10px; margin-bottom: 6px; }
+.store-item { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.store-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.store-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: start; }
+.store-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.store-cell label, .store-cell-label { font-size: 12px; color: var(--muted); }
+.store-options { display: flex; flex-direction: column; gap: 6px; }
+.store-option { display: grid; grid-template-columns: minmax(0, 1.4fr) 110px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+@media (max-width: 720px) {
+  .store-option { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 
 /* choice cards (radio) */
 .choice-group { border: 0; padding: 0; margin: 0; min-width: 0; }

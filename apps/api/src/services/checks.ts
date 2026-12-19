@@ -5,6 +5,7 @@ import { notFound } from "../http.ts";
 import { localDay } from "../resolver/tracker.ts";
 import { iso, type Clock } from "../types.ts";
 import type { Pipeline } from "./pipeline.ts";
+import { definitionQueueKey, type SerialQueue } from "./queue.ts";
 import type { SnapshotService } from "./snapshots.ts";
 
 export interface CheckRequest {
@@ -15,21 +16,12 @@ export interface CheckRequest {
 }
 
 /** "Check today": sets or clears today's check-in of a built-in list item, then makes snapshots and devices catch up. */
-export function createCheckService(deps: { db: Db; events: EventLog; clock: Clock; snapshots: SnapshotService; pipeline: Pipeline }) {
-  const { db, events, clock, snapshots, pipeline } = deps;
-
-  // Overlapping requests for the same (user, definition) run one after another, so snapshots are stored in the
-  // order the check-ins were written (a slow older resolve can't overwrite a newer snapshot).
-  const tails = new Map<string, Promise<unknown>>();
-  function serialized<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const run = (tails.get(key) ?? Promise.resolve()).then(task, task);
-    const tail = run.catch(() => undefined);
-    tails.set(key, tail);
-    void tail.then(() => {
-      if (tails.get(key) === tail) tails.delete(key);
-    });
-    return run;
-  }
+export function createCheckService(deps: {
+  db: Db; events: EventLog; clock: Clock; snapshots: SnapshotService; pipeline: Pipeline;
+  /** Shared with the value service: overlapping requests for the same (user, definition) run one after another. */
+  serialized: SerialQueue;
+}) {
+  const { db, events, clock, snapshots, pipeline, serialized } = deps;
 
   return {
     /** 404 when the definition isn't published, isn't the device's user's, or has no such list or item. */
@@ -40,7 +32,7 @@ export function createCheckService(deps: { db: Db; events: EventLog; clock: Cloc
       if (!source || !isTrackerSource(source) || !source.tracker.items.some((i) => i.id === req.item)) throw notFound("item");
       const user = db.getUser(device.userId)!;
 
-      return serialized(`${user.id}|${published.definitionId}`, async () => {
+      return serialized(definitionQueueKey(user.id, published.definitionId), async () => {
         const day = localDay(clock.now(), user.timeZone);
         const wrote = req.done
           ? db.setCheckin(user.id, published.definitionId, req.list, req.item, day, iso(clock.now()))

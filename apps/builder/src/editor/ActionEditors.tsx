@@ -1,6 +1,11 @@
-// Property-panel sections for "On tap" (open a screen with params, or check today) and "Repeat for each" (lists from data).
-import type { CheckAction, OpenAction, Repeat, TrackerSourceRef } from "@widgfred/schema";
+// Property-panel sections for "On tap" (open a screen with params, check today, or change a value) and "Repeat for each"
+// (lists from data). A node has one tap action.
+import type { ChangeAction, CheckAction, OpenAction, Repeat, StoreSourceRef, TrackerSourceRef } from "@widgfred/schema";
 import { Plus, X } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  changeChoice, changeKinds, changeOptions, getChange, parseAmount, withChangeChoice, withChangeItem, withChangeStore, type ChangeOp,
+} from "../lib/change.ts";
 import { getCheck, switchTap, withCheckList, type TapMode } from "../lib/check.ts";
 import { addParam, getOpen, paramEntries, removeParam, renameParam, setParam, withOpenScreen } from "../lib/screens.ts";
 import type { ScopeField } from "../lib/scope.ts";
@@ -9,30 +14,40 @@ import { coerceParam } from "./DefinitionSettings.tsx";
 
 // ------------------------------------------------------------------------------------------ On tap
 
-export function OnTapEditor({ value, check: checkValue, screens, scope, trackers = [], repeatAs = {}, onChange, onCheck }: {
+export function OnTapEditor({
+  value, check: checkValue, change: changeValue, screens, scope, trackers = [], stores = [], repeatAs = {}, onChange, onCheck, onChangeValue,
+}: {
   /** The node's `open`. */
   value: unknown;
   /** The node's `check`. */
   check?: unknown;
+  /** The node's `change`. */
+  change?: unknown;
   screens: string[];
   scope: ScopeField[];
   /** The built-in lists of the definition. */
   trackers?: TrackerSourceRef[];
-  /** List id → what a repeat around the node calls that list's items (see `repeatNamesByList`). */
+  /** The built-in values of the definition. */
+  stores?: StoreSourceRef[];
+  /** List or store id → what a repeat around the node calls its items (see `repeatNamesByList`). */
   repeatAs?: Record<string, string>;
   onChange: (open: OpenAction | undefined) => void;
   onCheck?: (check: CheckAction | undefined) => void;
+  onChangeValue?: (change: ChangeAction | undefined) => void;
 }) {
   const open = getOpen({ open: value });
   const check = getCheck({ check: checkValue });
+  const change = getChange({ change: changeValue });
   const known = !open || screens.includes(open.screen);
-  const both = !!open && !!check;
-  const ctx = { screens, trackers, repeatAs };
-  // Choosing a mode sets one action and removes the other: a node can't both open a screen and check today.
+  const actions = [open && "open a screen", check && "check today", change && "change a value"].filter((a): a is string => !!a);
+  const many = actions.length > 1;
+  const ctx = { screens, trackers, stores, repeatAs };
+  // Choosing a mode sets one action and removes the others: a node has one tap action.
   const setMode = (mode: TapMode) => {
-    const next = switchTap(mode, { open: value, check: checkValue }, ctx);
+    const next = switchTap(mode, { open: value, check: checkValue, change: changeValue }, ctx);
     if ("open" in next) onChange(next.open);
     if ("check" in next) onCheck?.(next.check);
+    if ("change" in next) onChangeValue?.(next.change);
   };
   return (
     <>
@@ -41,21 +56,28 @@ export function OnTapEditor({ value, check: checkValue, screens, scope, trackers
         <select
           className="input"
           aria-label="When tapped"
-          value={both ? "both" : check ? "check" : open ? "open" : "nothing"}
+          value={many ? "both" : change ? "change" : check ? "check" : open ? "open" : "nothing"}
           onChange={(e) => setMode(e.target.value as TapMode)}
         >
           <option value="nothing">Nothing</option>
           <option value="open" disabled={screens.length === 0 && !open}>Open a screen</option>
           <option value="check" disabled={trackers.length === 0 && !check}>Check today</option>
-          {both && <option value="both" disabled>Open a screen and check today</option>}
+          <option value="change" disabled={stores.length === 0 && !change}>Change a value</option>
+          {many && <option value="both" disabled>{capitalised(sentence(actions, "and"))}</option>}
         </select>
-        {!open && !check && screens.length === 0 && <div className="help">Add a screen (next to the size tabs) to make this tappable.</div>}
-        {!open && !check && screens.length > 0 && <div className="help">Tapping it on the phone opens a full screen of this widget’s app.</div>}
+        {!open && !check && !change && screens.length === 0 && <div className="help">Add a screen (next to the size tabs) to make this tappable.</div>}
+        {!open && !check && !change && screens.length > 0 && <div className="help">Tapping it on the phone opens a full screen of this widget’s app.</div>}
         {!check && trackers.length === 0 && <div className="help">Add a built-in list in Data &amp; settings first.</div>}
-        {both && <div className="help help-error" role="alert">A layer can’t both open a screen and check today. Pick one and the other is removed.</div>}
+        {!change && stores.length === 0 && <div className="help">Add built-in values in Data &amp; settings first.</div>}
+        {many && (
+          <div className="help help-error" role="alert">
+            A layer can’t {actions.length === 2 ? `both ${actions[0]} and ${actions[1]}` : `${sentence(actions, "and")} at once`}. Pick one and the {actions.length === 2 ? "other is" : "others are"} removed.
+          </div>
+        )}
       </div>
-      {check && !both && <CheckEditor check={check} trackers={trackers} repeatAs={repeatAs} onChange={(c) => onCheck?.(c)} />}
-      {open && !both && (
+      {check && !many && <CheckEditor check={check} trackers={trackers} repeatAs={repeatAs} onChange={(c) => onCheck?.(c)} />}
+      {change && !many && <ChangeEditor change={change} stores={stores} repeatAs={repeatAs} onChange={(c) => onChangeValue?.(c)} />}
+      {open && !many && (
         <>
           <div className="field">
             <div className="field-head"><label>Screen</label></div>
@@ -71,6 +93,126 @@ export function OnTapEditor({ value, check: checkValue, screens, scope, trackers
     </>
   );
 }
+
+/** "open a screen, check today and change a value" */
+function sentence(parts: string[], joiner: string): string {
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ${joiner} ${parts[parts.length - 1]}` : parts[0] ?? "";
+}
+const capitalised = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const CLEAR_LABEL = { choice: "Clear today’s choice", date: "Clear the date", both: "Clear the value" } as const;
+
+/** Which built-in values to change, which item, and what to do with it. */
+function ChangeEditor({ change, stores, repeatAs, onChange }: {
+  change: ChangeAction;
+  stores: StoreSourceRef[];
+  repeatAs: Record<string, string>;
+  onChange: (change: ChangeAction) => void;
+}) {
+  const uid = useId();
+  const store = stores.find((s) => s.id === change.store);
+  const items = store?.store.items ?? [];
+  const as = repeatAs[change.store];
+  const ofRow = as ? `{{ ${as}.id }}` : undefined;
+  const itemKnown = change.item === ofRow || items.some((i) => i.id === change.item);
+  const custom = !itemKnown && change.item !== "" && isBinding(change.item);
+  const missing = !itemKnown && change.item !== "" && !custom && !!store;
+  const kinds = changeKinds(store, change.item);
+  const options = changeOptions(store, change.item);
+  const choice = changeChoice(change);
+  const amountNeeded = choice.op === "add" || choice.op === "remove";
+  const clearLabel = kinds.includes("choice") && kinds.includes("date") ? CLEAR_LABEL.both : kinds.includes("date") ? CLEAR_LABEL.date : CLEAR_LABEL.choice;
+  const set = (op: ChangeOp, v?: number | string) => onChange(withChangeChoice(change, op, v));
+  const pickOp = (op: ChangeOp) => set(op, op === "log" ? options[0]?.id ?? "" : choice.amount);
+  const amount = Math.abs(choice.amount);
+  // What the user is typing in Amount; only whole numbers of 1 or more reach the definition (empty is allowed while typing).
+  const [amountDraft, setAmountDraft] = useState<string | null>(null);
+  // Typed text that isn't an amount (e.g. 0 or 1.5) is flagged until it's fixed or the field loses focus; empty is fine while typing.
+  const amountInvalid = amountDraft !== null && amountDraft.trim() !== "" && parseAmount(amountDraft) === undefined;
+  return (
+    <>
+      <div className="field">
+        <div className="field-head"><label htmlFor={`${uid}-store`}>Values</label></div>
+        <select
+          id={`${uid}-store`} className="input" aria-label="Values to change" value={change.store}
+          onChange={(e) => onChange(withChangeStore(change, e.target.value, { stores, repeatAs }))}
+        >
+          {!store && <option value={change.store}>{change.store} (missing)</option>}
+          {stores.map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}
+        </select>
+        {!store && <div className="help help-error">These built-in values no longer exist. Pick another set.</div>}
+      </div>
+      {store && (
+        <>
+          <div className="field">
+            <div className="field-head"><label htmlFor={`${uid}-item`}>Item</label></div>
+            <select
+              id={`${uid}-item`} className="input" aria-label="Item to change" value={change.item}
+              onChange={(e) => onChange(withChangeItem(change, e.target.value, store))}
+            >
+              {change.item === "" && <option value="" disabled>Choose an item</option>}
+              {ofRow && <option value={ofRow}>The item of this row</option>}
+              {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+              {custom && <option value={change.item}>{change.item} (custom)</option>}
+              {missing && <option value={change.item}>{change.item} (missing)</option>}
+            </select>
+            {missing
+              ? <div className="help help-error">This item is no longer in these values. Pick another one.</div>
+              : ofRow && change.item === ofRow
+                ? <div className="help">Each copy of this row changes its own item.</div>
+                : items.length === 0 ? <div className="help">These values have no items yet. Add some in Data &amp; settings.</div> : null}
+          </div>
+          <div className="field">
+            <div className="field-head"><label htmlFor={`${uid}-op`}>What to do</label></div>
+            <select id={`${uid}-op`} className="input" aria-label="What to do" value={choice.op} onChange={(e) => pickOp(e.target.value as ChangeOp)}>
+              {kinds.includes("count") && <option value="add">Add to the number</option>}
+              {kinds.includes("count") && <option value="remove">Take away from the number</option>}
+              {kinds.includes("choice") && <option value="log">Log an option</option>}
+              {(kinds.includes("choice") || kinds.includes("date")) && <option value="clear">{clearLabel}</option>}
+              {kinds.includes("date") && <option value="today">Reset to today</option>}
+            </select>
+            <div className="help">{HELP[choice.op]}</div>
+          </div>
+          {amountNeeded && (
+            <div className="field">
+              <div className="field-head"><label htmlFor={`${uid}-amount`}>Amount</label></div>
+              <input
+                id={`${uid}-amount`} className={`input input-narrow${amountInvalid ? " is-invalid" : ""}`} inputMode="numeric" aria-label="Amount"
+                aria-describedby={`${uid}-amount-help`} aria-invalid={amountInvalid ? true : undefined}
+                value={amountDraft ?? String(amount)}
+                onChange={(e) => {
+                  setAmountDraft(e.target.value);
+                  const n = parseAmount(e.target.value);
+                  if (n !== undefined) set(choice.op, n);
+                }}
+                onBlur={() => setAmountDraft(null)}
+              />
+              <div className={amountInvalid ? "help help-error" : "help"} id={`${uid}-amount-help`}>A whole number, 1 or more.</div>
+            </div>
+          )}
+          {choice.op === "log" && (
+            <div className="field">
+              <div className="field-head"><label htmlFor={`${uid}-option`}>Option</label></div>
+              <select id={`${uid}-option`} className="input" aria-label="Option to log" value={choice.option} onChange={(e) => set("log", e.target.value)}>
+                {!options.some((o) => o.id === choice.option) && <option value={choice.option}>{choice.option === "" ? "Choose an option" : `${choice.option} (missing)`}</option>}
+                {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+              {options.length === 0 && <div className="help">This item has no options yet. Add some in Data &amp; settings.</div>}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+const HELP: Record<ChangeOp, string> = {
+  add: "Each tap adds this amount to today’s number, up to its highest value.",
+  remove: "Each tap takes this amount off today’s number. It never goes below 0.",
+  log: "Tapping it saves this option as today’s choice.",
+  clear: "Tapping it empties the value, so it shows as not set.",
+  today: "Tapping it sets the date to the day the person taps.",
+};
 
 /** Which list to check, and which item: the item of the row when inside a repeat over the list, else one picked by name. */
 function CheckEditor({ check, trackers, repeatAs, onChange }: {

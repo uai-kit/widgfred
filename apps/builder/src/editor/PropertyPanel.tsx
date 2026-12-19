@@ -2,6 +2,7 @@
 import { BINDING_RE, HEATMAP_MAX_VALUES, type Color, type Repeat } from "@widgfred/schema";
 import { Repeat as RepeatIcon, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { storeSources } from "../lib/change.ts";
 import { repeatNamesByList, trackerSources } from "../lib/check.ts";
 import { repeatSummary } from "../lib/listNode.ts";
 import type { ScopeField } from "../lib/scope.ts";
@@ -19,7 +20,7 @@ type Props = {
   path: Path;
   /** Fields the bind picker offers for this node (data scope plus repeat item fields / screen params). */
   scope: ScopeField[];
-  /** The whole definition: "Check today" needs its built-in lists and the repeats around the node. */
+  /** The whole definition: "Check today" and "Change a value" need its built-in lists and values and the repeats around the node. */
   def?: unknown;
   /** Ids of the definition's screens, for "On tap". */
   screens?: string[];
@@ -31,7 +32,8 @@ export function PropertyPanel({ node, path, scope, def, screens = [], onSet }: P
   const type = String(node.type);
   const { content, style } = fieldsFor(type);
   const trackers = trackerSources(def);
-  const repeatAs = repeatNamesByList(def, path, trackers);
+  const stores = storeSources(def);
+  const repeatAs = repeatNamesByList(def, path, [...trackers, ...stores]);
   const field = (spec: FieldSpec) => (
     <PropField key={`${toPointer(path)}:${spec.key}`} spec={spec} value={node[spec.key]} scope={scope} onChange={(v) => onSet(spec.key, v)} />
   );
@@ -54,10 +56,10 @@ export function PropertyPanel({ node, path, scope, def, screens = [], onSet }: P
         </Row>
         {COMMON_NUMBER_FIELDS.map(field)}
       </Section>
-      <Section title="On tap" open={node.open !== undefined || node.check !== undefined}>
+      <Section title="On tap" open={node.open !== undefined || node.check !== undefined || node.change !== undefined}>
         <OnTapEditor
-          value={node.open} check={node.check} screens={screens} scope={scope} trackers={trackers} repeatAs={repeatAs}
-          onChange={(v) => onSet("open", v)} onCheck={(v) => onSet("check", v)}
+          value={node.open} check={node.check} change={node.change} screens={screens} scope={scope} trackers={trackers} stores={stores} repeatAs={repeatAs}
+          onChange={(v) => onSet("open", v)} onCheck={(v) => onSet("check", v)} onChangeValue={(v) => onSet("change", v)}
         />
       </Section>
       <Section title="Behaviour">{COMMON_FLAGS.map(field)}</Section>

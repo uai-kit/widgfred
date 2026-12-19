@@ -12,7 +12,9 @@ import { createCheckService } from "./checks.ts";
 import { createDefinitionService } from "./definitions.ts";
 import { createDeviceService } from "./devices.ts";
 import { createPipeline } from "./pipeline.ts";
+import { createSerialQueue } from "./queue.ts";
 import { createSnapshotService } from "./snapshots.ts";
+import { createValueService } from "./values.ts";
 
 export interface ServiceDeps {
   config: Config;
@@ -38,6 +40,7 @@ export function createServices(deps: ServiceDeps) {
   const resolver = createResolver({
     sources, clock, httpSources,
     checkins: { list: (userId, definitionId, list) => db.listCheckins(userId, definitionId, list) },
+    values: { list: (userId, definitionId, store) => db.listStoreValues(userId, definitionId, store) },
   });
   const dispatcher = createPushDispatcher({
     db, events, clock,
@@ -48,9 +51,12 @@ export function createServices(deps: ServiceDeps) {
   const pipeline = createPipeline({ db, events, resolver, sources, snapshots, dispatcher });
   const definitions = createDefinitionService({ db, events, clock, resolver, snapshots, pipeline });
   const devices = createDeviceService({ db, events, clock, config });
-  const checks = createCheckService({ db, events, clock, snapshots, pipeline });
-  const apps = createAppService({ db, serviceTitle: (ref) => sources.get(ref)?.source.title });
-  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks, apps };
+  // Check-ins and value changes of one (user, definition) share one queue, so their snapshot refreshes never overlap.
+  const serialized = createSerialQueue();
+  const checks = createCheckService({ db, events, clock, snapshots, pipeline, serialized });
+  const values = createValueService({ db, events, clock, snapshots, pipeline, serialized });
+  const apps = createAppService({ db, clock, serviceTitle: (ref) => sources.get(ref)?.source.title });
+  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks, values, apps };
 }
 
 export type Services = ReturnType<typeof createServices>;

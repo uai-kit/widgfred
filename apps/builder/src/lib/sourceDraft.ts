@@ -1,8 +1,9 @@
 // Pure logic behind the add/edit data source modal: a LOCAL draft of one source (with stable row ids for headers and
 // parameters), its validation, name suggestion, "stale test result" detection and applying it to a definition.
 import {
-  HTTP_LIMITS, MAX_DATA_SOURCES, TRACKER_ITEM_ID, TRACKER_LIMITS, isHttpSource, isTrackerSource, schemas,
-  type ColorLiteral, type DataSourceRef, type HttpRequest, type TrackerItem, type TrackerSourceRef, type ValidationIssue, type WidgetDefinition,
+  HTTP_LIMITS, MAX_DATA_SOURCES, STORE_LIMITS, TRACKER_ITEM_ID, TRACKER_LIMITS, isHttpSource, isStoreSource, isTrackerSource, schemas,
+  type ColorLiteral, type DataSourceRef, type HttpRequest, type StoreItem, type StoreKind, type StoreSourceRef, type TrackerItem, type TrackerSourceRef,
+  type ValidationIssue, type WidgetDefinition,
 } from "@widgfred/schema";
 import { HEADER_NAME, SAMPLE_MAX_BYTES, jsonBytes, uniqueName, bindingOf } from "./httpSource.ts";
 
@@ -89,7 +90,43 @@ export interface TrackerDraft extends DraftBase {
   days: string;
   items: TrackerRow[];
 }
-export type SourceDraft = HttpDraft | RegisteredDraft | TrackerDraft;
+/** One option of a choice item. `rid` is the stable row id; `id` is the option id saved in the definition. */
+export interface StoreOptionRow {
+  rid: string;
+  /** "" until the option has a name; saved options keep their id when renamed. */
+  id: string;
+  locked: boolean;
+  label: string;
+  /** "" = none. */
+  icon: string;
+  /** "" = none. */
+  color: string;
+}
+/** One item of built-in values. What is typed for the other kinds is kept while the kind changes, but only the kind's own is saved. */
+export interface StoreRow {
+  rid: string;
+  id: string;
+  locked: boolean;
+  name: string;
+  note: string;
+  icon: string;
+  color: string;
+  kind: StoreKind;
+  /** Count: what is typed in "Goal"; "" = none. */
+  goal: string;
+  /** Count: what is typed in "Highest value"; "" = the default. */
+  max: string;
+  /** Date: `YYYY-MM-DD`; "" = none. */
+  date: string;
+  options: StoreOptionRow[];
+}
+export interface StoreDraft extends DraftBase {
+  kind: "store";
+  /** What is typed in "Days shown"; "" = the default. */
+  days: string;
+  items: StoreRow[];
+}
+export type SourceDraft = HttpDraft | RegisteredDraft | TrackerDraft | StoreDraft;
 
 // ---------------------------------------------------------------------------------- built-in list
 
@@ -114,7 +151,7 @@ export function addTrackerItem(rows: TrackerRow[], max = TRACKER_LIMITS.items): 
 export const removeTrackerItem = (rows: TrackerRow[], rid: string): TrackerRow[] => rows.filter((r) => r.rid !== rid);
 
 /** Moves a row one place up (-1) or down (1). Past either end the same array comes back. */
-export function moveTrackerItem(rows: TrackerRow[], rid: string, delta: -1 | 1): TrackerRow[] {
+export function moveTrackerItem<T extends { rid: string }>(rows: T[], rid: string, delta: -1 | 1): T[] {
   const from = rows.findIndex((r) => r.rid === rid);
   const to = from + delta;
   if (from < 0 || to < 0 || to >= rows.length) return rows;
@@ -190,6 +227,166 @@ function checkTracker(d: TrackerDraft, taken: ReadonlySet<string>): DraftCheck {
   return check;
 }
 
+// -------------------------------------------------------------------------------- built-in values
+
+const blankOption = (): StoreOptionRow => ({ rid: newRowId(), id: "", locked: false, label: "", icon: "", color: "" });
+const isBlankOption = (o: StoreOptionRow) => o.label.trim() === "" && o.icon === "" && o.color === "";
+const blankStoreRow = (): StoreRow => ({
+  rid: newRowId(), id: "", locked: false, name: "", note: "", icon: "", color: "", kind: "count", goal: "", max: "", date: "", options: [],
+});
+/** The kind of a row does not make it "filled in": a row nobody typed in is dropped when saving. */
+const isBlankStoreRow = (r: StoreRow) =>
+  r.name.trim() === "" && r.note.trim() === "" && r.icon === "" && r.color === "" && r.goal.trim() === "" && r.max.trim() === ""
+  && r.date.trim() === "" && r.options.every(isBlankOption);
+
+export function newStoreDraft(taken: ReadonlySet<string>): StoreDraft {
+  return { kind: "store", name: uniqueName("values", new Set([...taken, ...RESERVED_NAMES])), nameTouched: false, days: "", items: [blankStoreRow()] };
+}
+
+export function addStoreItem(rows: StoreRow[], max = STORE_LIMITS.items): StoreRow[] {
+  return rows.length >= max ? rows : [...rows, blankStoreRow()];
+}
+export const removeStoreItem = (rows: StoreRow[], rid: string): StoreRow[] => rows.filter((r) => r.rid !== rid);
+
+/** Moves a row one place up (-1) or down (1). Past either end the same array comes back. */
+export const moveStoreItem = (rows: StoreRow[], rid: string, delta: -1 | 1): StoreRow[] => moveTrackerItem(rows, rid, delta);
+
+/** Edits a row. A new item's id is made from its name (unique among the others); a saved item keeps its id. */
+export function setStoreItem(
+  rows: StoreRow[], rid: string,
+  patch: Partial<Pick<StoreRow, "name" | "note" | "icon" | "color" | "kind" | "goal" | "max" | "date">>,
+): StoreRow[] {
+  return rows.map((r) => {
+    if (r.rid !== rid) return r;
+    const next = { ...r, ...patch };
+    if (patch.name !== undefined && !r.locked) {
+      const others = new Set(rows.filter((o) => o.rid !== rid && o.id !== "").map((o) => o.id));
+      next.id = patch.name.trim() === "" ? "" : slugId(patch.name, others);
+    }
+    // A choice needs at least two options: offer two empty ones to type in.
+    if (patch.kind === "choice" && next.options.length === 0) next.options = [blankOption(), blankOption()];
+    return next;
+  });
+}
+
+const mapRow = (rows: StoreRow[], rid: string, f: (r: StoreRow) => StoreRow): StoreRow[] => rows.map((r) => (r.rid === rid ? f(r) : r));
+
+export const addStoreOption = (rows: StoreRow[], rid: string): StoreRow[] =>
+  mapRow(rows, rid, (r) => (r.options.length >= STORE_LIMITS.maxOptions ? r : { ...r, options: [...r.options, blankOption()] }));
+
+export const removeStoreOption = (rows: StoreRow[], rid: string, oid: string): StoreRow[] =>
+  mapRow(rows, rid, (r) => ({ ...r, options: r.options.filter((o) => o.rid !== oid) }));
+
+/** Edits an option. A new option's id is made from its label (unique among the others); a saved option keeps its id. */
+export function setStoreOption(
+  rows: StoreRow[], rid: string, oid: string, patch: Partial<Pick<StoreOptionRow, "label" | "icon" | "color">>,
+): StoreRow[] {
+  return mapRow(rows, rid, (r) => ({
+    ...r,
+    options: r.options.map((o) => {
+      if (o.rid !== oid) return o;
+      const next = { ...o, ...patch };
+      if (patch.label !== undefined && !o.locked) {
+        const others = new Set(r.options.filter((p) => p.rid !== oid && p.id !== "").map((p) => p.id));
+        next.id = patch.label.trim() === "" ? "" : slugId(patch.label, others);
+      }
+      return next;
+    }),
+  }));
+}
+
+function storeOptions(options: StoreOptionRow[]) {
+  const used = new Set<string>();
+  return options.filter((o) => !isBlankOption(o)).map((o) => {
+    const label = o.label.trim();
+    const id = o.id !== "" && TRACKER_ITEM_ID.test(o.id) && !used.has(o.id) ? o.id : slugId(label, used);
+    used.add(id);
+    return {
+      id, label,
+      ...(o.icon !== "" ? { icon: o.icon } : {}),
+      ...(o.color !== "" ? { color: o.color as ColorLiteral } : {}),
+    };
+  });
+}
+
+/** The items to save: blank rows are dropped, every id is valid and unique, and each item keeps only what its kind uses. */
+function storeItems(rows: StoreRow[]): StoreItem[] {
+  const used = new Set<string>();
+  return rows.filter((r) => !isBlankStoreRow(r)).map((r): StoreItem => {
+    const name = r.name.trim();
+    const id = r.id !== "" && TRACKER_ITEM_ID.test(r.id) && !used.has(r.id) ? r.id : slugId(name, used);
+    used.add(id);
+    const note = r.note.trim();
+    const base = {
+      id, name,
+      ...(note !== "" ? { note } : {}),
+      ...(r.icon !== "" ? { icon: r.icon } : {}),
+      ...(r.color !== "" ? { color: r.color as ColorLiteral } : {}),
+    };
+    if (r.kind === "choice") return { ...base, kind: "choice", options: storeOptions(r.options) };
+    if (r.kind === "date") return { ...base, kind: "date", ...(r.date.trim() !== "" ? { date: r.date.trim() } : {}) };
+    const goal = r.goal.trim();
+    const max = r.max.trim();
+    return { ...base, kind: "count", ...(goal !== "" ? { goal: Number(goal) } : {}), ...(max !== "" ? { max: Number(max) } : {}) };
+  });
+}
+
+function storeToSource(d: StoreDraft): StoreSourceRef {
+  const days = d.days.trim();
+  return { id: d.name.trim(), store: { items: storeItems(d.items), ...(days !== "" ? { days: Number(days) } : {}) } };
+}
+
+const isWhole = (raw: string) => raw.trim() === "" || (/^\d+$/.test(raw.trim()) && Number(raw.trim()) >= 1);
+const isRealDay = (raw: string) => {
+  const t = raw.trim();
+  return t === "" || schemas.DAY.safeParse(t).success;
+};
+
+/** The first problem of one item, in plain words. */
+function storeRowProblem(r: StoreRow): string | null {
+  if (isBlankStoreRow(r)) return null;
+  if (r.name.trim() === "") return "Give this item a name.";
+  if (r.name.trim().length > STORE_LIMITS.nameLength) return `Item names can have at most ${STORE_LIMITS.nameLength} characters.`;
+  if (r.note.trim().length > STORE_LIMITS.noteLength) return `Notes can have at most ${STORE_LIMITS.noteLength} characters.`;
+  if (r.kind === "count") {
+    if (!isWhole(r.goal)) return "“Goal” must be a whole number, 1 or more.";
+    if (!isWhole(r.max)) return "“Highest value” must be a whole number, 1 or more.";
+  }
+  if (r.kind === "date" && !isRealDay(r.date)) return "“Date” must be a real day, like 2026-12-19.";
+  if (r.kind === "choice") {
+    const filled = r.options.filter((o) => !isBlankOption(o));
+    if (filled.some((o) => o.label.trim() === "")) return "Give every option a name.";
+    if (filled.length < STORE_LIMITS.minOptions) return `A choice needs at least ${STORE_LIMITS.minOptions} options.`;
+    if (filled.length > STORE_LIMITS.maxOptions) return `A choice can have up to ${STORE_LIMITS.maxOptions} options.`;
+    if (filled.some((o) => o.label.trim().length > STORE_LIMITS.optionLabelLength)) return `Option names can have at most ${STORE_LIMITS.optionLabelLength} characters.`;
+  }
+  return null;
+}
+
+function checkStore(d: StoreDraft, taken: ReadonlySet<string>): DraftCheck {
+  const rows: Record<string, string> = {};
+  const position: Record<string, number> = {};
+  d.items.forEach((r, i) => {
+    position[r.rid] = i + 1;
+    const problem = storeRowProblem(r);
+    if (problem) rows[r.rid] = problem;
+  });
+  const [rowId, rowProblem] = Object.entries(rows)[0] ?? [];
+  const count = d.items.filter((r) => !isBlankStoreRow(r)).length;
+  const check: DraftCheck = {
+    name: checkName(d.name, taken), url: null, transform: null, days: checkDays(d.days), rows,
+    rowBlocker: rowId && rowProblem ? `Fix item ${position[rowId]}: ${rowProblem}` : null,
+    blocker: null,
+  };
+  const tooMany = count > STORE_LIMITS.items ? `Built-in values can have up to ${STORE_LIMITS.items} items. Remove some to continue.` : null;
+  check.blocker = check.name ?? check.days ?? check.rowBlocker ?? tooMany;
+  if (!check.blocker) {
+    const r = schemas.DataSourceRef.safeParse(draftToSource(d));
+    if (!r.success) check.blocker = `These values aren’t valid yet: ${r.error.issues[0]?.message ?? "check the fields"}.`;
+  }
+  return check;
+}
+
 export function newHttpDraft(taken: ReadonlySet<string>): HttpDraft {
   return { kind: "http", name: suggestName("", taken), nameTouched: false, url: "", headers: [], transform: "", sample: undefined };
 }
@@ -202,6 +399,20 @@ export function newRegisteredDraft(ref: string, taken: ReadonlySet<string>): Reg
 }
 
 export function draftFromSource(ds: DataSourceRef): SourceDraft {
+  if (isStoreSource(ds)) {
+    return {
+      kind: "store", name: ds.id, nameTouched: true, days: ds.store.days === undefined ? "" : String(ds.store.days),
+      items: ds.store.items.map((i): StoreRow => ({
+        rid: newRowId(), id: i.id, locked: true, name: i.name, note: i.note ?? "", icon: i.icon ?? "", color: i.color ?? "", kind: i.kind,
+        goal: i.kind === "count" && i.goal !== undefined ? String(i.goal) : "",
+        max: i.kind === "count" && i.max !== undefined ? String(i.max) : "",
+        date: i.kind === "date" ? i.date ?? "" : "",
+        options: i.kind === "choice"
+          ? i.options.map((o) => ({ rid: newRowId(), id: o.id, locked: true, label: o.label, icon: o.icon ?? "", color: o.color ?? "" }))
+          : [],
+      })),
+    };
+  }
   if (isTrackerSource(ds)) {
     return {
       kind: "tracker", name: ds.id, nameTouched: true, days: ds.tracker.days === undefined ? "" : String(ds.tracker.days),
@@ -231,6 +442,7 @@ export function draftToHttp(d: HttpDraft): HttpRequest {
 export function draftToSource(d: SourceDraft): DataSourceRef {
   const id = d.name.trim();
   if (d.kind === "tracker") return trackerToSource(d);
+  if (d.kind === "store") return storeToSource(d);
   if (d.kind === "http") return { id, http: draftToHttp(d), ...(d.sample !== undefined ? { sample: d.sample } : {}) };
   const params = Object.fromEntries(meaningful(d.params).map((r) => [r.name.trim(), coerceParam(r.value)]));
   return { id, ref: d.ref, ...(Object.keys(params).length > 0 ? { params } : {}) };
@@ -342,6 +554,7 @@ export interface DraftCheck {
 /** `taken` = names of the OTHER sources in the widget. */
 export function checkDraft(d: SourceDraft, taken: ReadonlySet<string>): DraftCheck {
   if (d.kind === "tracker") return checkTracker(d, taken);
+  if (d.kind === "store") return checkStore(d, taken);
   const rows: Record<string, string> = {};
   const position: Record<string, number> = {};
   const seen = new Set<string>();

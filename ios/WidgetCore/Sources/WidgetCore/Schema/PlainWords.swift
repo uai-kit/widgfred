@@ -39,7 +39,10 @@ extension Family {
 }
 
 extension ActivityEvent {
-    public var text: String {
+    public var text: String { text(now: Date(), calendar: .current) }
+
+    /// `now` and `calendar` decide whether a count's day reads "today" or "on Dec 18".
+    public func text(now: Date, calendar: Calendar) -> String {
         let size = family.map { " (\($0.sizeName))" } ?? ""
         switch kind {
         case .definitionPublished(let version):
@@ -52,6 +55,20 @@ extension ActivityEvent {
             return "Opened \(screen.humanized)"
         case .checkSet(_, let item, let itemName, let done, _):
             return "\(done ? "Checked off" : "Unchecked") \(itemName ?? item)"
+        case .valueSet(_, let item, let itemName, let kind, let value, let optionLabel, let day, let serverToday):
+            let name = itemName ?? item
+            guard let value else { return "\(name): cleared" }
+            switch kind {
+            case .date:
+                return "\(name): reset to \(ShortDate.text(day: value.text, now: now, calendar: calendar))"
+            case .choice:
+                return "\(name): \(optionLabel ?? value.text)"
+            case .count, nil:
+                guard let day, !day.isEmpty else { return "\(name): \(value.text)" }
+                // The server knows the user's day; the device calendar is only the fallback for older servers.
+                let isToday = serverToday ?? (day == ShortDate.dayString(now, calendar: calendar))
+                return "\(name): \(value.text) \(isToday ? "today" : "on \(ShortDate.text(day: day, now: now, calendar: calendar))")"
+            }
         }
     }
 }
@@ -113,6 +130,7 @@ extension AppPermission {
         case .service(let name): "Gets data from \(name)"
         case .secret(let name): "Uses your saved key \(name)"
         case .checkins: "Saves your check-ins"
+        case .values: "Saves what you log"
         case .push: "Gets updates in the background"
         }
     }
@@ -130,7 +148,31 @@ extension AppDataList {
     }
 }
 
+extension AppDataStore {
+    /// "Water: 1 item, 42 entries since Nov 2".
+    public func text(now: Date = Date(), calendar: Calendar = .current) -> String {
+        var s = "\(id.humanized): \(items) \(items == 1 ? "item" : "items"), \(entries) \(entries == 1 ? "entry" : "entries")"
+        if let since, let day = ShortDate.parse(day: since) {
+            let year = calendar.component(.year, from: now)
+            s += " since \(ShortDate.text(month: day.month, day: day.day, year: day.year == year ? nil : day.year))"
+        }
+        return s
+    }
+}
+
 enum ShortDate {
+    /// A `YYYY-MM-DD` day as "Dec 19" ("Dec 19, 2025" in another year); anything else is shown as written.
+    static func text(day s: String, now: Date, calendar: Calendar) -> String {
+        guard let d = parse(day: s) else { return s }
+        return text(month: d.month, day: d.day, year: d.year == calendar.component(.year, from: now) ? nil : d.year)
+    }
+
+    /// `now` as `YYYY-MM-DD` in `calendar`.
+    static func dayString(_ now: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: now)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 1, c.day ?? 1)
+    }
+
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
     /// "Mar 2" or "Mar 2, 2025".

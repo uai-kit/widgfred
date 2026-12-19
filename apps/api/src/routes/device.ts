@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { appHome, FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
+import { appHome, FAMILIES, STORE_ITEM_ID, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
 import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
@@ -114,6 +114,34 @@ export function deviceRoutes(s: Services) {
     if (typeof definitionId !== "string" || typeof done !== "boolean") throw invalid();
     if (typeof list !== "string" || !TRACKER_ITEM_ID.test(list) || typeof item !== "string" || !TRACKER_ITEM_ID.test(item)) throw invalid();
     return c.json(await s.checks.set(c.get("device"), { definitionId, list, item, done }));
+  });
+
+  // "Change a value": exactly one of `add` (a non-zero integer), `set` (an option id, or an explicit JSON `null` to
+  // clear) and `today: true`. A missing `set` is not a clear, so a body without an operation is rejected.
+  app.post("/values", async (c) => {
+    const invalid = () => new HttpError(
+      400, "invalid_body",
+      'expected { definitionId, store, item, requestId? } with store and item matching /^[A-Za-z0-9_-]{1,64}$/ and exactly one of add (a non-zero integer), set (an option id, or null to clear) and today (true)',
+    );
+    const b: unknown = await c.req.json().catch(() => undefined);
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw invalid();
+    const body = b as Record<string, unknown>;
+    const { definitionId, store, item, add, set, today, requestId } = body;
+    if (typeof definitionId !== "string") throw invalid();
+    if (typeof store !== "string" || !STORE_ITEM_ID.test(store) || typeof item !== "string" || !STORE_ITEM_ID.test(item)) throw invalid();
+    if (requestId !== undefined && (typeof requestId !== "string" || !STORE_ITEM_ID.test(requestId))) throw invalid();
+    const ops = ["add", "set", "today"].filter((k) => Object.hasOwn(body, k) && body[k] !== undefined);
+    if (ops.length !== 1) throw invalid();
+    if (ops[0] === "add" && !(typeof add === "number" && Number.isSafeInteger(add) && add !== 0)) throw invalid();
+    if (ops[0] === "set" && set !== null && !(typeof set === "string" && STORE_ITEM_ID.test(set))) throw invalid();
+    if (ops[0] === "today" && today !== true) throw invalid();
+    return c.json(await s.values.set(c.get("device"), {
+      definitionId, store, item,
+      ...(ops[0] === "add" && { add: add as number }),
+      ...(ops[0] === "set" && { set: set as string | null }),
+      ...(ops[0] === "today" && { today: true as const }),
+      ...(requestId !== undefined && { requestId: requestId as string }),
+    }));
   });
 
   app.get("/snapshots/:definitionId", async (c) => {

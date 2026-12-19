@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   FAMILIES,
   TEMPLATES,
+  validateDefinitionChanges,
   WidgetDefinitionSchema,
   type Family,
   type ValidationIssue,
@@ -121,6 +122,11 @@ export function createDefinitionService(deps: {
       if (definition) {
         const sample = await resolver.resolve({ definition, version: 0, user, data: "sample", screens: {} });
         issues.push(...sample.issues);
+        // The resolver reports some of these too (per family): list each issue once.
+        const seen = new Set(issues.map((i) => JSON.stringify([i.level, i.family, i.screen, i.path, i.message])));
+        for (const issue of validateDefinitionChanges(definition)) {
+          if (!seen.has(JSON.stringify([issue.level, issue.family, issue.screen, issue.path, issue.message]))) issues.push(issue);
+        }
       }
       if (hasErrors(issues) || !definition) {
         throw new HttpError(422, "invalid", "the definition has errors and was not published", issues);
