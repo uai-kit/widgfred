@@ -1,6 +1,6 @@
 // Center column: family tabs, preview controls, the canvas and the issues list.
 import {
-  familySize, REFERENCE_DEVICES, type Appearance, type Family, type OpenAction, type ScreenSnapshot, type Snapshot, type ValidationIssue, type WidgetDefinition,
+  familySize, isAccessoryFamily, REFERENCE_DEVICES, type Appearance, type Family, type OpenAction, type ScreenSnapshot, type Snapshot, type ValidationIssue, type WidgetDefinition,
 } from "@widgfred/schema";
 import { MousePointer, MousePointerClick, Moon, RefreshCw, Sun } from "lucide-react";
 import { definedFamilies } from "../lib/definition.ts";
@@ -8,7 +8,7 @@ import { screenIds, type ScreenStarter } from "../lib/screens.ts";
 import { ScreenPreview, screenSizeOf, WidgetPreview } from "../preview/index.ts";
 import { ErrorBanner, IssueList, Spinner } from "../ui/Common.tsx";
 import { FamilyTabs } from "./FamilyTabs.tsx";
-import { FAMILY_NAMES } from "./nodeSpec.ts";
+import { FAMILY_NAMES, LOCK_SCREEN_HELP } from "./nodeSpec.ts";
 import { ScreenTabs } from "./ScreenTabs.tsx";
 
 export const SMALL_WIDGET_NOTE = "Small widgets open one screen for the whole widget";
@@ -176,6 +176,7 @@ export function PreviewPane(p: Props) {
           })}
         </div>
       </div>
+      {!screen && shown.some(isAccessoryFamily) && <div className="help lock-help" role="note">{LOCK_SCREEN_HELP}</div>}
       <div className="disclaimer">Approximation — the device is the source of truth.</div>
 
       <div className="issues-panel">

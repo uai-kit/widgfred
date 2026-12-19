@@ -1,5 +1,5 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
-import { FAMILIES, isHttpSource, isStoreSource, isTrackerSource } from "@widgfred/schema";
+import { FAMILIES, isAccessoryFamily, isHttpSource, isStoreSource, isTrackerSource } from "@widgfred/schema";
 import { FilePlus2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
@@ -192,7 +192,7 @@ function TemplatePreview({ def }: { def: WidgetDefinition }) {
       .preview(def, "sample")
       .then((r) => {
         if (!live) return;
-        const s = r.snapshots.systemSmall ?? r.snapshots.systemMedium ?? r.snapshots.systemLarge;
+        const s = FAMILIES.map((f) => r.snapshots[f]).find(Boolean); // Home Screen sizes come first in FAMILIES
         if (s) setSnap(s);
         else setFailed(true);
       })
@@ -201,6 +201,6 @@ function TemplatePreview({ def }: { def: WidgetDefinition }) {
       live = false;
     };
   }, [def]);
-  if (snap) return <WidgetPreview snapshot={snap} deviceId="iphone-6.1" appearance="light" zoom={snap.family === "systemSmall" ? 0.9 : 0.5} />;
+  if (snap) return <WidgetPreview snapshot={snap} deviceId="iphone-6.1" appearance="light" zoom={snap.family === "systemSmall" ? 0.9 : isAccessoryFamily(snap.family) ? 1 : 0.5} />;
   return failed ? <span className="muted small">No preview</span> : <Spinner />;
 }
