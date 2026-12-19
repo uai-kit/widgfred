@@ -192,10 +192,11 @@ permission and stores in Data ("Water: 1 item, 42 entries since Nov 2"). A new S
 Widget intents (`ChangeValueIntent`, `CheckTodayIntent`) and mini-app screens don't call the API directly: they hand the tap to
 `TapSender` (WidgetCore `Taps/`), which appends it to the tap queue in the App Group (`widgfred-taps/`, a file lock lets the app
 and the extension write at once) with a `requestId` and the tap's `day` in the snapshot's `timeZone`, then sends the
-definition's queued taps oldest first. No connection, a timeout or a 5xx keeps the tap queued; a 4xx drops it and shows the
-error; a revoked credential wipes local data. The queue is flushed on every widget timeline reload, on each tap, when a
+definition's queued taps oldest first. No connection, a timeout, a 5xx, 408 or 429 keeps the tap queued; any other 4xx drops it
+(and its Undo) and shows the error; a revoked credential wipes local data. A tap the phone can't even write to the queue
+file fails at once ("Couldn't save. Try again."); a queue file it can't read is moved aside as `taps.unreadable-*.json`. The queue is flushed on every widget timeline reload, on each tap, when a
 screen loads, and when the app becomes active. Taps older than 23 h or from before yesterday are dropped and counted as
-"couldn't be saved".
+"couldn't be saved", as is a queued undo the server later refuses (409).
 
 While taps wait, `TapDisplay` picks what to show (widgets and screens alike): with exactly one queued tap, its `variant` in
 the snapshot and the snapshot's `day` equal to the tap's, the variant root (the server resolved "after this tap") and a
@@ -204,8 +205,9 @@ the snapshot and the snapshot's `day` equal to the tap's, the variant root (the 
 Undo: after a tap every widget of the definition shows an "Undo" button for 60 s, a `Button(intent: UndoTapIntent(...))` for the
 latest tap (`lastTap` in the queue file; the timeline adds an entry at +60 s without it). A tap not sent yet is taken out of
 the queue; one the server has goes through `POST /v1/device/undo` (queued when offline). Screens show a bar for 5 s ("Saved" or
-"Saved on this phone. It will sync when you're back online") with Undo. The app page shows "N changes waiting to sync" and
-"N couldn't be saved" with "Try now"; Activity words undone entries ("Glasses: 2 today (undone)").
+"Saved on this phone. It will sync when you're back online") with Undo; VoiceOver announces it and keeps it 15 s. The
+widget's Undo sits top-left (tap buttons usually sit on the bottom row). The app page shows "N changes waiting to sync"
+with "Try now" and "N couldn't be saved" with "OK"; Diagnostics shows both totals and "Send now"; Activity words undone entries ("Glasses: 2 today (undone)").
 
 ### Known limitation: `fullBleed`
 

@@ -61,6 +61,8 @@ public enum TapWording {
     public static let savedOffline = "Saved on this phone. It will sync when you're back online"
     public static let undoChangedSince = "Can't undo, it changed since"
     public static let undoTooLate = "Too late to undo"
+    /// The tap couldn't even be saved on this phone (the queue file can't be written).
+    public static let couldntSaveHere = "Couldn't save. Try again."
     /// How long the mini-app bar stays.
     public static let barDuration: TimeInterval = 5
 }

@@ -30,12 +30,14 @@ struct HomeEntryView: View {
                 .environment(\.changeStrategy, .widget(definitionId: snapshot.definitionId))
                 .redacted(reason: entry.isPlaceholder ? .placeholder : [])
                 .overlay(alignment: .bottomTrailing) {
-                    if entry.isStale, let asOf = entry.asOf { StaleChip(asOf: asOf) }
+                    // The Undo window is right after a tap, so the data is fresh; one chip at a time on the edges.
+                    if entry.isStale, entry.undo == nil, let asOf = entry.asOf { StaleChip(asOf: asOf) }
                 }
                 .overlay(alignment: .topTrailing) {
                     if let text = entry.mark.text { PendingChip(text: text) }
                 }
-                .overlay(alignment: .bottomLeading) {
+                // Top, not bottom: tap buttons (+, −, check marks) usually sit on the bottom row.
+                .overlay(alignment: .topLeading) {
                     if let undo = entry.undo, !entry.isPlaceholder { UndoButton(undo: undo) }
                 }
         case .unpaired:
@@ -72,7 +74,8 @@ private struct PendingChip: View {
 
     var body: some View {
         Label(text, systemImage: "icloud.slash")
-            .font(.system(size: 9, weight: .semibold))
+            .font(.caption2.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

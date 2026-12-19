@@ -8,6 +8,7 @@ import { SnapshotSchema, VARIANT_LIMITS, type WidgetDefinition } from "@widgfred
 import { DEMO_USER, openDb } from "../src/db.ts";
 import { loadConfig } from "../src/config.ts";
 import { createServices } from "../src/services/index.ts";
+import { MARKER_LIMIT } from "../src/services/undo.ts";
 import type { Clock } from "../src/types.ts";
 import { events, makeHarness, pairDevice, publish, type Harness } from "./helpers.ts";
 
@@ -440,6 +441,15 @@ describe("S3 undo", () => {
       clock.set(T0 + 25 * 3_600_000);
       expect(h.db.getRequest("demo-user", id, "ghost", nowIso(clock))).toBeUndefined();
       expect((await undo(h, device.token, id, "ghost")).status).toBe(404);
+    });
+
+    it("keeps at most MARKER_LIMIT markers per user and definition; beyond that an unknown undo is a plain 404", async () => {
+      const { h, clock, id, device } = await valuesHarness();
+      for (let i = 0; i < MARKER_LIMIT + 5; i++) {
+        expect((await undo(h, device.token, id, `ghost${i}`)).status).toBe(404);
+      }
+      expect(h.db.countStoreRequests("demo-user", id)).toBe(MARKER_LIMIT);
+      expect(h.db.getRequest("demo-user", id, `ghost${MARKER_LIMIT}`, nowIso(clock))).toBeUndefined();
     });
 
     it("undo, then a value tap with that id: 200 with the item's current state and nothing changes", async () => {

@@ -208,7 +208,8 @@ public struct TapSender: Sendable {
             variant: variant.flatMap { $0.isEmpty ? nil : $0 }, createdAt: now
         )
         queue.expire(now: now)
-        queue.append(tap)
+        // Not saved on this phone: say so now rather than report it as sent later.
+        guard queue.append(tap) else { return .failed(TapWording.couldntSaveHere) }
         let report = await drain(definitionId: definitionId, now: now, own: tap.id)
         if report.revoked || report.notPaired { return .notPaired }
         if let message = report.droppedMessages[tap.id] { return .failed(message) }
@@ -242,7 +243,8 @@ public struct TapSender: Sendable {
                     report.revoked = true
                     return report
                 case .drop(let message):
-                    queue.finish(claimed, as: .dropped(counted: claimed.id != own && claimed.kind != .undo))
+                    // Counted unless the person who tapped sees the message now (a refused undo too: it was promised).
+                    queue.finish(claimed, as: .dropped(counted: claimed.id != own))
                     report.droppedMessages[claimed.id] = message
                 }
             }

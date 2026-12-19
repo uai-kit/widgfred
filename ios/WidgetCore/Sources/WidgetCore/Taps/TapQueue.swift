@@ -235,13 +235,15 @@ public struct TapQueue: Sendable {
     // MARK: Writing
 
     /// Adds a tap behind everything already queued. A change or check also becomes the definition's `lastTap`.
-    public func append(_ tap: QueuedTap) {
-        locked { s in
+    /// Returns false when the queue file couldn't be written (the tap is not saved on this phone).
+    @discardableResult
+    public func append(_ tap: QueuedTap) -> Bool {
+        lockedSaving { s in
             s.entries.append(tap)
             if tap.kind != .undo {
                 s.lastTaps[tap.definitionId] = LastTap(definitionId: tap.definitionId, requestId: tap.requestId, at: tap.createdAt)
             }
-        }
+        }.saved
     }
 
     /// Takes the oldest entry of the definition for sending: marks it `sendingSince` and `attempted`. Nil when nothing is
@@ -268,7 +270,10 @@ public struct TapQueue: Sendable {
                 if Self.sameClaim(s.entries[i].sendingSince, claimed.sendingSince) { s.entries[i].sendingSince = nil }
             case .dropped(let counted):
                 let dropped = s.entries.remove(at: i)
-                if dropped.kind != .undo {
+                Self.forgetUndo(of: dropped, in: &s)
+                if dropped.kind == .undo {
+                    if counted { s.dropped[dropped.definitionId, default: 0] += 1 }
+                } else {
                     // The undo behind a dropped tap has nothing to undo.
                     s.entries.removeAll { $0.kind == .undo && $0.requestId == dropped.requestId && $0.definitionId == dropped.definitionId }
                     if counted { s.dropped[dropped.definitionId, default: 0] += 1 }
@@ -290,7 +295,10 @@ public struct TapQueue: Sendable {
                 ids.contains(e.id)
                     || (e.kind == .undo && lostTaps.contains { $0.requestId == e.requestId && $0.definitionId == e.definitionId })
             }
-            for tap in lostTaps { s.dropped[tap.definitionId, default: 0] += 1 }
+            for tap in lostTaps {
+                s.dropped[tap.definitionId, default: 0] += 1
+                Self.forgetUndo(of: tap, in: &s)
+            }
             return expired
         }
     }
@@ -339,6 +347,12 @@ public struct TapQueue: Sendable {
 
     // MARK: File
 
+    /// A tap that never reaches the server (refused or expired) has nothing to undo: its Undo button goes away.
+    private static func forgetUndo(of tap: QueuedTap, in s: inout TapState) {
+        guard tap.kind != .undo, s.lastTaps[tap.definitionId]?.requestId == tap.requestId else { return }
+        s.lastTaps[tap.definitionId] = nil
+    }
+
     private static func sameClaim(_ a: Date?, _ b: Date?) -> Bool {
         guard let a, let b else { return a == nil && b == nil }
         return abs(a.timeIntervalSince(b)) < 0.001
@@ -352,20 +366,37 @@ public struct TapQueue: Sendable {
         return (try? Self.decoder.decode(TapState.self, from: data)) ?? TapState()
     }
 
-    /// Runs `body` on the current state under an exclusive file lock and saves the result when it changed. Best effort:
-    /// if the lock file can't be opened the change still goes through (a missing App Group is the only reason).
-    private func locked<T>(_ body: (inout TapState) -> T) -> T {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    private func locked<T>(_ body: (inout TapState) -> T) -> T { lockedSaving(body).value }
+
+    /// Runs `body` on the current state under an exclusive file lock and saves the result when it changed. `saved` is false
+    /// when a change couldn't be written. Best effort on the lock only: if the lock file can't be opened the change still
+    /// goes through (a missing App Group is the only reason). A queue file this build can't read is moved aside
+    /// (`taps.unreadable-<time>.json`) before it is replaced, so its taps are not silently overwritten.
+    private func lockedSaving<T>(_ body: (inout TapState) -> T) -> (value: T, saved: Bool) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let fd = open(lockURL.path, O_CREAT | O_RDWR, 0o644)
         if fd >= 0 { flock(fd, LOCK_EX) }
         defer { if fd >= 0 { flock(fd, LOCK_UN); close(fd) } }
-        var state = readState()
+        var state = TapState()
+        if let data = try? Data(contentsOf: stateURL) {
+            if let decoded = try? Self.decoder.decode(TapState.self, from: data) {
+                state = decoded
+            } else {
+                let aside = directory.appendingPathComponent("taps.unreadable-\(Int(Date().timeIntervalSince1970)).json")
+                try? fm.moveItem(at: stateURL, to: aside)
+            }
+        }
         let before = state
         let result = body(&state)
-        if state != before, let data = try? Self.encoder.encode(state) {
-            try? data.write(to: stateURL, options: .atomic)
+        guard state != before else { return (result, true) }
+        guard let data = try? Self.encoder.encode(state) else { return (result, false) }
+        do {
+            try data.write(to: stateURL, options: .atomic)
+            return (result, true)
+        } catch {
+            return (result, false)
         }
-        return result
     }
 
     private static var encoder: JSONEncoder {

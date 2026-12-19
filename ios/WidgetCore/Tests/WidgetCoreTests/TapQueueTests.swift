@@ -32,6 +32,52 @@ final class TapQueueTests: XCTestCase {
         XCTAssertEqual(b.pendingDefinitionIds(), ["wd_1", "wd_2"])
     }
 
+    // MARK: Review fixes (round 1)
+
+    func testADroppedTapLosesItsUndo() {
+        let q = makeQueue()
+        q.append(tap("t1"))
+        let claimed = q.claim(definitionId: "wd_1", now: now)!
+        q.finish(claimed, as: .dropped(counted: false))
+        XCTAssertNil(q.lastTap(definitionId: "wd_1", now: now), "the server refused it: nothing to undo")
+    }
+
+    func testAnExpiredTapLosesItsUndo() {
+        let q = makeQueue()
+        q.append(tap("t1", day: "2026-12-17", createdAt: now))
+        q.expire(now: now)
+        XCTAssertNil(q.lastTap(definitionId: "wd_1", now: now))
+    }
+
+    func testADroppedOlderTapKeepsTheUndoOfANewerOne() {
+        let q = makeQueue()
+        q.append(tap("t1"))
+        q.append(tap("t2"))
+        let claimed = q.claim(definitionId: "wd_1", now: now)!
+        q.finish(claimed, as: .dropped(counted: true))
+        XCTAssertEqual(q.lastTap(definitionId: "wd_1", now: now)?.requestId, "t2")
+    }
+
+    func testAnUnreadableQueueFileIsKeptAsideNotOverwritten() throws {
+        let q = makeQueue()
+        try FileManager.default.createDirectory(at: q.directory, withIntermediateDirectories: true)
+        let file = q.directory.appendingPathComponent("taps.json")
+        try Data("{ not json".utf8).write(to: file)
+        XCTAssertTrue(q.append(tap("t1")))
+        XCTAssertEqual(q.entries().map(\.requestId), ["t1"])
+        let aside = try FileManager.default.contentsOfDirectory(atPath: q.directory.path).filter { $0.hasPrefix("taps.unreadable-") }
+        XCTAssertEqual(aside.count, 1, "the unreadable file is kept for Diagnostics, not lost")
+    }
+
+    func testAppendReportsAFailedWrite() throws {
+        // The queue directory is a file, so nothing can be written there.
+        let blocker = FileManager.default.temporaryDirectory.appendingPathComponent("widgfred-taps-blocked-\(UUID().uuidString)")
+        try Data().write(to: blocker)
+        let q = TapQueue(directory: blocker)
+        XCTAssertFalse(q.append(tap("t1")))
+        XCTAssertTrue(q.entries().isEmpty)
+    }
+
     func testConcurrentWritersLoseNothing() {
         let dir = makeQueue().directory
         let created = now

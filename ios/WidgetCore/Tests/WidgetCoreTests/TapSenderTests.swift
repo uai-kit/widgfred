@@ -228,6 +228,23 @@ final class TapSenderTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(r.queue.entries().isEmpty)
     }
 
+    func testATapThatCanNotBeSavedOnThePhoneFailsAndSendsNothing() async throws {
+        TapStub.install { _ in self.okValue() }
+        let r = rig()
+        let blocker = FileManager.default.temporaryDirectory.appendingPathComponent("widgfred-taps-blocked-\(UUID().uuidString)")
+        try Data().write(to: blocker)
+        let sender = TapSender(
+            queue: TapQueue(directory: blocker), cache: r.cache,
+            client: { APIClient(baseURL: URL(string: "http://localhost:8787")!, token: "tok", session: .shared) },
+            onRevoked: {}
+        )
+        let outcome = await sender.change(
+            definitionId: "wd_1", store: "water", item: "glasses", operation: .add(1), variant: nil, now: now
+        )
+        XCTAssertEqual(outcome, .failed(TapWording.couldntSaveHere))
+        XCTAssertTrue(TapStub.seen.isEmpty, "never reported as sent")
+    }
+
     func testNotPairedSendsAndQueuesNothing() async {
         TapStub.install { _ in self.okValue() }
         let r = rig(paired: false)
@@ -434,6 +451,21 @@ final class TapSenderTests: XCTestCase, @unchecked Sendable {
         let report = await r.sender.flush(now: now.addingTimeInterval(20))
         XCTAssertEqual(report.sent, 1)
         XCTAssertEqual(TapStub.paths, ["/v1/device/undo"])
+    }
+
+    func testAQueuedUndoRefusedLaterCountsAsCouldntSave() async throws {
+        TapStub.install { _ in self.okValue() }
+        let r = rig()
+        _ = await add(r)
+        let requestId = try XCTUnwrap(r.queue.lastTap(definitionId: "wd_1", now: now)?.requestId)
+        TapStub.install { _ in .fail(.notConnectedToInternet) }
+        _ = await r.sender.undoLastTap(definitionId: "wd_1", requestId: requestId, now: now.addingTimeInterval(4))
+
+        TapStub.install { _ in .status(409, #"{"error":"changed_since"}"#) }
+        let report = await r.sender.flush(now: now.addingTimeInterval(20))
+        XCTAssertEqual(report.dropped, 1)
+        XCTAssertTrue(r.queue.entries().isEmpty)
+        XCTAssertEqual(r.queue.counts(definitionId: "wd_1").couldntSave, 1, "the user was told it would undo later: say it didn't")
     }
 
     func testUndoConflictsAreShownInPlainWords() async throws {

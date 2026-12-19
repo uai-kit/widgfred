@@ -12,6 +12,11 @@ import { createCatchUp } from "./taps.ts";
 
 /** How long after a request it can be undone. */
 export const UNDO_WINDOW_MS = 15 * 60_000;
+/**
+ * Markers kept per (user, definition) within 24 h. A phone only undoes taps it made, so real use stays far below this;
+ * the cap keeps a misbehaving client from growing `store_requests` without bound. Beyond it an unknown undo is a plain 404.
+ */
+export const MARKER_LIMIT = 100;
 
 export interface UndoRequest {
   definitionId: string;
@@ -66,7 +71,9 @@ export function createUndoService(deps: {
         const row = db.getRequest(user.id, definitionId, req.requestId, at);
         if (!row) {
           // The tap may still be on its way: remember that it was undone, so it changes nothing when it arrives.
-          db.putRequest(user.id, definitionId, req.requestId, { kind: "marker", store: "", item: "", undoneAt: at }, at);
+          if (db.countMarkers(user.id, definitionId, at) < MARKER_LIMIT) {
+            db.putRequest(user.id, definitionId, req.requestId, { kind: "marker", store: "", item: "", undoneAt: at }, at);
+          }
           throw notFound("request");
         }
         if (row.kind === "marker") throw notFound("request");

@@ -61,9 +61,14 @@ final class AppPageModel {
             app.handleRevoked()
             return
         }
-        TapQueue.shared.acknowledgeCouldntSave(definitionId: definition.id)
         WidgetCenter.shared.reloadAllTimelines()
         await load(app: app)
+    }
+
+    /// "OK" next to "N couldn't be saved": the user has seen it.
+    func dismissCouldntSave() {
+        TapQueue.shared.acknowledgeCouldntSave(definitionId: definition.id)
+        pending = TapQueue.shared.counts(definitionId: definition.id)
     }
 
     func showAll(app: AppModel) async {
@@ -171,10 +176,17 @@ struct AppPageView: View {
                 Label(text, systemImage: "icloud.slash").font(.callout)
             }
             if let text = model.pending.couldntSaveText {
-                Label(text, systemImage: "exclamationmark.triangle").font(.callout)
+                HStack {
+                    Label(text, systemImage: "exclamationmark.triangle").font(.callout)
+                    Spacer()
+                    Button("OK") { model.dismissCouldntSave() }
+                        .accessibilityLabel("Dismiss: \(text)")
+                }
             }
-            Button("Try now") { Task { await model.syncNow(app: app) } }
-                .disabled(model.isSyncing)
+            if model.pending.waiting > 0 {
+                Button("Try now") { Task { await model.syncNow(app: app) } }
+                    .disabled(model.isSyncing)
+            }
         }
     }
 

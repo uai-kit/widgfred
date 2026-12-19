@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetCore
 import WidgetKit
 
@@ -89,7 +90,10 @@ final class ScreenModel {
             return false
         }
         if !refreshing { state = .loading }
-        await TapSender.shared.flush(definitionId: route.definitionId)
+        if await TapSender.shared.flush(definitionId: route.definitionId).revoked {
+            app.handleRevoked()
+            return false
+        }
         defer { refreshDisplay() }
         do {
             let screen = try await client.screen(definitionId: route.definitionId, screen: route.screen, params: route.params)
@@ -183,8 +187,9 @@ final class ScreenModel {
                 await load(route: route, app: app)
             }
         } else {
+            // Offline: show the tap's result from the queue now, and don't wait on the network again (the next tap,
+            // screen load or app activation sends the queue).
             refreshDisplay()
-            await load(route: route, app: app, refreshing: true)
         }
     }
 
@@ -209,11 +214,17 @@ final class ScreenModel {
         await load(route: route, app: app, refreshing: true)
     }
 
+    /// Shows the bar for 5 s, announced to VoiceOver; with VoiceOver on it stays 15 s so Undo can be reached.
     private func showBar(_ text: String, requestId: String?) {
         let bar = TapBar(text: text, requestId: requestId)
         self.bar = bar
+        let voiceOver = UIAccessibility.isVoiceOverRunning
+        if voiceOver {
+            UIAccessibility.post(notification: .announcement, argument: requestId == nil ? text : "\(text). Undo is available.")
+        }
+        let duration = voiceOver ? 15 : TapWording.barDuration
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(TapWording.barDuration))
+            try? await Task.sleep(for: .seconds(duration))
             if self?.bar?.id == bar.id { self?.bar = nil }
         }
     }

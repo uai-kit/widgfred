@@ -399,6 +399,14 @@ export function openDb(path: string) {
         userId, definitionId, requestId, r.store, r.item, at, r.kind, r.before ?? null, r.after ?? null, r.day ?? null, r.undoneAt ?? null,
       );
     },
+    /** Marker rows of a (user, definition) younger than 24 h. */
+    countMarkers(userId: string, definitionId: string, nowIso: string): number {
+      const cutoff = new Date(Date.parse(nowIso) - STORE_REQUEST_TTL_MS).toISOString();
+      return Number(get(
+        "SELECT COUNT(*) AS n FROM store_requests WHERE user_id = ? AND definition_id = ? AND kind = 'marker' AND created_at > ?",
+        userId, definitionId, cutoff,
+      )?.n ?? 0);
+    },
     /** Records that the request was undone, so a second undo is a no-op. */
     markRequestUndone(userId: string, definitionId: string, requestId: string, at: string): void {
       run(
