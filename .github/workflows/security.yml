@@ -1,0 +1,76 @@
+name: security
+
+# Checks that keep vulnerable dependencies, leaked secrets and unsafe workflow
+# patterns out of a pull request. They complement review, they don't replace it.
+#
+# Runs on `pull_request` (never `pull_request_target`): a fork's code gets a
+# read-only token and no secrets.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # New advisories land without any change here.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The event too, so a push to main never cancels the weekly scan, or the reverse.
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Known vulnerabilities (high and critical) in what the apps ship.
+  npm-audit:
+    name: npm-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high --omit=dev
+
+  # Secrets anywhere in the history (.gitleaks.toml allows the tests' fake values).
+  # The gitleaks binary is pinned and checked against its published checksum;
+  # gitleaks-action is not used (it needs a paid license on organization repos).
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          curl -fsSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          rm gitleaks.tar.gz
+      - name: Scan the history
+        run: ./gitleaks git --no-banner --redact .
+
+  # Workflow mistakes that let a pull request take over CI: script injection,
+  # excessive token permissions, unpinned actions, dangerous triggers.
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A new zizmor release can add audits; bump it on purpose, not by surprise.
+      - run: pipx run zizmor==1.33.1 --offline .github/workflows

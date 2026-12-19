@@ -22,6 +22,9 @@
     "schema:export": "npm run export --workspace @widgfred/schema",
     "demo:booking": "npm run demo:booking --workspace @widgfred/api"
   },
+  "overrides": {
+    "dompurify": "^3.5.1"
+  },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
