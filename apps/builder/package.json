@@ -2,6 +2,7 @@
   "name": "@widgfred/builder",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Web builder: templates, tree + property editor, JSON view, per-family preview, publish, devices.",
   "scripts": {
