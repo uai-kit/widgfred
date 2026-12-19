@@ -433,7 +433,8 @@ id of the same kind answers the item's state on the recorded day and changes not
   An undo whose item a republish removed is `409 changed_since` too.
 - Works up to 15 minutes after the request, then `409 too_late`. Undoing twice, or undoing a request that changed nothing, is a
   no-op `200`.
-- An unknown or expired `requestId` is `404 not_found` and leaves a marker for 24 h: the same undo again is `404`, and a value or
+- An unknown or expired `requestId` is `404 not_found` and leaves a marker for 24 h (at most 100 live markers per user and
+  definition; beyond that no marker is left): the same undo again is `404`, and a value or
   check tap that arrives later with that id answers `200` with its item's current state and changes nothing (the tap was undone
   before it arrived).
 - The `200` body has the shape of the original endpoint, on the request's recorded day: `{ value, day }` or `{ done, day }`.

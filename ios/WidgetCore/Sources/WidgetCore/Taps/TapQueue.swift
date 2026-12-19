@@ -148,6 +148,8 @@ public enum UndoPlan: Equatable, Sendable {
     case behindClaim
     /// The tap isn't in the queue (it was sent): a server undo was appended.
     case send
+    /// The queue file couldn't be written: nothing changed, the tap stands.
+    case notSaved
 }
 
 struct TapState: Codable, Equatable {
@@ -283,7 +285,7 @@ public struct TapQueue: Sendable {
     }
 
     /// Drops what has expired (see `QueuedTap.isExpired`), except entries a sender is working on. Dropped taps count as
-    /// "couldn't be saved", an expired undo doesn't. Returns the dropped entries.
+    /// "couldn't be saved", and so does an expired undo whose tap isn't dropped with it. Returns the dropped entries.
     @discardableResult
     public func expire(now: Date = Date()) -> [QueuedTap] {
         locked { s in
@@ -291,6 +293,10 @@ public struct TapQueue: Sendable {
             guard !expired.isEmpty else { return [] }
             let ids = Set(expired.map(\.id))
             let lostTaps = expired.filter { $0.kind != .undo }
+            // An undo the user was promised that never got through (its tap isn't lost with it).
+            let lostUndos = expired.filter { u in
+                u.kind == .undo && !lostTaps.contains { $0.requestId == u.requestId && $0.definitionId == u.definitionId }
+            }
             s.entries.removeAll { e in
                 ids.contains(e.id)
                     || (e.kind == .undo && lostTaps.contains { $0.requestId == e.requestId && $0.definitionId == e.definitionId })
@@ -299,6 +305,7 @@ public struct TapQueue: Sendable {
                 s.dropped[tap.definitionId, default: 0] += 1
                 Self.forgetUndo(of: tap, in: &s)
             }
+            for undo in lostUndos { s.dropped[undo.definitionId, default: 0] += 1 }
             return expired
         }
     }
@@ -306,7 +313,7 @@ public struct TapQueue: Sendable {
     /// Undo of the tap `requestId`, decided under the lock so it can't race a sender. `day` and `timeZone` only matter when
     /// the tap is no longer queued (the undo entry then takes them). Clears the definition's `lastTap`: there is no undo chain.
     public func planUndo(definitionId: String, requestId: String, now: Date = Date(), day: String?, timeZone: String?) -> UndoPlan {
-        locked { s in
+        let (plan, saved) = lockedSaving { (s: inout TapState) -> UndoPlan in
             if s.lastTaps[definitionId]?.requestId == requestId { s.lastTaps[definitionId] = nil }
             func undoEntry(of tap: QueuedTap?, attempted: Bool) -> QueuedTap {
                 QueuedTap(
@@ -333,6 +340,7 @@ public struct TapQueue: Sendable {
             s.entries[i] = undoEntry(of: tap, attempted: true)
             return .replaced
         }
+        return saved ? plan : .notSaved
     }
 
     /// The user has seen the "couldn't be saved" count.
@@ -383,7 +391,7 @@ public struct TapQueue: Sendable {
             if let decoded = try? Self.decoder.decode(TapState.self, from: data) {
                 state = decoded
             } else {
-                let aside = directory.appendingPathComponent("taps.unreadable-\(Int(Date().timeIntervalSince1970)).json")
+                let aside = directory.appendingPathComponent("taps.unreadable-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json")
                 try? fm.moveItem(at: stateURL, to: aside)
             }
         }

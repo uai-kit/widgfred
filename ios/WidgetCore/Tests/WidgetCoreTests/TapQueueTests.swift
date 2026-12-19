@@ -78,6 +78,26 @@ final class TapQueueTests: XCTestCase {
         XCTAssertTrue(q.entries().isEmpty)
     }
 
+    func testAnUndoThatCanNotBeSavedSaysSo() throws {
+        let q = makeQueue()
+        q.append(tap("t1"))
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: q.directory.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: q.directory.path) }
+        XCTAssertEqual(q.planUndo(definitionId: "wd_1", requestId: "t1", now: now, day: nil, timeZone: nil), .notSaved)
+        XCTAssertEqual(q.entries().map(\.requestId), ["t1"], "still queued: it will be sent")
+    }
+
+    func testAnExpiredQueuedUndoCountsAsCouldntSave() {
+        let q = makeQueue()
+        q.append(tap("t1", day: "2026-12-19", createdAt: now, attempted: true))
+        _ = q.planUndo(definitionId: "wd_1", requestId: "t1", now: now, day: nil, timeZone: nil)
+        XCTAssertEqual(q.entries().map(\.kind), [.undo])
+        q.expire(now: now.addingTimeInterval(TapQueue.maxAge + 60))
+        XCTAssertTrue(q.entries().isEmpty)
+        XCTAssertEqual(q.counts(definitionId: "wd_1").couldntSave, 1)
+    }
+
     func testConcurrentWritersLoseNothing() {
         let dir = makeQueue().directory
         let created = now
@@ -238,7 +258,7 @@ final class TapQueueTests: XCTestCase {
         q2.append(tap("t2", createdAt: old))
         q2.expire(now: now)
         XCTAssertTrue(q2.entries().isEmpty)
-        XCTAssertEqual(q2.counts(definitionId: "wd_1").couldntSave, 1, "an undo that expires is not a lost tap")
+        XCTAssertEqual(q2.counts(definitionId: "wd_1").couldntSave, 2, "t2 was lost, and so was the undo of t1 (review round 2)")
     }
 
     // MARK: Undo planning

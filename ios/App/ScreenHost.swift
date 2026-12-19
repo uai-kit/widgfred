@@ -206,7 +206,12 @@ final class ScreenModel {
         case .failed(let message):
             alertMessage = message
             return
-        case .undone, .queued, .nothingToUndo:
+        case .queued:
+            // Offline: the queue already shows the undone state; don't wait on the network again.
+            WidgetCenter.shared.reloadAllTimelines()
+            refreshDisplay()
+            return
+        case .undone, .nothingToUndo:
             break
         }
         WidgetCenter.shared.reloadAllTimelines()

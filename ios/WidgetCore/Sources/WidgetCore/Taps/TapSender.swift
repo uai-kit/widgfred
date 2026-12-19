@@ -154,6 +154,8 @@ public struct TapSender: Sendable {
         switch queue.planUndo(definitionId: definitionId, requestId: requestId, now: now, day: day, timeZone: zone) {
         case .removed:
             return .undone
+        case .notSaved:
+            return .failed(TapWording.couldntSaveHere)
         case .replaced, .behindClaim, .send:
             let own = "\(TapKind.undo.rawValue):\(requestId)"
             let report = await drain(definitionId: definitionId, now: now, own: own)
@@ -170,7 +172,7 @@ public struct TapSender: Sendable {
     @discardableResult
     public func flush(definitionId: String? = nil, now: Date = Date()) async -> FlushReport {
         var report = FlushReport()
-        report.expired = queue.expire(now: now).filter { $0.kind != .undo }.count
+        report.expired = queue.expire(now: now).count
         let definitions = definitionId.map { [$0] } ?? queue.pendingDefinitionIds()
         for id in definitions {
             let drained = await drain(definitionId: id, now: now, own: nil)
