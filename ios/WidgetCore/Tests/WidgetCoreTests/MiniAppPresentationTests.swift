@@ -4,6 +4,59 @@ import XCTest
 final class MiniAppPresentationTests: XCTestCase {
     typealias P = MiniAppPresentation<String>
 
+    // MARK: launch gate (no hub flash before a mini app)
+
+    func testAColdLaunchShowsNeitherHubNorMiniAppUntilItSettles() {
+        var p = P()
+        XCTAssertTrue(p.isLaunching)
+        let launch = p.becameActive()
+        XCTAssertTrue(p.isLaunching)
+        p.launchSettled(launch)
+        XCTAssertFalse(p.isLaunching)
+        XCTAssertNil(p.miniApp)
+    }
+
+    func testAWidgetLinkDuringLaunchGoesStraightToTheMiniApp() {
+        var p = P()
+        let launch = p.becameActive()
+        p.openFromWidget("habits")
+        XCTAssertFalse(p.isLaunching)
+        XCTAssertEqual(p.miniApp, "habits")
+        p.launchSettled(launch)
+        XCTAssertEqual(p.miniApp, "habits")
+    }
+
+    func testGoingToTheBackgroundStartsANewLaunch() {
+        var p = P()
+        p.launchSettled(p.becameActive())
+        p.openFromWidget("habits")
+        p.enteredBackground()
+        XCTAssertTrue(p.isLaunching)
+        XCTAssertNil(p.miniApp)
+    }
+
+    func testAStaleSettleFromAnEarlierLaunchIsIgnored() {
+        var p = P()
+        let first = p.becameActive()
+        p.enteredBackground()
+        _ = p.becameActive()
+        p.launchSettled(first)
+        XCTAssertTrue(p.isLaunching)
+    }
+
+    func testBecomingActiveAgainWithoutLeavingKeepsTheCurrentLaunch() {
+        var p = P()
+        p.launchSettled(p.becameActive())
+        p.openFromWidget("habits")
+        // e.g. after Control Center (inactive → active): no new launch.
+        let again = p.becameActive()
+        p.launchSettled(again)
+        XCTAssertFalse(p.isLaunching)
+        XCTAssertEqual(p.miniApp, "habits")
+    }
+
+    // MARK: presentation
+
     func testWidgetTapMakesTheMiniAppTheWholeAppWithoutClose() {
         var p = P()
         p.openFromWidget("habits")
@@ -24,6 +77,9 @@ final class MiniAppPresentationTests: XCTestCase {
         var p = P()
         p.openFromWidget("habits")
         p.enteredBackground()
+        XCTAssertNil(p.miniApp)
+        p.launchSettled(p.becameActive())
+        XCTAssertFalse(p.isLaunching)
         XCTAssertNil(p.miniApp)
         // ...and the next widget tap opens it again.
         p.openFromWidget("habits")
