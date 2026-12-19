@@ -3,6 +3,7 @@
   "id": "tpl_weather",
   "name": "Weather",
   "description": "Current conditions and a 3-day outlook for Madrid from Open-Meteo, with the 7-day forecast one tap away.",
+  "app": { "icon": "cloud", "color": "#32ADE6", "home": "forecast" },
   "dataSources": [
     {
       "id": "weather",

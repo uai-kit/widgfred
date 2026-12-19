@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
+import { appHome, FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
 import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
@@ -66,15 +66,34 @@ export function deviceRoutes(s: Services) {
 
   app.get("/definitions", (c) =>
     c.json(
-      s.db.listPublished(c.get("device").userId).map(({ definitionId, version, content }) => ({
-        id: definitionId,
-        name: content.name,
-        ...(content.description !== undefined && { description: content.description }),
-        version,
-        families: FAMILIES.filter((f) => content.families[f]),
-      })),
+      s.db.listPublished(c.get("device").userId).map(({ definitionId, version, content }) => {
+        const home = appHome(content);
+        const publishedAt = s.db.publishedAt(definitionId, version);
+        return {
+          id: definitionId,
+          name: content.name,
+          ...(content.description !== undefined && { description: content.description }),
+          ...(content.app !== undefined && { app: content.app }),
+          version,
+          ...(publishedAt !== undefined && { publishedAt }),
+          ...(home !== undefined && { home }),
+          families: FAMILIES.filter((f) => content.families[f]),
+        };
+      }),
     ),
   );
+
+  app.get("/apps/:definitionId", (c) => c.json(s.apps.info(c.get("device"), c.req.param("definitionId"))));
+
+  app.get("/apps/:definitionId/activity", (c) => {
+    const device = c.get("device");
+    const definitionId = c.req.param("definitionId");
+    s.apps.assertOwned(device, definitionId); // 404 first: a limit mistake says nothing about definitions that aren't yours
+    const raw = c.req.query("limit");
+    const limit = raw === undefined ? 50 : /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, "invalid_limit", "limit must be an integer from 1 to 200");
+    return c.json(s.apps.activity(device, definitionId, limit));
+  });
 
   app.post("/instances", async (c) => {
     const b = await readJson(c);

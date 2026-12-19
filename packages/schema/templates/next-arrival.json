@@ -3,6 +3,7 @@
   "id": "tpl_next_arrival",
   "name": "Next arrival",
   "description": "The next guest to arrive, with a live countdown that needs no refresh.",
+  "app": { "icon": "clock", "color": "#007AFF" },
   "dataSources": [{ "id": "bookings", "ref": "ds_bookings_today", "params": { "hotelId": "{{ user.defaultHotel }}" } }],
   "refresh": { "mode": "push", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
   "families": {

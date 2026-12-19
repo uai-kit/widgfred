@@ -37,6 +37,8 @@ struct HomeEntryView: View {
             MessageView(icon: "hand.tap", title: "Choose a widget", detail: "Touch and hold, then Edit Widget.")
         case .unavailable(let message):
             MessageView(icon: "rectangle.dashed", title: message)
+        case .turnedOff(let name):
+            MessageView(icon: "power", title: "\(name) is turned off", detail: "Turn it on in Widgfred")
         case .error(let message):
             MessageView(icon: "wifi.exclamationmark", title: message)
         }

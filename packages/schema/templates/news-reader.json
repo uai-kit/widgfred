@@ -3,6 +3,7 @@
   "id": "tpl_news_reader",
   "name": "News reader",
   "description": "Headlines on the Home Screen. Tap one to read the full story in the app.",
+  "app": { "icon": "newspaper", "color": "#FF3B30" },
   "dataSources": [{ "id": "news", "ref": "ds_news_top", "params": { "section": "top" } }],
   "refresh": { "mode": "push", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
   "families": {

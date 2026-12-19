@@ -241,11 +241,18 @@ export const RefreshPolicy = z.object({
   fallbackIntervalMinutes: z.number().int().min(5),
 }).strict();
 
+const AppInfoSchema = z.object({
+  icon: z.enum(ICON_NAMES, { error: "unknown icon: pick a name from the icon set" }).optional(),
+  color: z.union([HexColor, SemanticColor], { error: "expected #RRGGBB, #RRGGBBAA or a color name like accent (no light/dark pairs or gradients)" }).optional(),
+  home: z.string().optional(),
+}).strict();
+
 export const WidgetDefinitionSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().min(1),
   name: z.string().min(1).max(80),
   description: z.string().max(300).optional(),
+  app: AppInfoSchema.optional(),
   version: z.number().int().min(1).optional(),
   families: z.object({
     systemSmall: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
@@ -258,7 +265,12 @@ export const WidgetDefinitionSchema = z.object({
   ).optional(),
   dataSources: z.array(DataSourceRef).max(MAX_DATA_SOURCES, `at most ${MAX_DATA_SOURCES} data sources`),
   refresh: RefreshPolicy,
-}).strict() as unknown as z.ZodType<WidgetDefinition>;
+}).strict().superRefine((def, ctx) => {
+  const home = def.app?.home;
+  if (home !== undefined && !Object.hasOwn(def.screens ?? {}, home)) {
+    ctx.addIssue({ code: "custom", path: ["app", "home"], message: `main screen "${home}" isn't a screen this widget defines` });
+  }
+}) as unknown as z.ZodType<WidgetDefinition>;
 
 export const SnapshotSchema = z.object({
   schemaVersion: z.literal(1),

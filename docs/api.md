@@ -44,7 +44,9 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 | GET | `/v1/device/me` | | `{ deviceId, userId, name, pairedAt }` |
 | POST | `/v1/device/tokens` | `{ kind: "widget" \| "apns", token: "<hex>", environment: "sandbox" \| "production" }` | `204` (upsert per device+kind) |
 | DELETE | `/v1/device` | | `204` (unpair from the device side) |
-| GET | `/v1/device/definitions` | | `[{ id, name, description, version, families: Family[] }]` — published only, for the widget's `AppEntity` query |
+| GET | `/v1/device/definitions` | | `[{ id, name, description?, version, families: Family[], app?, home?, publishedAt }]` — published only, for the Apps list and the `AppEntity` queries. `app` is the definition's `{ icon?, color?, home? }`; `home` is the mini app's main screen (only when `app.home` names a screen; absent = no main view); `publishedAt` is when the current version was published |
+| GET | `/v1/device/apps/:definitionId` | | `200 AppDetails`, the app page of one published definition (see "App hub" below). `404 {"error":"not_found"}` if the definition isn't published or isn't the device user's |
+| GET | `/v1/device/apps/:definitionId/activity?limit=50` | | `200 ActivityEntry[]`, this user's events for the definition, newest first (see "App hub" below). `limit` is an integer from 1 to 200, default 50; anything else is `400 {"error":"invalid_limit"}`. `404 {"error":"not_found"}` as above, checked before `limit` |
 | POST | `/v1/device/instances` | `{ definitionId, family }` | `204` — idempotent upsert of `(deviceId, definitionId, family)`; this is the subscription the push fan-out uses |
 | GET | `/v1/device/snapshots/:definitionId?family=systemSmall` | headers: `If-None-Match` | `200 Snapshot` with `ETag: "<hash>"`, or `304`. Also registers the instance implicitly. `404 {"error":"not_found"}` if unpublished or the family isn't defined |
 | GET | `/v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON object>` | | `200 ScreenSnapshot` resolved live for the device's user with `params` in scope; logs `screen.opened`. `404 {"error":"not_found"}` if the definition isn't published or has no such screen. `400 {"error":"invalid_params"}` if `params` isn't a JSON object of scalars. `502 {"error":"resolve_failed", issues}` if the screen can't be resolved with those params (e.g. the story left the feed); the app shows an error with Retry |
@@ -52,6 +54,60 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 
 Snapshots are resolved per **(user, definition, version, family)** and shared by all of that user's devices.
 WidgetKit has no ID for each placed widget, so an "instance" is `(deviceId, definitionId, family)`.
+
+## App hub (app details and activity)
+
+Every published definition is a mini app in the Widgfred app. A definition can set how it looks there and on the Home
+Screen with `app: { icon?, color?, home? }`: `icon` is a name from the icon set, `color` a solid color (`#RRGGBB`,
+`#RRGGBBAA` or a name like `accent`; no light/dark pairs or gradients), `home` the id of one of its screens, the main view
+opened by the app's Open button and its Home Screen icon. Without `home` the app has no main view (no fallback: detail
+screens need the params of a tap). Validation errors: `app.icon` (unknown icon), `app.color`, `app.home` (not a screen).
+
+Two read-only calls back the app page in the Widgfred app. Both answer `404 {"error":"not_found"}` unless the definition is
+published and belongs to the device's user.
+
+`GET /v1/device/apps/:definitionId` returns
+
+```
+AppDetails = { id, name, description?, app?, version, publishedAt, families, screens, home?, permissions, data }
+```
+
+- `app`, `version`, `publishedAt`, `families` and `home` are the values of `GET /v1/device/definitions`; `home` is `app.home` and is
+  omitted when the app has no main view.
+- `screens` is the list of screen ids (`[]` when there are none).
+- `permissions` lists what the app can do, in this order:
+  - `{ kind: "network", host }`: one per distinct host of its Web API sources, lowercased and without the port. A `{{ }}`
+    binding in the host shows as `*` (e.g. `*.zones.test`); `host` is exactly `*` when the whole address comes from data.
+  - `{ kind: "service", name }`: one per registered source (`ref`) it uses, by the source's title (data from the company's
+    web app; its own hosts are not listed), or by its `ref` when that source is no longer registered. Sources with the same
+    title show once.
+  - `{ kind: "secret", name }`: one per distinct secret named as `{{ secrets.NAME }}` in a Web API source's URL or headers.
+    Names only, never values.
+  - `{ kind: "checkins" }`: when it has a built-in list.
+  - `{ kind: "push" }`: always, because updates arrive by push.
+- `data` is `{ lists: [{ id, items, checkins, since? }] }`, one entry per built-in list (`id` is the data source id).
+  `items` is the number of items in the published version, `checkins` the number of this user's stored check-ins and
+  `since` the oldest check-in day (`YYYY-MM-DD`), omitted when there are none.
+
+`GET /v1/device/apps/:definitionId/activity` returns `ActivityEntry[]`:
+
+```
+ActivityEntry = { at (ISO), type, family?, detail?, thisDevice }
+```
+
+The events of the definition (they belong to its owner), newest first. Only these types are returned, each with an
+allow-listed `detail` (the stored event detail is never passed on as is, and device ids are never returned):
+
+| `type` | `detail` |
+|---|---|
+| `definition.published` | `{ version }` |
+| `snapshot.resolved` | `{ version }` (the `family` is the top-level `family`) |
+| `snapshot.fetched` | `{}` |
+| `screen.opened` | `{ screen }` |
+| `check.set` | `{ list, item, itemName?, done, day }`; `itemName` is the item's name in the published version, omitted when the item is no longer there |
+
+`thisDevice` is `true` when the event came from the calling device and `false` otherwise, including events that have no
+device. Push events are not returned: they carry no definition. An index on `events (definition_id, id)` backs the query.
 
 ## Screens (tap → full screen)
 

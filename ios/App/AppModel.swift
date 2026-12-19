@@ -21,16 +21,31 @@ final class AppModel {
     /// Widget taps (`widgfred://open?...`) make the screen the whole app; gallery taps show a closable sheet.
     /// Shown by RootView.
     var presentation = MiniAppPresentation<ScreenRoute>()
+    /// Apps turned off on this device (App Group preference). Mirrored here so views update when it changes.
+    private(set) var disabledApps: Set<String> = []
 
     @ObservationIgnored private let store = CredentialStore.shared
     @ObservationIgnored private let cache = SnapshotCache.shared
     @ObservationIgnored private let state = SharedState.shared
+    @ObservationIgnored private let preferences = AppPreferences.shared
 
     init() {
         credentials = store.load()
+        disabledApps = preferences.disabledIds
     }
 
     var isPaired: Bool { credentials != nil }
+
+    // MARK: App preferences
+
+    func isEnabled(_ definitionId: String) -> Bool { !disabledApps.contains(definitionId) }
+
+    /// Turns an app on or off for this device. The widgets read the same preference, so they reload.
+    func setEnabled(_ enabled: Bool, definitionId: String) {
+        preferences.setEnabled(enabled, for: definitionId)
+        disabledApps = preferences.disabledIds
+        WidgetCenter.shared.reloadAllTimelines()
+    }
 
     func client() -> APIClient? {
         guard let credentials else { return nil }
@@ -70,6 +85,12 @@ final class AppModel {
     func present(definitionId: String, open: OpenAction) {
         guard isPaired else { return }
         presentation.openFromGallery(ScreenRoute(definitionId: definitionId, open: open))
+    }
+
+    /// The **Open** button of an app page: its main view as a closable sheet (nothing without a main view).
+    func presentHome(of definition: DefinitionSummary) {
+        guard isPaired, let target = definition.homeTarget else { return }
+        presentation.openFromGallery(ScreenRoute(target))
     }
 
     // MARK: Pairing
@@ -143,6 +164,7 @@ final class AppModel {
     func handleRevoked() {
         Session.wipeLocalData()
         credentials = nil
+        disabledApps = preferences.disabledIds
         presentation = MiniAppPresentation()
         notice = "This device was unpaired from the server. Pair it again."
         WidgetCenter.shared.reloadAllTimelines()
@@ -151,6 +173,7 @@ final class AppModel {
     /// Re-check the stored credential on launch/foreground (the widget may have wiped it on a 401).
     func syncWithStore() {
         let stored = store.load()
+        disabledApps = preferences.disabledIds
         if stored != credentials {
             credentials = stored
             if stored == nil {
@@ -164,6 +187,7 @@ final class AppModel {
         if let client = client() { try? await client.unpair() }
         Session.wipeLocalData()
         credentials = nil
+        disabledApps = preferences.disabledIds
         presentation = MiniAppPresentation()
         notice = nil
         WidgetCenter.shared.reloadAllTimelines()

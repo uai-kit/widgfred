@@ -28,11 +28,11 @@ struct DefinitionEntity: AppEntity {
 struct DefinitionQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [DefinitionEntity] {
         let wanted = Set(identifiers)
-        return await DefinitionDirectory.load().filter { wanted.contains($0.id) }.map(DefinitionEntity.init)
+        return await DefinitionDirectory.cacheFirst().filter { wanted.contains($0.id) }.map(DefinitionEntity.init)
     }
 
     func suggestedEntities() async throws -> [DefinitionEntity] {
-        await DefinitionDirectory.load().map(DefinitionEntity.init)
+        await DefinitionDirectory.cacheFirst().map(DefinitionEntity.init)
     }
 }
 
@@ -42,24 +42,4 @@ struct SelectDefinitionIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Widget")
     var definition: DefinitionEntity?
-}
-
-/// GET /v1/device/definitions, falling back to the cached list (offline, or the API is down).
-enum DefinitionDirectory {
-    static func load() async -> [DefinitionSummary] {
-        let cache = SnapshotCache.shared
-        if let creds = CredentialStore.shared.load(), let client = try? APIClient(credentials: creds) {
-            do {
-                let list = try await client.definitions()
-                cache.storeDefinitions(list)
-                return list
-            } catch APIError.revoked {
-                Session.wipeLocalData()
-                return []
-            } catch {
-                // fall through to the cache
-            }
-        }
-        return cache.loadDefinitions()?.definitions ?? []
-    }
 }

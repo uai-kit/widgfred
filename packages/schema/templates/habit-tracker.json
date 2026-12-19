@@ -3,6 +3,7 @@
   "id": "tpl_habit_tracker",
   "name": "Habit tracker",
   "description": "Your first habit on the Home Screen with its last months as dots. Tap to see all habits and check them off for today.",
+  "app": { "icon": "check", "color": "#34C759", "home": "habits" },
   "dataSources": [
     {
       "id": "habits",

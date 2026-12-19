@@ -118,6 +118,22 @@ public struct APIClient: Sendable {
         try await decode([DefinitionSummary].self, from: send(method: "GET", path: "v1/device/definitions"))
     }
 
+    /// GET /v1/device/apps/:definitionId: version, screens, permissions and stored data. 404 → `.notFound`.
+    public func appInfo(definitionId: String) async throws -> AppInfo {
+        try await decode(AppInfo.self, from: send(method: "GET", path: "v1/device/apps/\(definitionId)"))
+    }
+
+    /// GET /v1/device/apps/:definitionId/activity?limit=N, newest first. `limit` is clamped to the API's 1…200;
+    /// event types this build doesn't know are skipped.
+    public func activity(definitionId: String, limit: Int = 50) async throws -> [ActivityEvent] {
+        let clamped = min(max(limit, 1), 200)
+        let result = try await send(
+            method: "GET", path: "v1/device/apps/\(definitionId)/activity",
+            query: [URLQueryItem(name: "limit", value: String(clamped))]
+        )
+        return try decode(ActivityList.self, from: result).events
+    }
+
     public func registerInstance(definitionId: String, family: Family) async throws {
         struct Body: Encodable { let definitionId: String; let family: Family }
         _ = try await send(method: "POST", path: "v1/device/instances", body: Body(definitionId: definitionId, family: family))

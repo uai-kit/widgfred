@@ -8,7 +8,7 @@ ios/
   Config.xcconfig      identity: BUNDLE_ID_PREFIX, DEVELOPMENT_TEAM, APP_GROUP, ...
   project.yml          XcodeGen spec → Widgfred.xcodeproj (git-ignored, generated)
   Makefile             generate / build-sim / test-core
-  App/                 app target: pairing, gallery, diagnostics, push registration
+  App/                 app target: pairing, Apps hub + app pages, "Open mini app" intent, diagnostics, push registration
   Widgets/             widget extension: HomeWidget, SelectDefinitionIntent, timeline provider, push handler (iOS 26)
   WidgetCore/          Swift package: schema models, SwiftUI renderer, API client, Keychain, snapshot cache
   Support/             sample APNs payload for the simulator
@@ -63,10 +63,11 @@ Make targets (from `ios/`):
   network errors, and reloads `.after(nextRefresh)`. The snapshot GET registers the instance server-side, so there's no
   separate `/instances` call. A small "as of HH:mm" chip appears when the data is older than the fallback interval
   (inferred from `nextRefresh − generatedAt`, ≥ 15 min).
-- **Renderer** (`WidgetCore/Sources/WidgetCore/Render`): `SnapshotView` + recursive `NodeView`. The app's **Widgets** tab
-  renders every published definition with the *same* `SnapshotView` at real family point sizes (158×158, 338×158,
-  338×354 pt), light and dark — the on-device ground truth for the builder preview. Opening that tab fetches a
+- **Renderer** (`WidgetCore/Sources/WidgetCore/Render`): `SnapshotView` + recursive `NodeView`. An app page's **Widgets**
+  section renders the definition with the *same* `SnapshotView` at real family point sizes (158×158, 338×158,
+  338×354 pt), light and dark — the on-device ground truth for the builder preview. Opening the page fetches a
   snapshot per (definition, family), which registers those instances for push fan-out on this device.
+- **Apps** tab: the hub of the mini apps (next section).
 - **Diagnostics** tab: API URL, device ID, where the credential lives, APNs/widget push token status, last silent push,
   cache size, and buttons to reload widgets, clear the cache, verify the credential, and unpair.
 - **Revocation**: any `401` from the API → credential, cache and diagnostics flags are wiped and the app returns to pairing.
@@ -90,8 +91,9 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
   next widget tap opens the mini app again. Launch gate: on a cold launch and when coming back from the background the
   app shows a plain screen (neither host nor mini app) until a widget link arrives, or 0.4 s after it becomes active
   (then the host), so a widget tap never flashes the host. A link that arrives before the app leaves the background is
-  kept. Opened from the gallery, it is a
-  full-screen sheet with a close button (the testing view).
+  kept. Opened from an app page (the **Open** button or a tap in a widget preview), it is a
+  full-screen sheet with a close button.
+  The widget host is the **Apps** tab (below); **Diagnostics** stays next to it.
 - **App** (`onOpenURL`): `widgfred://open?...` shows `ScreenHost` as the mini app when paired (pairing links keep working;
   when unpaired the pairing screen is shown and the link is dropped). `ScreenHost` is a `NavigationStack`: it calls
   `GET /v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON>` (always fresh, not cached or pushed), shows a
@@ -99,8 +101,8 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
   rendered by `ScreenView` (title in the nav bar; close button only in the gallery sheet), and a node with `open` pushes the next screen.
 - **Renderer**: `ScrollView` → `ScrollView { VStack }` (screens only). The tap strategy comes from the environment
   (`openStrategy`: `.link` in widgets, `.button` in the app, `.none` for small) and the app supplies the `openScreen` action.
-  The **Widgets** tab uses `.button`: tapping a node with `open` in a rendered widget opens its screen, so the feature is
-  testable without placing a widget.
+  The app page's **Widgets** previews use `.button`: tapping a node with `open` in a rendered widget opens its screen, so
+  the feature is testable without placing a widget.
 - Params keep their JSON types (`ScalarValue`: string / number / bool). The parser accepts both `+` and `%20` for spaces
   (`URLSearchParams` writes `+`) and tolerates malformed `params` (the screen opens without them).
 
@@ -110,9 +112,57 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
 xcrun simctl openurl booted 'widgfred://open?definition=wd_xxx&screen=article&params=%7B%22id%22%3A%22n1%22%7D'
 ```
 
-Or open the **Widgets** tab and tap a headline in the rendered news widget. `swift test` covers decoding of
+Or open the news app's page in the **Apps** tab and tap a headline in a rendered widget. `swift test` covers decoding of
 `packages/schema/fixtures/screens/*`, `OpenLink` build/parse (checked against a URL computed by `links.ts` rules), the
 first-`open` selection and the screens request.
+
+### Apps hub (the **Apps** tab)
+
+Widgfred is the hub of the mini apps. The **Apps** tab (`App/AppsView.swift`) lists every published definition from
+`GET /v1/device/definitions`: its icon, name, description, "Updated <relative time>" and an **Off** badge when turned off.
+Pull to refresh; tap a row for the app page. The row's icon is the definition's `app.icon` on `app.color`, or else the first
+letter of its name on a color derived from its id (`AppIcon`, WidgetCore: pure data, unit-tested; drawn by `AppIconView`).
+
+**App page** (`App/AppPageView.swift`), in this order:
+
+1. Header: icon, name, description and **Open** (the main view `home` as a closable sheet; hidden when the app has no
+   main view).
+2. **Add to Home Screen** (hidden without a main view): see below.
+3. **Widgets**: the light/dark previews per family (a tap on a node with `open` presents its screen). When the app is
+   turned off they are not fetched: "Turned off: its widgets don't update."
+4. **Preferences**: **Turned on** (below).
+5. **Activity**: the latest 20 lines from `GET /v1/device/apps/:id/activity` in plain words ("Updated to version 4", "Widget
+   updated (small)", "Widget refreshed (medium)", "Opened habits", "Checked off Water"). Consecutive refreshes of one family
+   collapse into one line with a count. **Show all** requests `limit=200`. Unknown event types are skipped.
+6. **Data** and **Permissions** from `GET /v1/device/apps/:id` ("Habits: 6 items, 143 check-ins since Mar 2", "Connects to
+   api.example.com", "Connects to sites chosen by its data" (host `*`), "Gets data from <service>", "Uses your saved key OPENWEATHER_KEY",
+   "Saves your check-ins", "Gets updates in the background"). Ids are shown in words (`humanized`: "morning_run" → "Morning run").
+7. **About**: "Version N", "Updated <date>", "Updates arrive automatically when the builder publishes".
+
+The plain-words strings live in WidgetCore (`PlainWords.swift`) and are covered by `swift test`.
+
+**Turned on / off.** The **Turned on** switch is stored per definition, per device, in the App Group (`AppPreferences`,
+default on, wiped on unpair or revoke). When off, the widget shows "<name> is turned off" / "Turn it on in Widgfred" and
+fetches nothing; opening the mini app (from a widget, or the shortcut below) shows "<name> is turned off" with **Turn on**
+and **Go to Widgfred**; the Apps row shows **Off**. Turning it back on reloads all widget timelines.
+
+**Open mini app** (`App/OpenMiniAppIntent.swift`). An App Intent, *Open mini app*, with an *App* parameter (the published
+definitions that have a main view, from `DefinitionDirectory`: the API, falling back to the App Group cache). It opens
+Widgfred straight into that app's main view as the whole app (`openAppWhenRun`; `perform()` hands the route to
+`AppModel.shared.presentation.openFromWidget`, exactly like a widget link, so the launch gate treats both the same). A
+turned-off app still opens and shows its off state. On a cold launch the intent may arrive after the 0.4 s launch gate, so the hub can show briefly (device check pending). The intent pickers (here and the widget's "Edit Widget") answer from the App Group cache and refresh it from the API in the background (`DefinitionDirectory.cacheFirst`). `WidgfredShortcuts` adds the App Shortcut "Open <app> in Widgfred"; the
+Apps list calls `updateAppShortcutParameters()` after it loads so the phrases follow the published apps.
+
+**Add to Home Screen.** iOS has no API for adding a Home Screen icon, so the app page's **Add to Home Screen** sheet shows
+the icon preview and offers **Save icon** (the share sheet of a 1024×1024 PNG made by `AppIconRenderer`; no Photos
+permission) and **Open Shortcuts** (`shortcuts://`), with these steps:
+
+1. Tap Save icon, then Save Image.
+2. Open Shortcuts, tap +, add the action "Open mini app" and choose <name>.
+3. Tap the share button, then Add to Home Screen.
+4. Tap the icon, choose Choose Photo, pick the saved icon and name it <name>.
+
+If the PNG can't be made the sheet says "Couldn't make the icon image. You can pick any photo instead."
 
 ### Check buttons (built-in lists)
 
@@ -170,6 +220,9 @@ Could not be tested on this Intel Mac (Xcode 16.4, iOS 18.5 SDK, no Apple accoun
   app target compiles in Swift 6 language mode, but no widget has been placed on a Home Screen.
 - **Pairing against the real API**: the client was tested against a URLProtocol stub following `docs/api.md`, not against the
   running server.
+- **The Apps hub UI** (Apps list, app page, Add to Home Screen sheet, off states, the "Open mini app" intent and its App
+  Shortcut phrases) was type-checked against the iOS SDK and its logic is unit-tested in WidgetCore, but not run on a
+  simulator or device.
 - **Taps inside a real widget** (`Link` on medium/large, `.widgetURL` on small) and the `ScreenHost` UI flow were built and
   unit-tested (`OpenLink`, first-`open` selection, rendering) but not exercised on a running widget or simulator.
 - **Swift Charts / Gauge appearance** vs. the web preview (only checked for "renders without crashing").

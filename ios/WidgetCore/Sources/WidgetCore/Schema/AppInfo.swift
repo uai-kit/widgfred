@@ -1,0 +1,226 @@
+import Foundation
+
+// `GET /v1/device/apps/:id` and `GET /v1/device/apps/:id/activity` (the app page: data, permissions, activity).
+// Unknown permission kinds / event types are skipped so a newer server can't break the page.
+
+/// What an app may do (S7). Unknown kinds are dropped while decoding.
+public enum AppPermission: Equatable, Sendable {
+    /// A host, a pattern with `*` ("*.dyn.example.com"), or exactly "*" (unknown: chosen by its data).
+    case network(host: String)
+    /// A named service the app gets its data from.
+    case service(name: String)
+    case secret(name: String)
+    case checkins
+    case push
+}
+
+/// One built-in list's stored data (S7). `id` is the source id.
+public struct AppDataList: Equatable, Sendable {
+    public var id: String
+    public var items: Int
+    public var checkins: Int
+    /// The oldest check-in day, `YYYY-MM-DD`.
+    public var since: String?
+
+    public init(id: String, items: Int, checkins: Int, since: String? = nil) {
+        self.id = id; self.items = items; self.checkins = checkins; self.since = since
+    }
+}
+
+public struct AppData: Equatable, Sendable {
+    public var lists: [AppDataList]
+    public init(lists: [AppDataList] = []) { self.lists = lists }
+}
+
+public struct AppInfo: Equatable, Sendable, Decodable {
+    public var id: String
+    public var name: String
+    public var description: String?
+    public var app: AppIdentity?
+    public var version: Int
+    public var publishedAt: String?
+    public var families: [Family]
+    public var screens: [String]
+    public var home: String?
+    public var permissions: [AppPermission]
+    public var data: AppData
+
+    public init(
+        id: String, name: String, description: String? = nil, app: AppIdentity? = nil, version: Int,
+        publishedAt: String? = nil, families: [Family] = [], screens: [String] = [], home: String? = nil,
+        permissions: [AppPermission] = [], data: AppData = AppData()
+    ) {
+        self.id = id; self.name = name; self.description = description; self.app = app; self.version = version
+        self.publishedAt = publishedAt; self.families = families; self.screens = screens; self.home = home
+        self.permissions = permissions; self.data = data
+    }
+
+    private enum Keys: String, CodingKey {
+        case id, name, description, app, version, publishedAt, families, screens, home, permissions, data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        app = try? c.decodeIfPresent(AppIdentity.self, forKey: .app)
+        version = try c.decode(Int.self, forKey: .version)
+        publishedAt = try? c.decodeIfPresent(String.self, forKey: .publishedAt)
+        families = ((try? c.decode([String].self, forKey: .families)) ?? []).compactMap(Family.init(rawValue:))
+        screens = (try? c.decode([String].self, forKey: .screens)) ?? []
+        home = try? c.decodeIfPresent(String.self, forKey: .home)
+        permissions = ((try? c.decode([Lossy<AppPermission>].self, forKey: .permissions)) ?? []).compactMap(\.value)
+        data = (try? c.decode(AppData.self, forKey: .data)) ?? AppData()
+    }
+}
+
+/// Decodes one array element, or nil when it isn't understood (the array keeps the rest).
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+extension AppPermission: Decodable {
+    private enum Keys: String, CodingKey { case kind, host, name }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "network": self = .network(host: try c.decode(String.self, forKey: .host))
+        case "secret": self = .secret(name: try c.decode(String.self, forKey: .name))
+        case "service": self = .service(name: try c.decode(String.self, forKey: .name))
+        case "checkins": self = .checkins
+        case "push": self = .push
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown permission kind")
+        }
+    }
+}
+
+extension AppDataList: Decodable {
+    private enum Keys: String, CodingKey { case id, items, checkins, since }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decode(String.self, forKey: .id)
+        items = try c.decode(Int.self, forKey: .items)
+        checkins = try c.decode(Int.self, forKey: .checkins)
+        since = try? c.decodeIfPresent(String.self, forKey: .since)
+    }
+}
+
+extension AppData: Decodable {
+    private enum Keys: String, CodingKey { case lists }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        lists = ((try? c.decode([Lossy<AppDataList>].self, forKey: .lists)) ?? []).compactMap(\.value)
+    }
+}
+
+// MARK: Activity
+
+/// One line of the app's activity (S6). Types the device doesn't know are skipped while decoding.
+public struct ActivityEvent: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case definitionPublished(version: Int?)
+        case snapshotResolved(version: Int?)
+        case snapshotFetched
+        case screenOpened(screen: String)
+        case checkSet(list: String?, item: String, itemName: String?, done: Bool, day: String?)
+    }
+
+    public var at: String
+    public var kind: Kind
+    public var family: Family?
+    /// Whether the event came from this device.
+    public var thisDevice: Bool
+
+    public init(at: String, kind: Kind, family: Family? = nil, thisDevice: Bool) {
+        self.at = at; self.kind = kind; self.family = family; self.thisDevice = thisDevice
+    }
+
+    public var date: Date? { ISODate.parse(at) }
+}
+
+/// The activity array, with unknown or malformed events dropped.
+public struct ActivityList: Equatable, Sendable, Decodable {
+    public var events: [ActivityEvent]
+
+    public init(events: [ActivityEvent]) { self.events = events }
+
+    public init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var events: [ActivityEvent] = []
+        while !container.isAtEnd {
+            let lossy = try container.decode(Lossy<RawActivity>.self)
+            if let event = lossy.value.flatMap(ActivityEvent.init(raw:)) { events.append(event) }
+        }
+        self.events = events
+    }
+}
+
+struct RawActivity: Decodable {
+    var at: String?
+    var type: String?
+    var family: String?
+    var detail: Detail?
+    var thisDevice: Bool?
+
+    struct Detail: Decodable {
+        var version: Int?
+        var screen: String?
+        var list: String?
+        var item: String?
+        var done: Bool?
+        var day: String?
+        var itemName: String?
+
+        private enum Keys: String, CodingKey { case version, screen, list, item, done, day, itemName }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            version = try? c.decodeIfPresent(Int.self, forKey: .version)
+            screen = try? c.decodeIfPresent(String.self, forKey: .screen)
+            list = try? c.decodeIfPresent(String.self, forKey: .list)
+            item = try? c.decodeIfPresent(String.self, forKey: .item)
+            done = try? c.decodeIfPresent(Bool.self, forKey: .done)
+            day = try? c.decodeIfPresent(String.self, forKey: .day)
+            itemName = try? c.decodeIfPresent(String.self, forKey: .itemName)
+        }
+    }
+
+    private enum Keys: String, CodingKey { case at, type, family, detail, thisDevice }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        at = try? c.decodeIfPresent(String.self, forKey: .at)
+        type = try? c.decodeIfPresent(String.self, forKey: .type)
+        family = try? c.decodeIfPresent(String.self, forKey: .family)
+        detail = try? c.decodeIfPresent(Detail.self, forKey: .detail)
+        thisDevice = try? c.decodeIfPresent(Bool.self, forKey: .thisDevice)
+    }
+}
+
+extension ActivityEvent {
+    init?(raw: RawActivity) {
+        guard let at = raw.at, let type = raw.type else { return nil }
+        let d = raw.detail
+        let kind: Kind
+        switch type {
+        case "definition.published": kind = .definitionPublished(version: d?.version)
+        case "snapshot.resolved": kind = .snapshotResolved(version: d?.version)
+        case "snapshot.fetched": kind = .snapshotFetched
+        case "screen.opened":
+            guard let screen = d?.screen else { return nil }
+            kind = .screenOpened(screen: screen)
+        case "check.set":
+            guard let item = d?.item, let done = d?.done else { return nil }
+            kind = .checkSet(list: d?.list, item: item, itemName: d?.itemName, done: done, day: d?.day)
+        default:
+            return nil
+        }
+        self.init(at: at, kind: kind, family: raw.family.flatMap(Family.init(rawValue:)), thisDevice: raw.thisDevice ?? false)
+    }
+}

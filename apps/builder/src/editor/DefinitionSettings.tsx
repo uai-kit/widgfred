@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import type { SecretInfo, SourceInfo } from "../api.ts";
 import { addSourceBlockedReason, issuesForSource, problemSummary, sourceHost } from "../lib/sourceDraft.ts";
 import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
+import { AppSection } from "./AppSection.tsx";
 import { NumInput, Select } from "./controls.tsx";
 import { SourceModal, type SourceModalMode } from "./SourceModal.tsx";
 
@@ -72,6 +73,8 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
           <div className="help">Shown to people when they pick this widget on their phone.</div>
         </div>
       </section>
+
+      <AppSection def={def} onChange={onChange} />
 
       <section className="section-flat">
         <h3 className="section-title">Data <span className="muted small">{def.dataSources.length} / {MAX_DATA_SOURCES}</span></h3>

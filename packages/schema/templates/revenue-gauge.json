@@ -3,6 +3,7 @@
   "id": "tpl_revenue_gauge",
   "name": "Revenue vs target",
   "description": "Today's revenue as a gauge against the daily target, plus occupancy.",
+  "app": { "icon": "chart", "color": "#30B0C7" },
   "dataSources": [{ "id": "bookings", "ref": "ds_bookings_today", "params": { "hotelId": "{{ user.defaultHotel }}" } }],
   "refresh": { "mode": "both", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
   "families": {

@@ -2,125 +2,71 @@ import Observation
 import SwiftUI
 import WidgetCore
 
-struct GalleryEntry: Identifiable {
-    let definition: DefinitionSummary
-    var snapshots: [Family: Snapshot] = [:]
-    var errors: [Family: String] = [:]
-    var id: String { definition.id }
-}
-
+/// The app page's **Widgets** section (S4): the definition rendered by the SAME `SnapshotView` the widget extension
+/// uses, at real family point sizes, light and dark. This is the on-device ground truth for the builder's web preview.
+/// (This was the Widgets tab's gallery; the tab is now the Apps hub and each app page shows its own previews.)
 @MainActor
 @Observable
-final class GalleryModel {
-    var entries: [GalleryEntry] = []
-    var isLoading = false
-    var error: String?
+final class WidgetPreviewsModel {
+    var snapshots: [Family: Snapshot] = [:]
+    var errors: [Family: String] = [:]
 
-    /// Fetches every published definition and every family it defines. Note: `GET /snapshots` registers an
-    /// instance for each (definition, family) on this device, so opening the gallery subscribes the device
-    /// to push fan-out for all of them (acceptable for the PoC; see ios/README.md).
-    func load(app: AppModel) async {
-        guard let client = app.client() else { return }
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        do {
-            let definitions = try await client.definitions()
-            var results = definitions.map { GalleryEntry(definition: $0) }
-            entries = results
-
-            let fetched = await withTaskGroup(of: (Int, Family, Result<Snapshot, APIError>).self) { group in
-                for (index, d) in definitions.enumerated() {
-                    for family in d.families {
-                        group.addTask {
-                            do {
-                                switch try await client.snapshot(definitionId: d.id, family: family) {
-                                case .modified(let s, _): return (index, family, .success(s))
-                                case .notModified: return (index, family, .failure(.invalidResponse))
-                                }
-                            } catch let e as APIError {
-                                return (index, family, .failure(e))
-                            } catch {
-                                return (index, family, .failure(.transport(error)))
-                            }
+    /// Fetches the snapshot of each family the definition defines. Note: `GET /snapshots` registers an instance for
+    /// each (definition, family) on this device, so opening an app page subscribes the device to push fan-out for it.
+    func load(definition: DefinitionSummary, client: APIClient, app: AppModel) async {
+        let id = definition.id
+        let fetched = await withTaskGroup(of: (Family, Result<Snapshot, APIError>).self) { group in
+            for family in definition.families {
+                group.addTask {
+                    do {
+                        switch try await client.snapshot(definitionId: id, family: family) {
+                        case .modified(let s, _): return (family, .success(s))
+                        case .notModified: return (family, .failure(.invalidResponse))
                         }
+                    } catch let e as APIError {
+                        return (family, .failure(e))
+                    } catch {
+                        return (family, .failure(.transport(error)))
                     }
                 }
-                var all: [(Int, Family, Result<Snapshot, APIError>)] = []
-                for await r in group { all.append(r) }
-                return all
             }
-            for (index, family, result) in fetched {
-                switch result {
-                case .success(let s): results[index].snapshots[family] = s
-                case .failure(.revoked): app.handleRevoked(); return
-                case .failure(let e): results[index].errors[family] = e.localizedDescription
-                }
+            var all: [(Family, Result<Snapshot, APIError>)] = []
+            for await r in group { all.append(r) }
+            return all
+        }
+        for (family, result) in fetched {
+            switch result {
+            case .success(let s):
+                snapshots[family] = s
+                errors[family] = nil
+            case .failure(.revoked):
+                app.handleRevoked()
+                return
+            case .failure(let e):
+                if snapshots[family] == nil { errors[family] = e.localizedDescription }
             }
-            entries = results
-        } catch APIError.revoked {
-            app.handleRevoked()
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 }
 
-/// Every published definition rendered by the SAME `SnapshotView` the widget extension uses, at real
-/// family point sizes, light and dark. This is the on-device ground truth for the builder's web preview.
-struct GalleryView: View {
-    @Environment(AppModel.self) private var app
-    @State private var model = GalleryModel()
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
-                    if let error = model.error {
-                        Label(error, systemImage: "wifi.exclamationmark").foregroundStyle(.red)
-                    }
-                    if model.entries.isEmpty && !model.isLoading && model.error == nil {
-                        ContentUnavailableView(
-                            "No published widgets", systemImage: "square.dashed",
-                            description: Text("Publish a widget in the builder, then pull to refresh.")
-                        )
-                    }
-                    ForEach(model.entries) { entry in
-                        DefinitionSection(entry: entry)
-                    }
-                }
-                .padding()
-            }
-            .navigationTitle("Widgets")
-            .overlay { if model.isLoading && model.entries.isEmpty { ProgressView() } }
-            .refreshable { await model.load(app: app) }
-            .task { await model.load(app: app) }
-        }
-    }
-}
-
-private struct DefinitionSection: View {
-    let entry: GalleryEntry
+struct WidgetPreviewsView: View {
+    let definition: DefinitionSummary
+    let model: WidgetPreviewsModel
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.definition.name).font(.headline)
-                if let d = entry.definition.description, !d.isEmpty {
-                    Text(d).font(.caption).foregroundStyle(.secondary)
-                }
-                Text("v\(entry.definition.version) · \(entry.definition.id)")
-                    .font(.caption2.monospaced()).foregroundStyle(.tertiary)
-            }
+        VStack(alignment: .leading, spacing: 24) {
             ForEach(Family.allCases, id: \.self) { family in
-                if entry.definition.families.contains(family) {
-                    FamilyPreview(family: family, snapshot: entry.snapshots[family], error: entry.errors[family])
+                if definition.families.contains(family) {
+                    FamilyPreview(family: family, snapshot: model.snapshots[family], error: model.errors[family])
                 }
+            }
+            if definition.families.isEmpty {
+                Text("This app has no widgets.").font(.callout).foregroundStyle(.secondary)
             }
         }
         // Tapping a node with `open` in a rendered widget opens its screen, like tapping the real widget.
-        .environment(\.openScreen, OpenScreenAction { [definitionId = entry.definition.id, app] open in
+        .environment(\.openScreen, OpenScreenAction { [definitionId = definition.id, app] open in
             app.present(definitionId: definitionId, open: open)
         })
     }

@@ -3,6 +3,7 @@
   "id": "tpl_bookings_today",
   "name": "Bookings today",
   "description": "Today's booking count with check-ins, check-outs and an hourly chart.",
+  "app": { "icon": "calendar", "color": "#5856D6" },
   "dataSources": [{ "id": "bookings", "ref": "ds_bookings_today", "params": { "hotelId": "{{ user.defaultHotel }}" } }],
   "refresh": { "mode": "push", "minIntervalMinutes": 15, "fallbackIntervalMinutes": 60 },
   "families": {

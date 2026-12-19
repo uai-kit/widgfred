@@ -258,11 +258,22 @@ export interface RefreshPolicy {
   fallbackIntervalMinutes: number;
 }
 
+/** How a definition shows up as a mini app in Widgfred and on the Home Screen. */
+export interface AppInfo {
+  /** A name from the icon set. */
+  icon?: string;
+  /** Background of the icon: a hex or a semantic color (never a light/dark pair or a gradient). */
+  color?: ColorLiteral;
+  /** The id of a screen of this definition: the mini app's main view. Without it the app has no main view. */
+  home?: string;
+}
+
 export interface WidgetDefinition {
   schemaVersion: typeof SCHEMA_VERSION;
   id: string;
   name: string;
   description?: string;
+  app?: AppInfo;
   /** Published version; set by the server. */
   version?: number;
   families: Partial<Record<Family, FamilyLayout<AuthoredNode>>>;
