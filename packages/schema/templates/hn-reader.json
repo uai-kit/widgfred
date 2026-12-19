@@ -3,6 +3,7 @@
   "id": "tpl_hn_reader",
   "name": "Hacker News",
   "description": "The Hacker News front page as a list; tap a story for its details in the app.",
+  "app": { "icon": "flame", "color": "#FF9500" },
   "dataSources": [
     {
       "id": "hn",

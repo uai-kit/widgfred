@@ -65,6 +65,12 @@ npx vitest run apps/builder                      # tests (node environment, no D
 - **Data & settings.** Name, description, a compact **Data** list (one row per source: icon, binding name, host or source title, chips such as
   *sample saved* or *needs attention* from the last preview's issues; click a row to edit), **Add data source** (disabled at 10 with the reason),
   and the refresh policy. Adding and editing happen in a modal, never inline.
+- **App section.** At the top of **Data & settings**, *App* sets how the definition shows up as a mini app in Widgfred and on the Home Screen
+  (`app` in the definition): an **Icon** (the same picker as the Icon layer, from the icon set), a **Color** (a name like *accent* or a hex; no
+  light/dark pairs or gradients) and the **Main screen** (*None* by default, or one of the screen ids: the screen the app opens on from its Home Screen icon or the Open button; without one the app has no main view).
+  A small tile previews the icon on its color (the first letter of the name without an icon, accent without a color). Each field has a ✕ to go
+  back to the default. Renaming the main screen moves `app.home` with it; deleting it clears `app.home`. The pure logic is in `src/lib/app.ts`,
+  the form in `src/editor/AppSection.tsx`; the contract is in [`docs/api.md`](../../docs/api.md).
 - **Web API data.** See the section below.
 - **Modals for "new things".** *Add data source*, *Add screen* (name + starter: Blank or List detail, whose title and text are bound to
   `params`), *Add size* (the three sizes as cards with their point dimensions; existing ones are disabled) and *New widget* (templates with

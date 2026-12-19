@@ -93,14 +93,24 @@ export function renameScreen(def: WidgetDefinition, from: string, to: string): W
   forEachNode(next, (n) => {
     if (isObject(n.open) && n.open.screen === from) n.open.screen = to;
   });
+  if (next.app?.home === from) next.app = { ...next.app, home: to };
   return next;
 }
 
-/** Removes a screen. Nodes that opened it keep their (now dangling) `open`: the checks flag them. */
+/**
+ * Removes a screen. Nodes that opened it keep their (now dangling) `open`: the checks flag them.
+ * When it was the app's main screen, `app.home` is cleared (no main view until another is chosen).
+ */
 export function deleteScreen(def: WidgetDefinition, id: string): WidgetDefinition {
   if (!def.screens?.[id]) return def;
   const { [id]: _gone, ...rest } = def.screens;
-  return { ...def, screens: Object.keys(rest).length > 0 ? rest : undefined };
+  const next = { ...def, screens: Object.keys(rest).length > 0 ? rest : undefined };
+  if (def.app?.home === id) {
+    const { home: _home, ...app } = def.app;
+    if (Object.keys(app).length > 0) next.app = app;
+    else delete next.app;
+  }
+  return next;
 }
 
 // ---------------------------------------------------------------------------------- open action

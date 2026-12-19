@@ -19,6 +19,97 @@
       "type": "string",
       "maxLength": 300
     },
+    "app": {
+      "type": "object",
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "calendar",
+            "clock",
+            "bed",
+            "person",
+            "people",
+            "check",
+            "alert",
+            "bell",
+            "star",
+            "heart",
+            "chart",
+            "trend-up",
+            "trend-down",
+            "arrow-up",
+            "arrow-down",
+            "dollar",
+            "euro",
+            "cart",
+            "box",
+            "truck",
+            "house",
+            "building",
+            "key",
+            "mail",
+            "message",
+            "phone",
+            "pin",
+            "sun",
+            "moon",
+            "cloud",
+            "bolt",
+            "flag",
+            "info",
+            "sparkles",
+            "newspaper",
+            "chevron-right",
+            "checkmark",
+            "run",
+            "drop",
+            "dumbbell",
+            "book",
+            "leaf",
+            "pencil",
+            "flame"
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary",
+                "tertiary",
+                "accent",
+                "white",
+                "black",
+                "clear",
+                "red",
+                "orange",
+                "yellow",
+                "green",
+                "mint",
+                "teal",
+                "cyan",
+                "blue",
+                "indigo",
+                "purple",
+                "pink",
+                "brown",
+                "gray"
+              ]
+            }
+          ]
+        },
+        "home": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "version": {
       "type": "integer",
       "minimum": 1,

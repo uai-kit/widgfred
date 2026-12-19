@@ -3,6 +3,7 @@
   "id": "tpl_crypto",
   "name": "Bitcoin price",
   "description": "The Bitcoin price in US dollars from CoinGecko, with the 24-hour change and a price chart.",
+  "app": { "icon": "dollar", "color": "#FF9500" },
   "dataSources": [
     {
       "id": "crypto",

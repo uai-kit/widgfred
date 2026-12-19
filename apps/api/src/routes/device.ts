@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
+import { appHome, FAMILIES, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
 import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
@@ -66,13 +66,20 @@ export function deviceRoutes(s: Services) {
 
   app.get("/definitions", (c) =>
     c.json(
-      s.db.listPublished(c.get("device").userId).map(({ definitionId, version, content }) => ({
-        id: definitionId,
-        name: content.name,
-        ...(content.description !== undefined && { description: content.description }),
-        version,
-        families: FAMILIES.filter((f) => content.families[f]),
-      })),
+      s.db.listPublished(c.get("device").userId).map(({ definitionId, version, content }) => {
+        const home = appHome(content);
+        const publishedAt = s.db.publishedAt(definitionId, version);
+        return {
+          id: definitionId,
+          name: content.name,
+          ...(content.description !== undefined && { description: content.description }),
+          ...(content.app !== undefined && { app: content.app }),
+          version,
+          ...(publishedAt !== undefined && { publishedAt }),
+          ...(home !== undefined && { home }),
+          families: FAMILIES.filter((f) => content.families[f]),
+        };
+      }),
     ),
   );
 

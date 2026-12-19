@@ -167,6 +167,9 @@ export function openDb(path: string) {
     listVersions: (definitionId: string): { version: number; publishedAt: string }[] =>
       all("SELECT version, published_at FROM definition_versions WHERE definition_id = ? ORDER BY version DESC", definitionId)
         .map((r) => ({ version: r.version, publishedAt: r.published_at })),
+    /** ISO time version `version` of a definition was published. */
+    publishedAt: (definitionId: string, version: number): string | undefined =>
+      get("SELECT published_at FROM definition_versions WHERE definition_id = ? AND version = ?", definitionId, version)?.published_at,
     getPublished(definitionId: string): PublishedRow | undefined {
       const r = get(`${LATEST_VERSION} WHERE d.id = ?`, definitionId);
       return r && toPublished(r);
