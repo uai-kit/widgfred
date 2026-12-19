@@ -1,54 +1,110 @@
+<div align="center">
+
 # widgfred
 
-**Design iOS widgets in the browser, bind them to live data, and push them to iPhones — without an App Store release.**
+**Design iPhone widgets on the web, bind them to live data, and see them on your Home Screen.**
 
-This repository is a proof of concept for the platform described in [`docs/widget-platform-spec.md`](docs/widget-platform-spec.md).
-It exists to validate three hypotheses before we invest in the MVP (see [`docs/mvp-plan.md`](docs/mvp-plan.md)):
+widgfred is a widget builder and the iPhone app that shows its widgets. You design a widget in
+the browser, connect it to a web API or to a list you keep, and publish it; the phone picks it
+up without a new app release. Widgets can have buttons, and can open into full-screen mini apps
+designed the same way.
 
-| | Hypothesis | What the PoC shows |
-|---|---|---|
-| **H1** | Server-defined widgets can update within ~1 minute of a data change, inside iOS budgets | The full pipeline: webhook → resolve → diff → debounced push → snapshot fetch, with an **Activity** view that measures push → fetch latency |
-| **H2** | A non-engineer can build and publish a widget in minutes | Templates + a layer tree + a property panel with point-and-click data bindings, live preview at real point sizes |
-| **H3** | The layout can be data, not code | One declarative schema rendered by React (preview) and SwiftUI (device), checked against shared golden fixtures |
-| **H4** | A widget can open into a simple full-screen "artifact app", also designed in the builder | **Screens**: tap a headline in the *News reader* widget → the article opens full screen in the companion app |
+[![CI](https://github.com/uai-kit/widgfred/actions/workflows/ci.yml/badge.svg)](https://github.com/uai-kit/widgfred/actions/workflows/ci.yml)
+[![security](https://github.com/uai-kit/widgfred/actions/workflows/security.yml/badge.svg)](https://github.com/uai-kit/widgfred/actions/workflows/security.yml)
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-lightgrey)
+![status: proof of concept](https://img.shields.io/badge/status-proof%20of%20concept-yellow)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-```
-┌──────────────────┐  publish   ┌───────────────────────────┐  APNs push   ┌─────────────────────────┐
-│ apps/builder     │──────────▶ │ apps/api                  │────────────▶ │ ios/                    │
-│ React + Vite     │            │ Hono + node:sqlite        │              │ SwiftUI app + WidgetKit │
-│ templates, tree, │ ◀───────── │ registry · resolver       │ ◀─────────── │ extension rendering the │
-│ properties, JSON │  preview   │ (JSONata) · snapshots ·   │  GET snapshot│ same schema (WidgetCore)│
-│ preview, devices │            │ event ingest · dispatcher │  (ETag)      │                         │
-└──────────────────┘            └────────────▲──────────────┘              └─────────────────────────┘
-                                             │ signed webhooks / acting-user API calls
-                                     ┌───────┴────────┐
-                                     │ mock web app   │  (stands in for "our web app": hotel bookings)
-                                     └────────────────┘
-                     packages/schema — the contract: Zod schemas, JSON Schema, templates, golden fixtures
-```
+<img alt="The widgfred builder editing a Water widget, next to an iPhone Home Screen with a widgfred widget" src="docs/images/hero.png" width="860">
 
-## Quick start (web + API, ~2 minutes)
+</div>
 
-Requirements: Node.js ≥ 22.13 (uses the built-in `node:sqlite`). Nothing else — no Docker, no database server.
+> [!NOTE]
+> widgfred is a proof of concept and moves fast. Instant updates need push, which needs a paid
+> Apple Developer account (and Xcode 26 for iOS 26 widget push). On a free account the app and
+> widgets work, and widgets refresh on a schedule and whenever you open the app.
+
+## Why widgfred
+
+A Home Screen widget is a small native app: SwiftUI, a widget extension, timelines, an App Store
+release for every change. widgfred makes the layout data instead of code, so a widget is
+something you design and publish, not something you ship.
+
+- **Design on the web.** Start from a template, edit a layer tree and a property panel, and see
+  every widget size at real point sizes, in light and dark, with sample or live data.
+- **Live data, no code.** Load data from any web API (with secrets that never leave the server),
+  or keep it in widgfred: lists to check off, counters, choices, dates. Point at a field to bind
+  it; JSONata expressions for the rest.
+- **Buttons that work.** + and −, check marks and choices run on the Home Screen. Taps made
+  offline are saved on the phone and sent later, and every tap can be undone for a moment.
+- **Widgets that open into apps.** A tap opens a full-screen screen, also designed in the
+  builder: an article, a habit list, a history chart.
+- **One format, two renderers.** One schema rendered by React in the builder and by SwiftUI on
+  the phone, checked against the same golden fixtures in both test suites.
+
+## A tour
+
+| | |
+| --- | --- |
+| <img alt="Template gallery" src="docs/images/templates.png"> **Templates**: weather, Hacker News, Bitcoin, habits, water, mood, and business examples | <img alt="Widget editor" src="docs/images/builder-editor.png"> **Editor**: layer tree, properties, every size side by side |
+| <img alt="Screen designer" src="docs/images/screen-designer.png"> **Screens**: the full-screen mini app a widget opens, designed the same way | <img alt="Data and settings" src="docs/images/data.png"> **Data**: web APIs and built-in lists, refresh by push or on a timer |
+| <img alt="A widgfred widget on the iPhone Home Screen" src="docs/images/phone-home.png" width="300"> **On the Home Screen**: rendered natively by WidgetKit | <img alt="A habits mini app on iPhone" src="docs/images/phone-screen.png" width="300"> **On the phone**: the mini app, with check-ins that sync |
+
+## Quick start
+
+You need Node.js 22.13 or later (it uses the built-in `node:sqlite`). Nothing else: no Docker,
+no database server.
 
 ```sh
+git clone https://github.com/uai-kit/widgfred
+cd widgfred
 npm install
 npm run dev            # API on http://localhost:8787, builder on http://localhost:5173
 ```
 
-Then open http://localhost:5173 and:
+Open http://localhost:5173, then:
 
-1. **Widgets → New widget →** pick *Bookings today*. Edit text, colors, icons; click a field's bind button to bind it to live data.
-2. **Publish.** Validation runs (schema, budgets, contrast); a version is created and snapshots are resolved.
-3. **Activity → Simulate a booking.** Watch `event.received → snapshot.resolved → push.scheduled → push.sent`.
-   Without APNs credentials the dispatcher uses a *log transport*, so the whole pipeline is visible with no Apple account.
-4. **New widget → News reader.** Switch the preview to *Interact* and click a headline: the *article* screen opens with
-   that story. Edit the screen like a widget (Screens tabs); **Activity → Publish a news story** updates the headlines.
+1. **Widgets → New widget →** pick a template. Edit text, colors and icons; press a field's
+   **bind** button to connect it to data.
+2. **Publish.** It checks the widget (format, size budgets, contrast), saves a version and
+   resolves it for every size.
+3. **Activity** shows what happens next: data changes, snapshots, pushes. Without Apple
+   credentials pushes go to a log, so the whole flow is visible with no Apple account.
 
-## Widgets that open into apps (screens)
+### On an iPhone or the simulator
 
-A widget definition can include **screens**: full-screen layouts built from the same nodes (plus `ScrollView`),
-resolved on the server with the tap's params. Any node can carry `open: { screen, params }`:
+You need macOS, Xcode 16 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Copy
+`ios/Config.local.xcconfig.example` to `ios/Config.local.xcconfig` with your own signing team,
+then:
+
+```sh
+cd ios && make generate   # then run the Widgfred scheme in Xcode
+```
+
+In the builder, **Devices → Add device** shows a code (and a QR code) to enter in the app. Add a
+widgfred widget to the Home Screen and pick your widget. [ios/README.md](ios/README.md) has the
+details: pairing, the free-account limits, push.
+
+## How it works
+
+```
+┌──────────────────┐  publish   ┌───────────────────────────┐  push        ┌─────────────────────────┐
+│ apps/builder     │──────────▶ │ apps/api                  │────────────▶ │ ios/                    │
+│ React + Vite     │            │ Hono + node:sqlite        │              │ SwiftUI app + WidgetKit │
+│ templates, tree, │ ◀───────── │ registry · resolver       │ ◀─────────── │ extension rendering the │
+│ properties, JSON │  preview   │ (JSONata) · snapshots ·   │  GET snapshot│ same schema (WidgetCore)│
+│ preview, devices │            │ events · taps · undo      │  (ETag)      │                         │
+└──────────────────┘            └───────────────────────────┘              └─────────────────────────┘
+                     packages/schema: the contract (Zod schemas, JSON Schema, templates, golden fixtures)
+```
+
+The server resolves each published widget into a **snapshot** per size: the layout with the data
+filled in. The phone fetches snapshots (with an ETag), caches them in the App Group, and the
+widget extension draws them with SwiftUI. A data change resolves new snapshots and nudges the
+phone.
+
+A widget can include **screens**, full-screen layouts built from the same nodes, resolved with the
+tap's parameters:
 
 ```jsonc
 // widget (medium): one row per story, generated from data with `repeat`
@@ -59,62 +115,51 @@ resolved on the server with the tap's params. Any node can carry `open: { screen
 { "type": "Text", "text": "{{ news.items[id = $$.params.id].body }}" }
 ```
 
-On iOS the tap becomes a deep link (`widgfred://open?definition=…&screen=article&params=…`). Medium/large widgets get
-one link per node; **small widgets support only one whole-widget tap** (iOS rule). The app fetches the screen and shows
-it full screen; links inside a screen push the next one. Screens are always fetched fresh when opened, never pushed.
-
-## On a phone or simulator
-
-See [`ios/README.md`](ios/README.md). In short: `cd ios && make generate`, run the **Widgfred** scheme, then in the builder
-**Devices → Add device** and enter the code in the app (or scan the QR code with the Camera app). Add the widget to the Home
-Screen and pick your published definition. `npm run demo:booking` changes the data; the widget follows.
-
-| Path | Needs | Status in this PoC |
-|---|---|---|
-| Silent push + timeline refresh | Simulator (`xcrun simctl push`) or a device with an Apple Developer account | Implemented, builds and is unit-tested |
-| **WidgetKit push updates (iOS 26)** | Xcode 26 + an iOS 26 device + APNs key | Code written behind `#if compiler(>=6.2)`; **not compiled or run yet** (built on Xcode 16.4) |
+More: [docs/api.md](docs/api.md) (the HTTP API), [docs/widget-platform-spec.md](docs/widget-platform-spec.md)
+(the platform this proves out), [docs/mvp-plan.md](docs/mvp-plan.md).
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| [`packages/schema`](packages/schema) | The contract. Hand-written TS types, Zod schemas (resolved and authored modes from one source), JSON Schema export, colors, family sizes, validation (budgets, contrast), templates, **golden snapshot fixtures** used by the TS and Swift tests |
-| [`apps/api`](apps/api) | Builder, device and webhook APIs; JSONata binding resolver; snapshot store; event pipeline; per-device debounce; APNs over HTTP/2 with a log fallback; mock web app. See its README |
-| [`apps/builder`](apps/builder) | Web builder: template gallery, layer tree, property panel, Monaco JSON view, per-family preview, publish/versions, devices with QR pairing, activity timeline. See its README |
-| [`ios`](ios) | XcodeGen project: app (pairing, on-device gallery, diagnostics), widget extension, `WidgetCore` Swift package (models, renderer, API client, Keychain, cache). See its README |
-| [`docs`](docs) | Spec, MVP plan, API contract |
+| [`packages/schema`](packages/schema) | The contract: TypeScript types, Zod schemas, JSON Schema export, colors, sizes, validation, templates, golden snapshot fixtures used by the TS and Swift tests |
+| [`apps/api`](apps/api) | Builder, device and webhook APIs; JSONata resolver; web data sources; snapshot store; taps and undo; push with a log fallback; a mock web app |
+| [`apps/builder`](apps/builder) | The web builder: templates, layer tree, properties, JSON view, previews, publishing, devices, activity |
+| [`ios`](ios) | XcodeGen project: the app (pairing, app hub, mini apps, diagnostics), the widget extension, and the `WidgetCore` Swift package |
+| [`docs`](docs) | Spec, MVP plan, API |
 
 ## Tests
 
 ```sh
-npm test                                   # schema + API + builder (vitest)
-npm run typecheck
-cd ios/WidgetCore && swift test            # Swift models, renderer, API client (macOS)
-cd ios && make generate && make build-sim  # app + extension, unsigned simulator build
+npm run typecheck && npm test && npm run build   # schema, API, builder (vitest)
+cd ios/WidgetCore && swift test                  # Swift models, renderer, tap queue, API client
+cd ios && make generate && make build-sim        # app + widget extension, unsigned simulator build
 ```
 
-The golden fixtures in `packages/schema/fixtures/snapshots` are decoded and rendered by **both** the web preview tests
-and the Swift tests, so a schema change that breaks either renderer fails CI.
+The golden fixtures in `packages/schema/fixtures/snapshots` are decoded and rendered by both the
+web preview tests and the Swift tests, so a schema change that breaks either renderer fails CI.
 
-## PoC shortcuts (deliberate)
+## Status and roadmap
 
-These keep the repo a one-command clone. Each maps to an MVP choice in [`docs/mvp-plan.md`](docs/mvp-plan.md).
+What works today, what's next and what the proof of concept leaves out on purpose:
+[ROADMAP.md](ROADMAP.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
-| PoC | MVP |
-|---|---|
-| `node:sqlite`, in-process debounce timers | Postgres + Graphile Worker (`job_key` debounce) |
-| Single demo user, no builder login | Web app SSO |
-| Mock web app inside the API process, called over HTTP with a service token + `X-Acting-User` | Same pattern against the real web app; OAuth token exchange before customers |
-| Opaque device token in the Keychain | Secure Enclave key + signed requests |
-| Two mock data sources (bookings, news), Home Screen families only, no buttons | Real sources, Lock Screen, App Intent actions (M3) |
-| Screens are read-only layouts | Images, forms/actions inside screens if the pilot asks for them |
+Findings so far:
 
-## Findings so far
+- **WidgetKit has no per-placement ID**, so an "instance" is (device, widget, size), and snapshots
+  are resolved once per (user, widget, size) and shared across devices.
+- **JSONata's timeout is wall-clock across awaits**: concurrent evaluations spent each other's
+  budget. Evaluations are serialized and the limit is a 1 s runaway guard.
+- **`fullBleed` can't vary per entry** (`contentMarginsDisabled()` is a configuration modifier),
+  so the renderer applies margins itself.
+- **`AsyncImage` doesn't work in widgets**, which is why images are out of the schema for now.
+- Open: the real **iOS 26 widget push budget**, the first thing to measure on a device.
 
-- **WidgetKit has no per-placement ID**, so an "instance" is `(device, definition, family)`, and snapshots are resolved once
-  per `(user, definition, family)` and shared across devices (cheaper than the spec's per-instance model).
-- **JSONata's timeout is wall-clock across awaits**: concurrent evaluations spent each other's budget and publish failed
-  under load. Evaluations are now serialized and the limit is a 1 s runaway guard (see `apps/api/src/resolver/bindings.ts`).
-- **`fullBleed` can't vary per entry** (`contentMarginsDisabled()` is a configuration modifier); the renderer applies margins itself.
-- **`AsyncImage` doesn't work in widgets**, which is why images are out of the PoC schema (server-side proxy is MVP work).
-- Open: the real **iOS 26 widget push budget** — the first thing to measure on a device.
+## Contributing
+
+Issues are welcome; pull requests come from the maintainer only. See
+[CONTRIBUTING.md](CONTRIBUTING.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
+
+## License
+
+[MIT](LICENSE)
