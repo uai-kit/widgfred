@@ -92,6 +92,21 @@
           }
         ]
       }
+    },
+    "accessoryCircular": {
+      "root": {
+        "type": "VStack", "frame": { "maxWidth": "infinity", "maxHeight": "infinity" }, "open": { "screen": "mood" },
+        "children": [
+          { "type": "Text", "font": 30, "text": "{{ mood.get.mood.option ? $lookup({'great': '😄', 'good': '🙂', 'okay': '😐', 'low': '😕', 'bad': '😞'}, mood.get.mood.value) : '?' }}" },
+          { "type": "Text", "text": "Mood", "font": "caption2", "lineLimit": 1 }
+        ]
+      }
+    },
+    "accessoryInline": {
+      "root": { "type": "HStack", "children": [
+        { "type": "Icon", "name": "heart" },
+        { "type": "Text", "text": "{{ 'Mood: ' & (mood.get.mood.option ? mood.get.mood.option.label : 'not logged') }}" }
+      ] }
     }
   },
   "screens": {

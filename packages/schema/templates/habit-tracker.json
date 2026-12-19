@@ -73,6 +73,18 @@
             "frame": { "maxWidth": "infinity", "maxHeight": "infinity" } }
         ]
       }
+    },
+    "accessoryCircular": {
+      "root": { "type": "Gauge", "style": "circular", "min": 0, "max": "{{ $count(habits.items) }}",
+        "value": "{{ $count(habits.items[doneToday]) }}",
+        "currentValueLabel": "{{ $string($count(habits.items[doneToday])) & '/' & $string($count(habits.items)) }}", "label": "Habits",
+        "open": { "screen": "habits" } }
+    },
+    "accessoryInline": {
+      "root": { "type": "HStack", "children": [
+        { "type": "Icon", "name": "checkmark" },
+        { "type": "Text", "text": "{{ $string($count(habits.items[doneToday])) & ' of ' & $string($count(habits.items)) & ' habits' }}" }
+      ] }
     }
   },
   "screens": {

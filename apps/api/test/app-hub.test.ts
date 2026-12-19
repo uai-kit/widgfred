@@ -50,8 +50,10 @@ describe("GET /v1/device/apps/:definitionId/activity", () => {
     expect(res.status).toBe(200);
     const rows = await json(res);
 
+    // Publishing resolves 4 sizes; checking "water" changes only the Lock Screen ones (they count today's checks).
     expect(rows.map((r: any) => r.type)).toEqual([
-      "check.set", "screen.opened", "snapshot.fetched", "snapshot.resolved", "snapshot.resolved", "definition.published",
+      "snapshot.resolved", "snapshot.resolved", "check.set", "screen.opened", "snapshot.fetched",
+      "snapshot.resolved", "snapshot.resolved", "snapshot.resolved", "snapshot.resolved", "definition.published",
     ]);
     // newest first
     const times = rows.map((r: any) => r.at);
@@ -70,7 +72,7 @@ describe("GET /v1/device/apps/:definitionId/activity", () => {
     expect(byType("definition.published")).toEqual([{ at: new Date(T0).toISOString(), type: "definition.published", detail: { version: 1 }, thisDevice: false }]);
     for (const r of byType("snapshot.resolved")) {
       expect(r.detail).toEqual({ version: 1 });
-      expect(["systemSmall", "systemMedium"]).toContain(r.family);
+      expect(["systemSmall", "systemMedium", "accessoryCircular", "accessoryInline"]).toContain(r.family);
       expect(r.thisDevice).toBe(false);
     }
 
@@ -177,7 +179,7 @@ describe("GET /v1/device/apps/:definitionId", () => {
       app: habits.app,
       version: 1,
       publishedAt: new Date(T0).toISOString(),
-      families: ["systemSmall", "systemMedium"],
+      families: ["systemSmall", "systemMedium", "accessoryCircular", "accessoryInline"],
       screens: ["habits"],
       home: "habits",
       permissions: [{ kind: "checkins" }, { kind: "push" }],

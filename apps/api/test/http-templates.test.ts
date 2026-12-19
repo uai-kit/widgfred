@@ -129,12 +129,51 @@ describe("every starter template resolves in sample mode (families and screens)"
     expect(findNodes(out.screens.water.root, (n) => n.type === "Chart")[0].data).toHaveLength(35);
   });
 
-  it.each(["tpl_water", "tpl_days_since", "tpl_mood"])("%s: every family and screen resolves live (no stored values yet) with no issues", async (id) => {
+  it.each(["tpl_water", "tpl_days_since", "tpl_mood", "tpl_habit_tracker"])("%s: every family and screen resolves live (no stored values yet) with no issues", async (id) => {
     const def = TEMPLATES.find((t) => t.id === id)!;
     const out = await previewAt(def, Date.UTC(2027, 2, 24, 12), "live");
     expect(out.issues).toEqual([]);
     for (const family of FAMILIES) if (def.families[family]) expect(out.snapshots[family], `${family} snapshot`).toBeDefined();
     for (const screen of Object.keys(def.screens ?? {})) expect(out.screens[screen], `${screen} screen`).toBeDefined();
+  });
+
+  it.each([
+    ["tpl_water", ["accessoryCircular", "accessoryRectangular", "accessoryInline"]],
+    ["tpl_days_since", ["accessoryRectangular", "accessoryInline"]],
+    ["tpl_mood", ["accessoryCircular", "accessoryInline"]],
+    ["tpl_habit_tracker", ["accessoryCircular", "accessoryInline"]],
+  ] as const)("%s has Lock Screen sizes %j that resolve live and in sample mode, with the soft backdrop on", async (id, families) => {
+    const def = TEMPLATES.find((t) => t.id === id)!;
+    expect(Object.keys(def.families).filter((f) => f.startsWith("accessory"))).toEqual(families);
+    for (const data of ["sample", "live"] as const) {
+      const out = await previewAt(def, Date.UTC(2027, 2, 24, 12), data);
+      expect(out.issues, data).toEqual([]);
+      for (const family of families) expect(out.snapshots[family]?.lockScreenBackground, `${data} ${family}`).toBe(true);
+      expect(out.snapshots.systemSmall?.lockScreenBackground).toBeUndefined();
+    }
+  });
+
+  it("turning the soft backdrop off is carried in Lock Screen snapshots and changes their hash only", async () => {
+    const def = TEMPLATES.find((t) => t.id === "tpl_water")!;
+    const at = Date.UTC(2027, 2, 24, 12);
+    const on = await previewAt(def, at, "live");
+    const off = await previewAt({ ...def, lockScreenBackground: false }, at, "live");
+    expect(off.issues).toEqual([]);
+    expect(off.snapshots.accessoryCircular.lockScreenBackground).toBe(false);
+    expect(off.snapshots.accessoryCircular.hash).not.toBe(on.snapshots.accessoryCircular.hash);
+    expect(off.snapshots.accessoryInline.hash).not.toBe(on.snapshots.accessoryInline.hash);
+    expect(off.snapshots.systemSmall.hash).toBe(on.snapshots.systemSmall.hash);
+  });
+
+  it("water's Lock Screen sizes show the count and add a glass", async () => {
+    const out = await previewAt(TEMPLATES.find((t) => t.id === "tpl_water")!, Date.UTC(2027, 2, 24, 12), "live");
+    const texts = (f: string) =>
+      findNodes(visible(out.snapshots[f].root), (n) => n.type === "Text" || n.type === "Gauge").map((n) => n.text ?? n.currentValueLabel).join(" ");
+    const adds = (f: string) => findNodes(out.snapshots[f].root, (n) => n.change?.add === 1).length;
+    expect(texts("accessoryCircular")).toContain("0/8");
+    expect(texts("accessoryRectangular")).toContain("0 of 8 glasses");
+    expect(texts("accessoryInline")).toBe("0 of 8");
+    expect([adds("accessoryCircular"), adds("accessoryRectangular"), adds("accessoryInline")]).toEqual([1, 1, 0]);
   });
 
   it.each(["sample", "live"] as const)("days since (%s): the trip shows \"in N days\", then \"N days ago\", in the widget and the screen", async (data) => {

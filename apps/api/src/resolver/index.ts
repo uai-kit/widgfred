@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   canonicalJson,
   FAMILIES,
+  isAccessoryFamily,
   isHttpSource,
   isStoreSource,
   isTrackerSource,
@@ -364,6 +365,8 @@ export function createResolver({
         if (hasError(tagged)) continue;
 
         const { root, background, fullBleed } = layout;
+        // Lock Screen snapshots always say whether to draw the system's soft backdrop (default on).
+        const lockScreenBackground = isAccessoryFamily(family) ? definition.lockScreenBackground ?? true : undefined;
         const variants = await buildVariants({
           definition, user, nowMs, scope, inputs, root,
           resolveRoot: async (sc) => {
@@ -379,10 +382,11 @@ export function createResolver({
           family,
           generatedAt: now,
           // Covers the day and zone too, so a new day is a new hash even when the root is the same (a 304 can't keep a stale day).
-          hash: createHash("sha256").update(canonicalJson({ root, background, fullBleed, day, timeZone: user.timeZone, variants })).digest("hex"),
+          hash: createHash("sha256").update(canonicalJson({ root, background, fullBleed, lockScreenBackground, day, timeZone: user.timeZone, variants })).digest("hex"),
           root,
           ...(background !== undefined && { background }),
           ...(fullBleed !== undefined && { fullBleed }),
+          ...(lockScreenBackground !== undefined && { lockScreenBackground }),
           nextRefresh: iso(Math.min(nowMs + definition.refresh.fallbackIntervalMinutes * 60_000, dayEndMs)),
           day,
           timeZone: user.timeZone,
