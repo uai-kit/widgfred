@@ -41,6 +41,51 @@ struct HomeEntryView: View {
                 .environment(\.checkStrategy, .widget(definitionId: snapshot.definitionId))
                 .environment(\.changeStrategy, .widget(definitionId: snapshot.definitionId))
                 .redacted(reason: entry.isPlaceholder ? .placeholder : [])
+                .modifier(EntryMarks(entry: entry, family: family))
+        case .unpaired:
+            MessageView(icon: "iphone.and.arrow.forward", title: "Open widgfred to pair")
+        case .unconfigured:
+            MessageView(icon: "hand.tap", title: "Choose a widget", detail: "Touch and hold, then Edit Widget.")
+        case .unavailable(let message):
+            MessageView(icon: "rectangle.dashed", title: message)
+        case .turnedOff(let name):
+            MessageView(icon: "power", title: "\(name) is turned off", detail: "Turn it on in Widgfred")
+        case .error(let message):
+            MessageView(icon: "wifi.exclamationmark", title: message)
+        }
+    }
+}
+
+/// Undo, "Not synced" and "as of": in the corners, or side by side at the top centre of the round Lock Screen size
+/// (`AccessoryRules.markPlacement`), whose corners are clipped away.
+private struct EntryMarks: ViewModifier {
+    let entry: HomeEntry
+    let family: Family
+
+    func body(content: Content) -> some View {
+        switch AccessoryRules.markPlacement(family: family) {
+        case .topCenter:
+            content.overlay(alignment: .top) {
+                HStack(spacing: 3) {
+                    if let undo = entry.undo, !entry.isPlaceholder, AccessoryRules.undo(family: family) != .hidden {
+                        UndoButton(undo: undo, compact: true)
+                    }
+                    if let text = entry.mark.text, AccessoryRules.pendingMark(family: family) != .hidden {
+                        MarkGlyph(symbol: AccessoryRules.pendingGlyph, label: text)
+                    }
+                    if entry.isStale, entry.undo == nil, entry.asOf != nil, AccessoryRules.staleIndicator(family: family) != .hidden {
+                        MarkGlyph(symbol: AccessoryRules.staleGlyph, label: "Not updated recently")
+                    }
+                }
+                .padding(.top, 4)
+            }
+        case .corners:
+            corners(content)
+        }
+    }
+
+    private func corners(_ content: Content) -> some View {
+        content
                 .overlay(alignment: .bottomTrailing) {
                     // The Undo window is right after a tap, so the data is fresh; one chip at a time on the edges.
                     if entry.isStale, entry.undo == nil, let asOf = entry.asOf {
@@ -70,17 +115,6 @@ struct HomeEntryView: View {
                         }
                     }
                 }
-        case .unpaired:
-            MessageView(icon: "iphone.and.arrow.forward", title: "Open widgfred to pair")
-        case .unconfigured:
-            MessageView(icon: "hand.tap", title: "Choose a widget", detail: "Touch and hold, then Edit Widget.")
-        case .unavailable(let message):
-            MessageView(icon: "rectangle.dashed", title: message)
-        case .turnedOff(let name):
-            MessageView(icon: "power", title: "\(name) is turned off", detail: "Turn it on in Widgfred")
-        case .error(let message):
-            MessageView(icon: "wifi.exclamationmark", title: message)
-        }
     }
 }
 

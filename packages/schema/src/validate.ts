@@ -55,13 +55,12 @@ export function validateResolvedLayout(
   }
 
   const accessory = isAccessoryFamily(family);
-  // The Lock Screen is drawn by the system in one tint: colors become levels of it, so contrast can't be judged here.
-  for (const mode of accessory ? [] : (["light", "dark"] as Appearance[])) {
+  for (const mode of ["light", "dark"] as Appearance[]) {
     const bg = l.background ? colorToHex(l.background, mode) : WIDGET_BACKGROUND[mode];
-    walk(l.root, `${base}/root`, solid(bg, WIDGET_BACKGROUND[mode]), mode, family, issues);
+    // The Lock Screen is drawn by the system in one tint: colors become levels of it, so contrast can't be judged there.
+    walk(l.root, `${base}/root`, solid(bg, WIDGET_BACKGROUND[mode]), mode, family, issues, !accessory);
   }
   if (accessory) {
-    walkContent(l.root, `${base}/root`, family, issues);
     if (l.background !== undefined) {
       issues.push({ level: "error", family, path: `${base}/background`, message: "Lock Screen widgets have no background of their own: the Lock Screen shows through" });
     }
@@ -99,29 +98,17 @@ const INLINE_BUTTONS = "The one-line Lock Screen widget can't have buttons. Tapp
 
 /** accessoryInline: a Text, or an HStack of exactly an Icon then a Text; no `change` or `check` anywhere. */
 function checkInline(root: Node, path: string, issues: ValidationIssue[]): void {
-  const kids = root.type === "HStack" ? root.children : undefined;
-  const ok = root.type === "Text" || (kids?.length === 2 && kids[0]!.type === "Icon" && kids[1]!.type === "Text");
+  // Hidden nodes aren't drawn (the phone skips them too), so they don't count.
+  const kids = root.type === "HStack" ? root.children.filter((c) => !c.hidden) : undefined;
+  const ok = root.type === "Text"
+    || (kids?.length === 2 && kids[0]!.type === "Icon" && kids[1]!.type === "Text")
+    || (kids?.length === 1 && kids[0]!.type === "Text");
   if (!ok) issues.push({ level: "error", family: "accessoryInline", path, message: INLINE_SHAPE });
   for (const t of collectNodes(root, path)) {
     if (t.node.change || t.node.check) issues.push({ level: "error", family: "accessoryInline", path: t.path, message: INLINE_BUTTONS });
   }
 }
 
-/** The content checks of `walk` that don't depend on colors (Lock Screen families skip contrast). */
-function walkContent(node: Node, path: string, family: Family, issues: ValidationIssue[]): void {
-  if (node.hidden) return;
-  if (node.type === "Text" && node.text === undefined && node.date === undefined) {
-    issues.push({ level: "error", family, path, message: "Text needs `text` or `date`" });
-  }
-  if (node.type === "Gauge") {
-    const min = node.min ?? 0;
-    const max = node.max ?? 1;
-    if (node.value < min || node.value > max) {
-      issues.push({ level: "warning", family, path, message: `Gauge value ${node.value} is outside ${min}…${max}` });
-    }
-  }
-  if ("children" in node) node.children.forEach((c, i) => walkContent(c, `${path}/children/${i}`, family, issues));
-}
 
 /** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */
 export function validateResolvedScreen(
@@ -277,7 +264,9 @@ function solid(hex: string, fallback: string): string {
   return alpha(hex) < 1 ? fallback : hex.slice(0, 7);
 }
 
-function walk(node: Node, path: string, bg: string, mode: Appearance, family: Family, issues: ValidationIssue[]): void {
+function walk(
+  node: Node, path: string, bg: string, mode: Appearance, family: Family, issues: ValidationIssue[], contrast = true,
+): void {
   if (node.hidden) return;
   const here = node.background ? solid(colorToHex(node.background, mode), bg) : bg;
 
@@ -285,9 +274,9 @@ function walk(node: Node, path: string, bg: string, mode: Appearance, family: Fa
     if (node.text === undefined && node.date === undefined) {
       issues.push({ level: "error", family, path, message: "Text needs `text` or `date`" });
     }
-    checkContrast(node.color ?? "primary", here, textSize(node.font), node.weight, path, mode, family, issues);
+    if (contrast) checkContrast(node.color ?? "primary", here, textSize(node.font), node.weight, path, mode, family, issues);
   }
-  if (node.type === "Icon") {
+  if (node.type === "Icon" && contrast) {
     checkContrast(node.color ?? "primary", here, node.size ?? 17, node.weight, path, mode, family, issues);
   }
   if (node.type === "Gauge") {
@@ -301,7 +290,7 @@ function walk(node: Node, path: string, bg: string, mode: Appearance, family: Fa
   if ("children" in node) {
     let layerBg = here;
     node.children.forEach((child, i) => {
-      walk(child, `${path}/children/${i}`, layerBg, mode, family, issues);
+      walk(child, `${path}/children/${i}`, layerBg, mode, family, issues, contrast);
       // In a ZStack, a filled shape acts as the background of the siblings drawn after it.
       if (node.type === "ZStack" && isShape(child) && child.fill && !child.hidden) {
         const fill = solid(colorToHex(child.fill, mode), layerBg);

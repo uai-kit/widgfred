@@ -113,6 +113,7 @@ public struct AccessoryMessageView: View {
             Image(systemName: AccessoryMessage.glyphSymbol)
                 .font(.title2)
                 .minimumScaleFactor(0.5)
+                .accessibilityLabel(AccessoryMessage.accessibilityLabel(for: content) ?? "Widgfred")
         case .words(let words):
             if family == .accessoryInline {
                 Text(verbatim: words)

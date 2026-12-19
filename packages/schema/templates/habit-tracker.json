@@ -75,7 +75,7 @@
       }
     },
     "accessoryCircular": {
-      "root": { "type": "Gauge", "style": "circular", "min": 0, "max": "{{ $count(habits.items) }}",
+      "root": { "type": "Gauge", "style": "circular", "min": 0, "max": "{{ $max([$count(habits.items), 1]) }}",
         "value": "{{ $count(habits.items[doneToday]) }}",
         "currentValueLabel": "{{ $string($count(habits.items[doneToday])) & '/' & $string($count(habits.items)) }}", "label": "Habits",
         "open": { "screen": "habits" } }

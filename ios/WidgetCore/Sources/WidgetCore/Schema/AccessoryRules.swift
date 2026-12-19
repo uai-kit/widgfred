@@ -25,18 +25,7 @@ public enum AccessoryMessage: Equatable, Sendable {
 
     /// The message of a non-snapshot state in an accessory family; nil for a snapshot or a Home Screen family.
     public static func text(for content: WidgetEntryContent, family: Family) -> AccessoryMessage? {
-        guard family.isAccessory else { return nil }
-        let rectangle: String
-        let inline: String
-        switch content {
-        case .snapshot: return nil
-        case .unpaired, .unconfigured, .error:
-            rectangle = "Open Widgfred"; inline = "Widgfred"
-        case .unavailable:
-            rectangle = "Not available in this size"; inline = "Not available"
-        case .turnedOff(let name):
-            rectangle = "\(name) is off"; inline = "\(name) is off"
-        }
+        guard family.isAccessory, let (rectangle, inline) = words(for: content) else { return nil }
         switch family {
         case .accessoryCircular: return .appGlyph
         case .accessoryRectangular: return .words(rectangle)
@@ -44,6 +33,28 @@ public enum AccessoryMessage: Equatable, Sendable {
         case .systemSmall, .systemMedium, .systemLarge: return nil
         }
     }
+
+    /// What VoiceOver reads for the round size's glyph: the words the rectangle shows.
+    public static func accessibilityLabel(for content: WidgetEntryContent) -> String? {
+        words(for: content)?.rectangle
+    }
+
+    private static func words(for content: WidgetEntryContent) -> (rectangle: String, inline: String)? {
+        switch content {
+        case .snapshot: nil
+        case .unpaired, .unconfigured, .error: ("Open Widgfred", "Widgfred")
+        case .unavailable: ("Not available in this size", "Not available")
+        case .turnedOff(let name): ("\(name) is off", "\(name) is off")
+        }
+    }
+}
+
+/// Where the marks (Undo, "Not synced", "as of") sit on a widget.
+public enum MarkPlacement: Equatable, Sendable {
+    /// Undo top-left, "Not synced" top-right, "as of" bottom-right.
+    case corners
+    /// Side by side at the top centre: the round size is clipped to a circle, so its corners don't show.
+    case topCenter
 }
 
 /// How a small note (a mark or the stale indicator) shows in a family.
@@ -81,6 +92,10 @@ public enum AccessoryRules {
 
     /// The "as of HH:mm" chip.
     public static func staleIndicator(family: Family) -> AccessoryMark { mark(family) }
+
+    public static func markPlacement(family: Family) -> MarkPlacement {
+        family == .accessoryCircular ? .topCenter : .corners
+    }
 
     private static func mark(_ family: Family) -> AccessoryMark {
         switch family {

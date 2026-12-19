@@ -81,6 +81,12 @@ describe("one-line Lock Screen widget (accessoryInline)", () => {
     expect(errors("accessoryInline", root)).toContainEqual(expect.objectContaining({ message: shapeMessage }));
   });
 
+  it("ignores hidden nodes, as the phone does", () => {
+    const hiddenText = { type: "Text", text: "x", hidden: true };
+    expect(errors("accessoryInline", { type: "HStack", children: [icon, text, hiddenText] })).toEqual([]);
+    expect(errors("accessoryInline", { type: "HStack", children: [{ ...icon, hidden: true }, text] })).toEqual([]);
+  });
+
   it("rejects buttons anywhere in the tree", () => {
     const buttonMessage = "The one-line Lock Screen widget can't have buttons. Tapping it opens the app.";
     const change = { ...text, change: { store: "vals", item: "glasses", add: 1, op: "add", kind: "count", value: 3, itemName: "Glasses", label: "Add 1 to Glasses" } };
@@ -112,6 +118,12 @@ describe("Lock Screen validation", () => {
     expect(issues).toContainEqual(expect.objectContaining({
       level: "warning", message: "Lock Screen widgets only support a whole-widget tap: only the first `open` is used",
     }));
+  });
+
+  it.each(ACCESSORY_FAMILIES)("%s still runs the content checks (a Text needs text, a gauge stays in range)", (family) => {
+    expect(errors(family, { type: "Text" })).toContainEqual(expect.objectContaining({ message: "Text needs `text` or `date`" }));
+    const gauge = validateResolvedLayout(family, { root: { type: "Gauge", value: 2, min: 0, max: 1 } });
+    expect(gauge).toContainEqual(expect.objectContaining({ level: "warning", message: "Gauge value 2 is outside 0…1" }));
   });
 
   it("keeps node backgrounds and colors", () => {

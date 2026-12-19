@@ -165,6 +165,40 @@ describe("every starter template resolves in sample mode (families and screens)"
     expect(off.snapshots.systemSmall.hash).toBe(on.snapshots.systemSmall.hash);
   });
 
+  it("days since, mood and habit tracker Lock Screen sizes show their values and buttons", async () => {
+    const at = Date.UTC(2027, 2, 24, 12);
+    const texts = (out: Preview, f: string) =>
+      findNodes(visible(out.snapshots[f].root), (n) => n.type === "Text" || n.type === "Gauge").map((n) => n.text ?? n.currentValueLabel).join(" ");
+
+    const days = await previewAt(TEMPLATES.find((t) => t.id === "tpl_days_since")!, at, "live");
+    expect(texts(days, "accessoryRectangular")).toBe("Smoke-free Tap Reset to start Reset");
+    expect(texts(days, "accessoryInline")).toBe("Smoke-free not started");
+    expect(findNodes(days.snapshots.accessoryRectangular.root, (n) => n.change?.today === true)).toHaveLength(1);
+    const daysSample = await previewAt(TEMPLATES.find((t) => t.id === "tpl_days_since")!, at, "sample");
+    expect(texts(daysSample, "accessoryInline")).toMatch(/^Smoke-free \d+ days?$/);
+
+    const mood = await previewAt(TEMPLATES.find((t) => t.id === "tpl_mood")!, at, "live");
+    expect(texts(mood, "accessoryCircular")).toBe("? Mood");
+    expect(texts(mood, "accessoryInline")).toBe("Mood: not logged");
+    expect(mood.snapshots.accessoryCircular.root.open).toEqual({ screen: "mood" });
+    const moodSample = await previewAt(TEMPLATES.find((t) => t.id === "tpl_mood")!, at, "sample");
+    expect(texts(moodSample, "accessoryInline")).toMatch(/^Mood: (Great|Good|Okay|Low|Bad)$/);
+    expect(texts(moodSample, "accessoryCircular")).toMatch(/^(😄|🙂|😐|😕|😞) Mood$/u);
+
+    const habitsDef = TEMPLATES.find((t) => t.id === "tpl_habit_tracker")!;
+    const n = (habitsDef.dataSources[0] as { tracker: { items: unknown[] } }).tracker.items.length;
+    const habits = await previewAt(habitsDef, at, "live");
+    expect(texts(habits, "accessoryCircular")).toBe(`0/${n}`);
+    expect(texts(habits, "accessoryInline")).toBe(`0 of ${n} habits`);
+    expect(habits.snapshots.accessoryCircular.root).toMatchObject({ type: "Gauge", value: 0, min: 0, max: n, open: { screen: "habits" } });
+  });
+
+  it("habit tracker's round gauge keeps a range when there are no habits", async () => {
+    const def = structuredClone(TEMPLATES.find((t) => t.id === "tpl_habit_tracker")!);
+    const gauge = def.families.accessoryCircular!.root as { max: unknown };
+    expect(gauge.max).toBe("{{ $max([$count(habits.items), 1]) }}");
+  });
+
   it("water's Lock Screen sizes show the count and add a glass", async () => {
     const out = await previewAt(TEMPLATES.find((t) => t.id === "tpl_water")!, Date.UTC(2027, 2, 24, 12), "live");
     const texts = (f: string) =>

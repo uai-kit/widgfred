@@ -143,6 +143,23 @@ final class LockScreenTests: XCTestCase {
         XCTAssertFalse(AccessoryRules.drawsBackdrop(family: .systemSmall, lockScreenBackground: true))
     }
 
+    /// The round size shows only a glyph, so VoiceOver reads the words the rectangle would show.
+    func testAccessoryMessageAccessibilityLabels() {
+        XCTAssertEqual(AccessoryMessage.accessibilityLabel(for: .unpaired), "Open Widgfred")
+        XCTAssertEqual(AccessoryMessage.accessibilityLabel(for: .unconfigured), "Open Widgfred")
+        XCTAssertEqual(AccessoryMessage.accessibilityLabel(for: .error("boom")), "Open Widgfred")
+        XCTAssertEqual(AccessoryMessage.accessibilityLabel(for: .unavailable("x")), "Not available in this size")
+        XCTAssertEqual(AccessoryMessage.accessibilityLabel(for: .turnedOff("Water")), "Water is off")
+    }
+
+    /// The round size is clipped to a circle: its marks sit together at the top centre, not in the corners.
+    func testMarkPlacement() {
+        XCTAssertEqual(AccessoryRules.markPlacement(family: .accessoryCircular), .topCenter)
+        for family in [Family.accessoryRectangular, .accessoryInline, .systemSmall, .systemMedium, .systemLarge] {
+            XCTAssertEqual(AccessoryRules.markPlacement(family: family), .corners, "\(family)")
+        }
+    }
+
     func testPendingAndUndoMarks() {
         XCTAssertEqual(AccessoryRules.pendingMark(family: .accessoryInline), .hidden)
         XCTAssertEqual(AccessoryRules.pendingMark(family: .accessoryCircular), .glyph)
