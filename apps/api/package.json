@@ -2,6 +2,7 @@
   "name": "@widgfred/api",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Registry, resolver, snapshot store, event ingest, push dispatcher and a mock web app.",
   "scripts": {

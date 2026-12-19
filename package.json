@@ -1,6 +1,7 @@
 {
   "name": "widgfred",
   "private": true,
+  "license": "MIT",
   "description": "Proof of concept: design iOS widgets on the web, bind them to live data, push them to iPhones.",
   "type": "module",
   "engines": {
@@ -20,6 +21,9 @@
     "test:watch": "vitest",
     "schema:export": "npm run export --workspace @widgfred/schema",
     "demo:booking": "npm run demo:booking --workspace @widgfred/api"
+  },
+  "overrides": {
+    "dompurify": "^3.5.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

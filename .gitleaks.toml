@@ -1,0 +1,17 @@
+# gitleaks: the default rules, plus the fake values the tests use on purpose.
+# Each entry is tied to one file AND one value, so a real secret in the same
+# file, or the same value anywhere else, is still reported.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Variant key fixture (12 hex characters, not a credential)"
+condition = "AND"
+paths = ['''^packages/schema/test/offline\.test\.ts$''']
+regexes = ['''^0123456789ab$''']
+
+[[allowlists]]
+description = "Fake secrets that the HTTP source tests check are redacted"
+condition = "AND"
+paths = ['''^apps/api/test/http-sources\.test\.ts$''']
+regexes = ['''^(sk-live-4f9a7c1e2b|0123456789abcdef)$''']

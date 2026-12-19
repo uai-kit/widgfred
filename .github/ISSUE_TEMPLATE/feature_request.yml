@@ -1,0 +1,23 @@
+name: Feature request
+description: A widget part, data source, template or app feature you need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: building
+    attributes:
+      label: What you are building
+      description: The widget or app you want to make, and who it is for.
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: Where widgfred gets in the way
+      description: What you tried, and what is missing or hard.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: An idea for how it could work
+      description: Optional. A sketch, a screenshot of something similar, or code.
