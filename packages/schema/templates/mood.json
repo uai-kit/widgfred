@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "id": "tpl_mood",
+  "name": "Mood",
+  "description": "Log how you feel with one tap from the Home Screen, and see your last five weeks in color.",
+  "app": { "icon": "heart", "color": "#FF5FA2", "home": "mood" },
+  "dataSources": [
+    {
+      "id": "mood",
+      "store": {
+        "days": 35,
+        "items": [
+          { "id": "mood", "name": "Mood", "note": "How are you today?", "kind": "choice", "icon": "heart", "color": "#FF5FA2",
+            "options": [
+              { "id": "great", "label": "Great", "color": "#34C759" },
+              { "id": "good", "label": "Good", "color": "#A4D65E" },
+              { "id": "okay", "label": "Okay", "color": "#FFD60A" },
+              { "id": "low", "label": "Low", "color": "#FF9F0A" },
+              { "id": "bad", "label": "Bad", "color": "#FF453A" }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "refresh": { "mode": "interval", "minIntervalMinutes": 30, "fallbackIntervalMinutes": 120 },
+  "families": {
+    "systemSmall": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 4,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "mood" },
+        "children": [
+          { "type": "Text", "text": "How are you?", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "Text", "text": "{{ mood.get.mood.option ? $lookup({'great': '\ud83d\ude04', 'good': '\ud83d\ude42', 'okay': '\ud83d\ude10', 'low': '\ud83d\ude15', 'bad': '\ud83d\ude1e'}, mood.get.mood.value) & ' ' & mood.get.mood.option.label : 'Not logged yet' }}",
+            "font": "headline", "color": "{{ mood.get.mood.option.color ? mood.get.mood.option.color : '#8E8E93' }}", "lineLimit": 1 },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "HStack", "spacing": 2,
+            "repeat": { "items": "{{ mood.get.mood.options }}", "as": "o" },
+            "children": [
+              { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 32 },
+                "change": { "store": "mood", "item": "mood", "set": "{{ o.id }}" },
+                "children": [
+                  { "type": "Circle", "fill": "{{ mood.get.mood.value = o.id ? o.color : '#2C2C2E' }}", "opacity": "{{ mood.get.mood.value = o.id ? 0.35 : 1 }}" },
+                  { "type": "Text", "text": "{{ $lookup({'great': '\ud83d\ude04', 'good': '\ud83d\ude42', 'okay': '\ud83d\ude10', 'low': '\ud83d\ude15', 'bad': '\ud83d\ude1e'}, o.id) }}", "font": 17, "color": "#FFFFFF" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "systemMedium": {
+      "background": "#161618",
+      "root": {
+        "type": "VStack", "align": "leading", "spacing": 8,
+        "frame": { "maxWidth": "infinity", "maxHeight": "infinity", "alignment": "topLeading" },
+        "open": { "screen": "mood" },
+        "children": [
+          { "type": "HStack", "spacing": 8, "children": [
+            { "type": "Text", "text": "How are you?", "font": "subheadline", "weight": "semibold", "color": "#FFFFFF", "lineLimit": 1 },
+            { "type": "Spacer", "minLength": 4 },
+            { "type": "Text", "text": "{{ mood.get.mood.option ? mood.get.mood.option.label : 'Not logged yet' }}",
+              "font": "subheadline", "weight": "semibold", "color": "{{ mood.get.mood.option.color ? mood.get.mood.option.color : '#8E8E93' }}", "lineLimit": 1 }
+          ]},
+          { "type": "HStack", "spacing": 8,
+            "repeat": { "items": "{{ mood.get.mood.options }}", "as": "o" },
+            "children": [
+              { "type": "ZStack", "frame": { "maxWidth": "infinity", "height": 40 },
+                "change": { "store": "mood", "item": "mood", "set": "{{ o.id }}" },
+                "children": [
+                  { "type": "RoundedRectangle", "radius": 12, "fill": "{{ mood.get.mood.value = o.id ? o.color : '#2C2C2E' }}", "opacity": "{{ mood.get.mood.value = o.id ? 0.35 : 1 }}" },
+                  { "type": "Text", "text": "{{ $lookup({'great': '\ud83d\ude04', 'good': '\ud83d\ude42', 'okay': '\ud83d\ude10', 'low': '\ud83d\ude15', 'bad': '\ud83d\ude1e'}, o.id) }}", "font": 22, "color": "#FFFFFF" }
+                ]
+              }
+            ]
+          },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "HStack", "spacing": 4,
+            "children": [
+              { "type": "HStack", "spacing": 4,
+                "repeat": { "items": "{{ ( $d := mood.get.mood.days; $n := $count($d); [$filter($d, function($v, $i) { $i >= $n - 14 })] ) }}", "as": "day" },
+                "children": [
+                  { "type": "Circle", "frame": { "width": 12, "height": 12 }, "fill": "{{ day.color ? day.color : '#2C2C2E' }}" }
+                ]
+              },
+              { "type": "Spacer", "minLength": 4 },
+              { "type": "Text", "text": "Last 2 weeks", "font": "caption2", "color": "#8E8E93", "lineLimit": 1 }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "screens": {
+    "mood": {
+      "title": "Mood",
+      "background": "#0B0B0D",
+      "root": {
+        "type": "ScrollView", "align": "leading", "spacing": 12,
+        "padding": { "horizontal": 16, "vertical": 12 },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 12,
+            "padding": 14, "background": "#1C1C1E", "cornerRadius": 18,
+            "frame": { "maxWidth": "infinity", "alignment": "leading" },
+            "children": [
+              { "type": "Text", "text": "How are you today?", "font": "headline", "color": "#FFFFFF" },
+              { "type": "HStack", "spacing": 8,
+                "repeat": { "items": "{{ mood.get.mood.options }}", "as": "o" },
+                "children": [
+                  { "type": "VStack", "spacing": 4, "frame": { "maxWidth": "infinity" },
+                    "change": { "store": "mood", "item": "mood", "set": "{{ o.id }}" },
+                    "children": [
+                      { "type": "ZStack", "frame": { "width": 48, "height": 48 }, "children": [
+                        { "type": "Circle", "fill": "{{ mood.get.mood.value = o.id ? o.color : '#2C2C2E' }}", "opacity": "{{ mood.get.mood.value = o.id ? 0.35 : 1 }}" },
+                        { "type": "Text", "text": "{{ $lookup({'great': '\ud83d\ude04', 'good': '\ud83d\ude42', 'okay': '\ud83d\ude10', 'low': '\ud83d\ude15', 'bad': '\ud83d\ude1e'}, o.id) }}", "font": 26, "color": "#FFFFFF" }
+                      ]},
+                      { "type": "Text", "text": "{{ o.label }}", "font": "caption", "color": "{{ mood.get.mood.value = o.id ? o.color : '#8E8E93' }}", "lineLimit": 1 }
+                    ]
+                  }
+                ]
+              },
+              { "type": "HStack", "spacing": 6,
+                "hidden": "{{ $not(mood.get.mood.option) }}",
+                "change": { "store": "mood", "item": "mood", "set": null },
+                "children": [
+                  { "type": "Text", "text": "Clear today", "font": "subheadline", "weight": "semibold", "color": "#8E8E93" }
+                ]
+              }
+            ]
+          },
+          { "type": "VStack", "align": "leading", "spacing": 10,
+            "padding": 14, "background": "#1C1C1E", "cornerRadius": 18,
+            "frame": { "maxWidth": "infinity", "alignment": "leading" },
+            "children": [
+              { "type": "Text", "text": "Last 5 weeks", "font": "headline", "color": "#FFFFFF" },
+              { "type": "VStack", "align": "leading", "spacing": 6,
+                "repeat": { "items": "{{ ( $d := mood.get.mood.days; [0, 1, 2, 3, 4].( $w := $; { 'days': [$filter($d, function($v, $i) { $floor($i / 7) = $w })] } ) ) }}", "as": "week" },
+                "children": [
+                  { "type": "HStack", "spacing": 6,
+                    "repeat": { "items": "{{ week.days }}", "as": "day" },
+                    "children": [
+                      { "type": "Circle", "frame": { "width": 18, "height": 18 }, "fill": "{{ day.color ? day.color : '#2C2C2E' }}" }
+                    ]
+                  }
+                ]
+              },
+              { "type": "VStack", "align": "leading", "spacing": 4,
+                "repeat": { "items": "{{ mood.get.mood.options }}", "as": "o" },
+                "children": [
+                  { "type": "HStack", "spacing": 8,
+                    "children": [
+                      { "type": "Circle", "fill": "{{ o.color }}", "frame": { "width": 10, "height": 10 } },
+                      { "type": "Text", "text": "{{ o.label }}", "font": "footnote", "color": "#FFFFFF" },
+                      { "type": "Spacer" },
+                      { "type": "Text", "text": "{{ ( $id := o.id; $c := $count(mood.get.mood.days[value = $id]); $string($c) & ($c = 1 ? ' day' : ' days') ) }}", "font": "footnote", "color": "#8E8E93", "monospacedDigit": true }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

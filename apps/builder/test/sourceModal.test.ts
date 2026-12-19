@@ -360,12 +360,12 @@ describe("new things", () => {
     expect(r.success ? [] : r.error.issues).toEqual([]);
     expect(addScreen(base(), "blank1").screens!.blank1!.title).toBe("New screen");
   });
-  it("templates with web API sources or built-in lists are starter apps, the rest are business", () => {
+  it("templates with web API sources, built-in lists or built-in values are starter apps, the rest are business", () => {
     const http: WidgetDefinition = { ...base(), id: "h", dataSources: [{ id: "w", http: { url: "https://a.com/" } }] };
-    const own = (d: object) => "http" in d || "tracker" in d;
+    const own = (d: object) => "http" in d || "tracker" in d || "store" in d;
     const g = groupTemplates([...TEMPLATES, http]);
     expect(g.starter).toContain(http);
-    expect(g.starter.map((t) => t.id)).toContain("tpl_habit_tracker");
+    expect(g.starter.map((t) => t.id)).toEqual(expect.arrayContaining(["tpl_habit_tracker", "tpl_water", "tpl_days_since", "tpl_mood"]));
     expect(g.starter.every((t) => t.dataSources.some(own))).toBe(true);
     expect(g.business.every((t) => t.dataSources.every((d) => !own(d)))).toBe(true);
     expect(g.starter.length + g.business.length).toBe(TEMPLATES.length + 1);
