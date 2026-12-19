@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in widgfred doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: |
+        The smallest steps that show it. For a widget, the template it started from (or the
+        widget's JSON from the builder) and the size helps. Screenshots are welcome.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Where
+      description: iOS version and device (or simulator) for the app and widgets; browser for the builder.
+      placeholder: iOS 18.2, iPhone 15 / Safari 18
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or test output
+      render: shell
