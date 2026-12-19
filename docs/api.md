@@ -44,7 +44,7 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 | GET | `/v1/device/me` | | `{ deviceId, userId, name, pairedAt }` |
 | POST | `/v1/device/tokens` | `{ kind: "widget" \| "apns", token: "<hex>", environment: "sandbox" \| "production" }` | `204` (upsert per device+kind) |
 | DELETE | `/v1/device` | | `204` (unpair from the device side) |
-| GET | `/v1/device/definitions` | | `[{ id, name, description, version, families: Family[] }]` — published only, for the widget's `AppEntity` query |
+| GET | `/v1/device/definitions` | | `[{ id, name, description?, version, families: Family[], app?, home?, publishedAt }]` — published only, for the Apps list and the `AppEntity` queries. `app` is the definition's `{ icon?, color?, home? }`; `home` is the mini app's main screen (only when `app.home` names a screen; absent = no main view); `publishedAt` is when the current version was published |
 | GET | `/v1/device/apps/:definitionId` | | `200 AppDetails`, the app page of one published definition (see "App hub" below). `404 {"error":"not_found"}` if the definition isn't published or isn't the device user's |
 | GET | `/v1/device/apps/:definitionId/activity?limit=50` | | `200 ActivityEntry[]`, this user's events for the definition, newest first (see "App hub" below). `limit` is an integer from 1 to 200, default 50; anything else is `400 {"error":"invalid_limit"}`. `404 {"error":"not_found"}` as above, checked before `limit` |
 | POST | `/v1/device/instances` | `{ definitionId, family }` | `204` — idempotent upsert of `(deviceId, definitionId, family)`; this is the subscription the push fan-out uses |
@@ -56,6 +56,12 @@ Snapshots are resolved per **(user, definition, version, family)** and shared by
 WidgetKit has no ID for each placed widget, so an "instance" is `(deviceId, definitionId, family)`.
 
 ## App hub (app details and activity)
+
+Every published definition is a mini app in the Widgfred app. A definition can set how it looks there and on the Home
+Screen with `app: { icon?, color?, home? }`: `icon` is a name from the icon set, `color` a solid color (`#RRGGBB`,
+`#RRGGBBAA` or a name like `accent`; no light/dark pairs or gradients), `home` the id of one of its screens, the main view
+opened by the app's Open button and its Home Screen icon. Without `home` the app has no main view (no fallback: detail
+screens need the params of a tap). Validation errors: `app.icon` (unknown icon), `app.color`, `app.home` (not a screen).
 
 Two read-only calls back the app page in the Widgfred app. Both answer `404 {"error":"not_found"}` unless the definition is
 published and belongs to the device's user.
