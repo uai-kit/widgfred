@@ -7,6 +7,7 @@ import { createHttpSources } from "../sources/http.ts";
 import { createSources } from "../sources/index.ts";
 import type { Resolve, Transport } from "../sources/safeFetch.ts";
 import type { Clock } from "../types.ts";
+import { createAppService } from "./apps.ts";
 import { createCheckService } from "./checks.ts";
 import { createDefinitionService } from "./definitions.ts";
 import { createDeviceService } from "./devices.ts";
@@ -48,7 +49,8 @@ export function createServices(deps: ServiceDeps) {
   const definitions = createDefinitionService({ db, events, clock, resolver, snapshots, pipeline });
   const devices = createDeviceService({ db, events, clock, config });
   const checks = createCheckService({ db, events, clock, snapshots, pipeline });
-  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks };
+  const apps = createAppService({ db });
+  return { config, db, clock, fetch: deps.fetch, events, sources, httpSources, resolver, snapshots, pipeline, definitions, devices, checks, apps };
 }
 
 export type Services = ReturnType<typeof createServices>;

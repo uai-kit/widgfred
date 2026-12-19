@@ -80,7 +80,7 @@ struct RootView: View {
                     .accessibilityLabel("Opening")
             } else if let route = model.presentation.miniApp {
                 // Opened from a widget: the mini app is the app, with no close button.
-                ScreenHost(root: route, closable: false, exit: { model.presentation.endMiniApp() })
+                MiniAppView(root: route, closable: false, exit: { model.presentation.endMiniApp() })
                     .id(route.id)
             } else {
                 MainTabView()
@@ -90,7 +90,7 @@ struct RootView: View {
             get: { model.presentation.sheet },
             set: { if $0 == nil { model.presentation.closeSheet() } }
         )) { route in
-            ScreenHost(root: route, closable: true)
+            MiniAppView(root: route, closable: true)
         }
     }
 }
@@ -98,8 +98,8 @@ struct RootView: View {
 struct MainTabView: View {
     var body: some View {
         TabView {
-            GalleryView()
-                .tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
+            AppsView()
+                .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
             DiagnosticsView()
                 .tabItem { Label("Diagnostics", systemImage: "stethoscope") }
         }

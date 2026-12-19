@@ -38,12 +38,14 @@ public enum Freshness {
 }
 
 public enum Session {
-    /// Revoked / unpaired: forget the credential, the snapshot cache and shared diagnostics flags.
+    /// Revoked / unpaired: forget the credential, the snapshot cache, shared diagnostics flags and app preferences.
     public static func wipeLocalData(
-        credentials: CredentialStore = .shared, cache: SnapshotCache = .shared, state: SharedState = .shared
+        credentials: CredentialStore = .shared, cache: SnapshotCache = .shared, state: SharedState = .shared,
+        preferences: AppPreferences = .shared
     ) {
         credentials.delete()
         cache.wipe()
         state.wipe()
+        preferences.wipe()
     }
 }

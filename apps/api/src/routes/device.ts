@@ -83,6 +83,18 @@ export function deviceRoutes(s: Services) {
     ),
   );
 
+  app.get("/apps/:definitionId", (c) => c.json(s.apps.info(c.get("device"), c.req.param("definitionId"))));
+
+  app.get("/apps/:definitionId/activity", (c) => {
+    const device = c.get("device");
+    const definitionId = c.req.param("definitionId");
+    s.apps.assertOwned(device, definitionId); // 404 first: a limit mistake says nothing about definitions that aren't yours
+    const raw = c.req.query("limit");
+    const limit = raw === undefined ? 50 : /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, "invalid_limit", "limit must be an integer from 1 to 200");
+    return c.json(s.apps.activity(device, definitionId, limit));
+  });
+
   app.post("/instances", async (c) => {
     const b = await readJson(c);
     const family = parseFamily(b.family);

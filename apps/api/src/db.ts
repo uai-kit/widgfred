@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS events (
   device_id TEXT, definition_id TEXT, family TEXT, detail_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_by_device ON events (device_id, id);
+CREATE INDEX IF NOT EXISTS events_by_definition ON events (definition_id, id);
 CREATE TABLE IF NOT EXISTS checkins (
   user_id TEXT NOT NULL, definition_id TEXT NOT NULL, list TEXT NOT NULL, item TEXT NOT NULL, day TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -283,6 +284,15 @@ export function openDb(path: string) {
         userId, definitionId, list, range.from ?? null, range.from ?? null, range.to ?? null, range.to ?? null,
       ).map((r) => ({ item: r.item, day: r.day })),
 
+    /** How many check-ins the user has stored for a list, and the oldest day (`since`). */
+    checkinStats(userId: string, definitionId: string, list: string): { count: number; since?: string } {
+      const r = get(
+        "SELECT COUNT(*) AS n, MIN(day) AS since FROM checkins WHERE user_id = ? AND definition_id = ? AND list = ?",
+        userId, definitionId, list,
+      )!;
+      return { count: r.n, ...(r.since !== null && { since: r.since as string }) };
+    },
+
     // --- event log
     insertEvent(e: NewEvent): void {
       run(
@@ -294,6 +304,12 @@ export function openDb(path: string) {
       all(
         "SELECT * FROM events WHERE (? IS NULL OR device_id = ?) ORDER BY id DESC LIMIT ?",
         opts.deviceId ?? null, opts.deviceId ?? null, opts.limit,
+      ).map(toEvent),
+    /** Events of one definition of the given types, newest first. */
+    listDefinitionEvents: (definitionId: string, types: EventType[], limit: number): EventLogEntry[] =>
+      all(
+        `SELECT * FROM events WHERE definition_id = ? AND type IN (${types.map(() => "?").join(", ")}) ORDER BY id DESC LIMIT ?`,
+        definitionId, ...types, limit,
       ).map(toEvent),
     pushStats(deviceId: string): { sent: number; failed: number; lastSentAt: string | null } {
       const r = get(

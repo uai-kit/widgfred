@@ -7,6 +7,8 @@ struct HomeEntry: TimelineEntry {
         case unpaired
         case unconfigured
         case unavailable(String)
+        /// The app is turned off in Widgfred (S5): carries its name.
+        case turnedOff(String)
         case error(String)
         case snapshot(Snapshot)
     }
@@ -47,6 +49,9 @@ struct HomeProvider: AppIntentTimelineProvider {
             // Widget gallery preview before pairing: show the bundled placeholder rather than an error.
             return context.isPreview ? placeholder(in: context) : HomeEntry(date: now, content: .unpaired)
         }
+        if let definition = configuration.definition, !AppPreferences.shared.isEnabled(definition.id) {
+            return HomeEntry(date: now, content: .turnedOff(definition.name))
+        }
         if let definition = configuration.definition,
            let cached = SnapshotCache.shared.load(definitionId: definition.id, family: family) {
             return Self.entry(cached.snapshot, confirmedAt: cached.fetchedAt, now: now)
@@ -68,6 +73,10 @@ struct HomeProvider: AppIntentTimelineProvider {
         guard let definition = configuration.definition else {
             // Editing the widget reloads it, so no refresh is needed until then.
             return Timeline(entries: [HomeEntry(date: now, content: .unconfigured)], policy: .never)
+        }
+        guard AppPreferences.shared.isEnabled(definition.id) else {
+            // Turned off: show it and fetch nothing. Turning it back on in the app reloads the timelines.
+            return Timeline(entries: [HomeEntry(date: now, content: .turnedOff(definition.name))], policy: .never)
         }
 
         let cache = SnapshotCache.shared
