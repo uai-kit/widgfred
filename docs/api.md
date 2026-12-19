@@ -79,7 +79,8 @@ AppDetails = { id, name, description?, app?, version, publishedAt, families, scr
   - `{ kind: "network", host }`: one per distinct host of its Web API sources, lowercased and without the port. A `{{ }}`
     binding in the host shows as `*` (e.g. `*.zones.test`); `host` is exactly `*` when the whole address comes from data.
   - `{ kind: "service", name }`: one per registered source (`ref`) it uses, by the source's title (data from the company's
-    web app).
+    web app; its own hosts are not listed), or by its `ref` when that source is no longer registered. Sources with the same
+    title show once.
   - `{ kind: "secret", name }`: one per distinct secret named as `{{ secrets.NAME }}` in a Web API source's URL or headers.
     Names only, never values.
   - `{ kind: "checkins" }`: when it has a built-in list.

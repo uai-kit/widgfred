@@ -228,4 +228,27 @@ describe("GET /v1/device/apps/:definitionId", () => {
     expect(body).not.toHaveProperty("app");
     expect(JSON.stringify(body)).not.toContain("vvv-secret-a");
   });
+
+  it("keeps the literal host when only the scheme, port or user part is a binding; an unregistered ref shows its ref", async () => {
+    const h = makeHarness();
+    insertPublished(h, DEMO_USER.id, {
+      id: "wd_web2", name: "Web 2",
+      dataSources: [
+        { id: "a", http: { url: "https://API.example.com:{{ user.port }}/x" } },
+        { id: "b", http: { url: "{{ user.scheme }}://b.example.com/x" } },
+        { id: "c", http: { url: "https://{{ user.name }}@c.example.com" } },
+        { id: "r", ref: "ds_gone" },
+      ],
+      families: { systemSmall: { root: { type: "Text", text: "x" } } },
+    }, new Date(T0).toISOString());
+    const a = await pairDevice(h);
+    const body = await json(await get(h, a.token, "/apps/wd_web2"));
+    expect(body.permissions).toEqual([
+      { kind: "network", host: "api.example.com" },
+      { kind: "network", host: "b.example.com" },
+      { kind: "network", host: "c.example.com" },
+      { kind: "service", name: "ds_gone" },
+      { kind: "push" },
+    ]);
+  });
 });

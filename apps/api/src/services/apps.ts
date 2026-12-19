@@ -37,21 +37,23 @@ export interface ActivityEntry {
 /** The event types the device shows. Anything else (push, not_modified, unchanged, ...) never reaches it. */
 const ACTIVITY_TYPES: EventType[] = ["definition.published", "snapshot.resolved", "snapshot.fetched", "screen.opened", "check.set"];
 
-const BINDING = "wfbinding";
+const BINDING = "\u0000";
 
 /**
- * The host a URL template reaches. A binding in the site address shows as `*` (e.g. `*.zones.test`); `*` alone when
- * the host can't be told at all (the whole address comes from data), so the app page never leaves a site out.
+ * The host a URL template reaches, read from its text (no URL parsing, so a binding in the scheme, user part or port
+ * keeps the literal host). A binding in the host shows as `*` (e.g. `*.zones.test`); `*` alone when the host can't be
+ * told at all (the whole address comes from data), so the app page never leaves a site out.
  */
 function hostOf(template: string): string {
-  const { pieces } = analyzeTemplate(template);
-  const flat = pieces.map((p) => ("text" in p ? p.text : BINDING)).join("");
-  try {
-    const host = new URL(flat).hostname.replaceAll(BINDING, "*");
-    return host === "" || /^\*+$/.test(host) ? "*" : host;
-  } catch {
-    return "*";
-  }
+  const flat = analyzeTemplate(template).pieces.map((p) => ("text" in p ? p.text : BINDING)).join("");
+  const scheme = flat.indexOf("://");
+  const rest = scheme < 0 ? flat : flat.slice(scheme + 3);
+  const stop = rest.search(/[/?#]/);
+  let host = stop < 0 ? rest : rest.slice(0, stop);
+  host = host.slice(host.lastIndexOf("@") + 1); // user part
+  host = host.replace(/:[0-9\u0000]*$/, ""); // port
+  host = host.toLowerCase().replaceAll(BINDING, "*");
+  return host === "" || /^\*+$/.test(host) ? "*" : host;
 }
 
 function permissionsOf(content: WidgetDefinition, serviceTitle: (ref: string) => string | undefined): Permission[] {
