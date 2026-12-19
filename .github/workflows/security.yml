@@ -73,4 +73,8 @@ jobs:
         with:
           persist-credentials: false
       # A new zizmor release can add audits; bump it on purpose, not by surprise.
-      - run: pipx run zizmor==1.33.1 --offline .github/workflows
+      # Online, so the SHA pins are checked too (impostor commits, known-vulnerable
+      # actions); the read-only job token avoids the API rate limit.
+      - run: pipx run zizmor==1.33.1 .github/workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
