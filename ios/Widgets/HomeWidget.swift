@@ -11,7 +11,7 @@ struct HomeWidget: Widget {
         }
         .configurationDisplayName("widgfred")
         .description("Shows a widget you designed in the widgfred builder.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         // fullBleed can't be toggled per entry, so system margins are always off and SnapshotView
         // applies the standard 16 pt margin itself (see SnapshotView docs).
         .contentMarginsDisabled()
@@ -21,8 +21,20 @@ struct HomeWidget: Widget {
 
 struct HomeEntryView: View {
     let entry: HomeEntry
+    @Environment(\.widgetFamily) private var widgetFamily
+
+    private var family: Family { Family(widgetFamily: widgetFamily) ?? .systemSmall }
 
     var body: some View {
+        if family.isAccessory, !entry.isSnapshot {
+            AccessoryMessageView(content: entry.content, family: family)
+        } else {
+            homeScreen
+        }
+    }
+
+    @ViewBuilder
+    private var homeScreen: some View {
         switch entry.content {
         case .snapshot(let snapshot):
             SnapshotView(snapshot: snapshot, mode: .widget)
@@ -31,14 +43,32 @@ struct HomeEntryView: View {
                 .redacted(reason: entry.isPlaceholder ? .placeholder : [])
                 .overlay(alignment: .bottomTrailing) {
                     // The Undo window is right after a tap, so the data is fresh; one chip at a time on the edges.
-                    if entry.isStale, entry.undo == nil, let asOf = entry.asOf { StaleChip(asOf: asOf) }
+                    if entry.isStale, entry.undo == nil, let asOf = entry.asOf {
+                        switch AccessoryRules.staleIndicator(family: family) {
+                        case .chip: StaleChip(asOf: asOf)
+                        case .glyph: MarkGlyph(symbol: AccessoryRules.staleGlyph, label: "Not updated recently")
+                        case .hidden: EmptyView()
+                        }
+                    }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if let text = entry.mark.text { PendingChip(text: text) }
+                    if let text = entry.mark.text {
+                        switch AccessoryRules.pendingMark(family: family) {
+                        case .chip: PendingChip(text: text)
+                        case .glyph: MarkGlyph(symbol: AccessoryRules.pendingGlyph, label: text)
+                        case .hidden: EmptyView()
+                        }
+                    }
                 }
                 // Top, not bottom: tap buttons (+, −, check marks) usually sit on the bottom row.
                 .overlay(alignment: .topLeading) {
-                    if let undo = entry.undo, !entry.isPlaceholder { UndoButton(undo: undo) }
+                    if let undo = entry.undo, !entry.isPlaceholder {
+                        switch AccessoryRules.undo(family: family) {
+                        case .chip: UndoButton(undo: undo)
+                        case .glyph: UndoButton(undo: undo, compact: true)
+                        case .hidden: EmptyView()
+                        }
+                    }
                 }
         case .unpaired:
             MessageView(icon: "iphone.and.arrow.forward", title: "Open widgfred to pair")
@@ -84,21 +114,48 @@ private struct PendingChip: View {
     }
 }
 
-/// Undoes the latest tap of the definition; shown for 60 s after it.
+/// A Lock Screen round size has no room for chips: a small symbol in the corner instead.
+private struct MarkGlyph: View {
+    let symbol: String
+    let label: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 9, weight: .semibold))
+            .accessibilityLabel(label)
+            .padding(2)
+    }
+}
+
+/// Undoes the latest tap of the definition; shown for 60 s after it. `compact`: the symbol alone (Lock Screen round).
 private struct UndoButton: View {
     let undo: LastTap
+    var compact = false
 
     var body: some View {
         Button(intent: UndoTapIntent(definitionId: undo.definitionId, requestId: undo.requestId)) {
-            Label(TapWording.undoLabel, systemImage: "arrow.uturn.backward")
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.thinMaterial, in: Capsule())
+            if compact {
+                Image(systemName: AccessoryRules.undoGlyph)
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(3)
+            } else {
+                Label(TapWording.undoLabel, systemImage: AccessoryRules.undoGlyph)
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.thinMaterial, in: Capsule())
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(TapWording.undoAccessibilityLabel)
-        .padding(6)
+        .padding(compact ? 0 : 6)
+    }
+}
+
+private extension HomeEntry {
+    var isSnapshot: Bool {
+        if case .snapshot = content { return true }
+        return false
     }
 }
 

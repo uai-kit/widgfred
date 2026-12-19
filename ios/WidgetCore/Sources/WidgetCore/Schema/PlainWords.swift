@@ -28,12 +28,15 @@ extension String {
 }
 
 extension Family {
-    /// "small" / "medium" / "large".
+    /// "small" / "medium" / "large", or the Lock Screen wording.
     public var sizeName: String {
         switch self {
         case .systemSmall: "small"
         case .systemMedium: "medium"
         case .systemLarge: "large"
+        case .accessoryCircular: "Lock Screen: round"
+        case .accessoryRectangular: "Lock Screen: rectangle"
+        case .accessoryInline: "Lock Screen: one line"
         }
     }
 }

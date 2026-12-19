@@ -3,18 +3,9 @@ import WidgetCore
 import WidgetKit
 
 struct HomeEntry: TimelineEntry {
-    enum Content {
-        case unpaired
-        case unconfigured
-        case unavailable(String)
-        /// The app is turned off in Widgfred (S5): carries its name.
-        case turnedOff(String)
-        case error(String)
-        case snapshot(Snapshot)
-    }
-
     var date: Date
-    let content: Content
+    /// Lives in WidgetCore so the Lock Screen texts per state are unit-tested (`AccessoryMessage`).
+    let content: WidgetEntryContent
     /// When the data was last confirmed current by the server.
     var asOf: Date?
     /// Show the small "as of HH:mm" indicator.
@@ -26,29 +17,18 @@ struct HomeEntry: TimelineEntry {
     var undo: LastTap?
 }
 
-extension Family {
-    init?(_ family: WidgetFamily) {
-        switch family {
-        case .systemSmall: self = .systemSmall
-        case .systemMedium: self = .systemMedium
-        case .systemLarge: self = .systemLarge
-        default: return nil
-        }
-    }
-}
-
 struct HomeProvider: AppIntentTimelineProvider {
     typealias Entry = HomeEntry
     typealias Intent = SelectDefinitionIntent
 
     func placeholder(in context: Context) -> HomeEntry {
-        let family = Family(context.family) ?? .systemSmall
+        let family = Family(widgetFamily: context.family) ?? .systemSmall
         return HomeEntry(date: Date(), content: .snapshot(PlaceholderSnapshot.make(family: family)), isPlaceholder: true)
     }
 
     func snapshot(for configuration: SelectDefinitionIntent, in context: Context) async -> HomeEntry {
         let now = Date()
-        let family = Family(context.family) ?? .systemSmall
+        let family = Family(widgetFamily: context.family) ?? .systemSmall
         guard CredentialStore.shared.load() != nil else {
             // Widget gallery preview before pairing: show the bundled placeholder rather than an error.
             return context.isPreview ? placeholder(in: context) : HomeEntry(date: now, content: .unpaired)
@@ -71,7 +51,7 @@ struct HomeProvider: AppIntentTimelineProvider {
             // The app reloads all timelines right after pairing, so this is only a safety net.
             return Timeline(entries: [HomeEntry(date: now, content: .unpaired)], policy: .after(now.addingTimeInterval(30 * 60)))
         }
-        guard let family = Family(context.family) else {
+        guard let family = Family(widgetFamily: context.family) else {
             return Timeline(entries: [HomeEntry(date: now, content: .unavailable("Size not supported"))], policy: .never)
         }
         guard let definition = configuration.definition else {

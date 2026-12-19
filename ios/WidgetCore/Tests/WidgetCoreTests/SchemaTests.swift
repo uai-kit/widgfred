@@ -95,7 +95,7 @@ final class SchemaTests: XCTestCase {
     }
 
     func testDefinitionSummaryDropsUnknownFamilies() throws {
-        let json = #"[{"id":"wd_1","name":"Bookings","version":2,"families":["systemSmall","accessoryCircular"]}]"#
+        let json = #"[{"id":"wd_1","name":"Bookings","version":2,"families":["systemSmall","accessoryX"]}]"#
         let list = try JSONDecoder().decode([DefinitionSummary].self, from: Data(json.utf8))
         XCTAssertEqual(list, [DefinitionSummary(id: "wd_1", name: "Bookings", version: 2, families: [.systemSmall])])
     }

@@ -11,6 +11,8 @@ public struct Snapshot: Equatable, Sendable, Codable {
     public var root: Node
     public var background: WidgetColor?
     public var fullBleed: Bool?
+    /// Lock Screen families: draw the system's soft backdrop. Absent on older servers and Home Screen snapshots; absent means true.
+    public var lockScreenBackground: Bool?
     /// When the widget should ask again if no push arrives (ISO 8601).
     public var nextRefresh: String
     /// The user's local day (`YYYY-MM-DD`, in `timeZone`) this snapshot was resolved for. Absent on older servers.
@@ -23,8 +25,10 @@ public struct Snapshot: Equatable, Sendable, Codable {
     public init(
         schemaVersion: Int = 1, definitionId: String, version: Int, family: Family, generatedAt: String,
         hash: String, root: Node, background: WidgetColor? = nil, fullBleed: Bool? = nil, nextRefresh: String,
-        day: String? = nil, timeZone: String? = nil, variants: [String: SnapshotVariant]? = nil
+        day: String? = nil, timeZone: String? = nil, variants: [String: SnapshotVariant]? = nil,
+        lockScreenBackground: Bool? = nil
     ) {
+        self.lockScreenBackground = lockScreenBackground
         self.schemaVersion = schemaVersion; self.definitionId = definitionId; self.version = version
         self.family = family; self.generatedAt = generatedAt; self.hash = hash; self.root = root
         self.background = background; self.fullBleed = fullBleed; self.nextRefresh = nextRefresh
@@ -42,6 +46,7 @@ public struct Snapshot: Equatable, Sendable, Codable {
         root = try c.decode(Node.self, forKey: .root)
         background = try c.decodeIfPresent(WidgetColor.self, forKey: .background)
         fullBleed = try c.decodeIfPresent(Bool.self, forKey: .fullBleed)
+        lockScreenBackground = (try? c.decodeIfPresent(Bool.self, forKey: .lockScreenBackground)) ?? nil
         nextRefresh = try c.decode(String.self, forKey: .nextRefresh)
         // The offline-tap fields never fail a snapshot: whatever is malformed is treated as absent.
         day = (try? c.decodeIfPresent(String.self, forKey: .day)) ?? nil
@@ -53,7 +58,10 @@ public struct Snapshot: Equatable, Sendable, Codable {
     /// "update the app" placeholder instead of guessing.
     public var isSupported: Bool { schemaVersion <= maxSupportedSchemaVersion }
 
-    /// First `open` in tree order, skipping hidden nodes (the systemSmall whole-widget tap target).
+    /// Whether the Lock Screen backdrop is on: a missing value means true.
+    public var drawsLockScreenBackground: Bool { lockScreenBackground != false }
+
+    /// First `open` in tree order, skipping hidden nodes (the whole-widget tap target of systemSmall and the Lock Screen families).
     public var firstOpen: OpenAction? { root.firstOpen }
 
     public var generatedAtDate: Date? { ISODate.parse(generatedAt) }
