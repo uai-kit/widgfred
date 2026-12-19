@@ -17,6 +17,9 @@ export {
   TRACKER_ITEM_ID,
   STORE_LIMITS,
   STORE_ITEM_ID,
+  VARIANT_LIMITS,
+  isVariantKey,
+  isTapDay,
 } from "./node.ts";
 export * from "./links.ts";
 export * from "./app.ts";

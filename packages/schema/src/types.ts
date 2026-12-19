@@ -66,6 +66,8 @@ export interface CheckAction {
   list: string;
   item: string;
   done?: boolean;
+  /** Resolved only: key into the snapshot's `variants` (what it looks like after this tap). */
+  variant?: string;
 }
 
 export type StoreKind = "count" | "choice" | "date";
@@ -103,6 +105,8 @@ export interface ChangeAction {
   optionLabel?: string;
   /** Resolved only: the ready-made accessibility label, e.g. "Add 1 to Glasses, 3 of 8". */
   label?: string;
+  /** Resolved only: key into the snapshot's `variants` (what it looks like after this tap). */
+  variant?: string;
 }
 
 /** The resolved form of {@link ChangeAction}: what the server fills in for devices. */
@@ -404,7 +408,16 @@ export interface Snapshot {
   fullBleed?: boolean;
   /** When the widget should ask again if no push arrives (ISO 8601). */
   nextRefresh: string;
+  day?: string;
+  timeZone?: string;
+  variants?: SnapshotVariants;
 }
+
+/**
+ * The resolved root after one tap, keyed by the action's variant key, so a phone can show the result before the
+ * server confirms it. Variant roots carry no variants of their own.
+ */
+export type SnapshotVariants = Record<string, { root: Node }>;
 
 /** A resolved full screen for one definition, screen and set of params. */
 export interface ScreenSnapshot {
@@ -418,7 +431,55 @@ export interface ScreenSnapshot {
   hash: string;
   root: Node;
   background?: Color;
+  /** The user's local day the snapshot was resolved for (`YYYY-MM-DD`, profile time zone). */
+  day?: string;
+  /** The profile's IANA time zone. */
+  timeZone?: string;
+  variants?: SnapshotVariants;
 }
+
+/** `POST /v1/device/values`. `day` is the phone's local day of the tap (profile zone): today or yesterday. */
+export interface DeviceValueRequest {
+  definitionId: string;
+  store: string;
+  item: string;
+  add?: number;
+  set?: string | null;
+  today?: true;
+  requestId?: string;
+  day?: string;
+}
+
+/** `POST /v1/device/checks`. */
+export interface DeviceCheckRequest {
+  definitionId: string;
+  list: string;
+  item: string;
+  done: boolean;
+  requestId?: string;
+  day?: string;
+}
+
+/** `POST /v1/device/undo`: undo the recorded request with this id. */
+export interface DeviceUndoRequest {
+  definitionId: string;
+  requestId: string;
+}
+
+/** 200 of a value request, a retry of it, or an undo of it. */
+export interface DeviceValueResponse {
+  value: number | string | null;
+  day: string;
+}
+
+/** 200 of a check request, a retry of it, or an undo of it. */
+export interface DeviceCheckResponse {
+  done: boolean;
+  day: string;
+}
+
+/** Error codes of undo: 409 `changed_since` / `too_late`, 404 `not_found`. */
+export type UndoErrorCode = "changed_since" | "too_late" | "not_found";
 
 export interface ValidationIssue {
   /** Set instead of `family` for issues in a screen. */
