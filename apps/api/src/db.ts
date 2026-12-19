@@ -69,13 +69,44 @@ CREATE INDEX IF NOT EXISTS store_values_by_definition ON store_values (definitio
 CREATE TABLE IF NOT EXISTS store_requests (
   user_id TEXT NOT NULL, definition_id TEXT NOT NULL, request_id TEXT NOT NULL, store TEXT NOT NULL, item TEXT NOT NULL,
   created_at TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'value', "before" TEXT, "after" TEXT, day TEXT, undone_at TEXT,
   PRIMARY KEY (user_id, definition_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS store_requests_by_definition ON store_requests (definition_id);
 `;
 
-/** How long a value request id is remembered. */
+/**
+ * Columns `store_requests` gained after its first shape; a table created before them gets them on start-up.
+ * (`before` and `after` are JSON text, `null` for none; SQL NULL in `after` means the request changed nothing.)
+ */
+const STORE_REQUEST_COLUMNS: [name: string, definition: string][] = [
+  ["kind", "TEXT NOT NULL DEFAULT 'value'"],
+  ["before", "TEXT"],
+  ["after", "TEXT"],
+  ["day", "TEXT"],
+  ["undone_at", "TEXT"],
+];
+
+/** How long a request id is remembered (value, check and marker rows). */
 export const STORE_REQUEST_TTL_MS = 24 * 3_600_000;
+
+/** `value` and `check` rows are taps with a requestId; a `marker` row is left by an undo whose request was unknown. */
+export type RequestKind = "value" | "check" | "marker";
+
+/** One remembered request id. A check row keeps its list in `store`; a marker has `store` and `item` empty. */
+export interface RequestRow {
+  kind: RequestKind;
+  store: string;
+  item: string;
+  createdAt: string;
+  /** JSON text of what was there before (`null` for none); SQL NULL when nothing was recorded. */
+  before: string | null;
+  /** JSON text of what the request left (`null` for none); SQL NULL means it changed nothing. */
+  after: string | null;
+  /** The day the request wrote on (`""` for a date item); null for rows written before the column existed. */
+  day: string | null;
+  undoneAt: string | null;
+}
 
 export type PushKind = "widget" | "apns";
 export type PushEnvironment = "sandbox" | "production";
@@ -100,6 +131,10 @@ export function openDb(path: string) {
   const sql = new DatabaseSync(path);
   if (path !== ":memory:") sql.exec("PRAGMA journal_mode = WAL");
   sql.exec(MIGRATION);
+  const requestColumns = new Set((sql.prepare("PRAGMA table_info(store_requests)").all() as Row[]).map((c) => c.name as string));
+  for (const [name, definition] of STORE_REQUEST_COLUMNS) {
+    if (!requestColumns.has(name)) sql.exec(`ALTER TABLE store_requests ADD COLUMN "${name}" ${definition}`);
+  }
   sql.prepare("INSERT OR IGNORE INTO users VALUES (?, ?, ?, ?, ?)")
     .run(DEMO_USER.id, DEMO_USER.name, DEMO_USER.locale, DEMO_USER.timeZone, DEMO_USER.defaultHotel);
 
@@ -336,22 +371,39 @@ export function openDb(path: string) {
         userId, definitionId, store,
       ).map((r) => ({ item: r.item, day: r.day, value: r.value })),
 
-    /** The (store, item) a request id was recorded with, while it is younger than 24 h (`nowIso` is the clock's now). */
-    getStoreRequest(userId: string, definitionId: string, requestId: string, nowIso: string): { store: string; item: string } | undefined {
+    /** What a request id was recorded with, while it is younger than 24 h (`nowIso` is the clock's now). */
+    getRequest(userId: string, definitionId: string, requestId: string, nowIso: string): RequestRow | undefined {
       const cutoff = new Date(Date.parse(nowIso) - STORE_REQUEST_TTL_MS).toISOString();
       const r = get(
-        "SELECT store, item FROM store_requests WHERE user_id = ? AND definition_id = ? AND request_id = ? AND created_at > ?",
+        "SELECT * FROM store_requests WHERE user_id = ? AND definition_id = ? AND request_id = ? AND created_at > ?",
         userId, definitionId, requestId, cutoff,
       );
-      return r && { store: r.store, item: r.item };
+      return r && {
+        kind: r.kind, store: r.store, item: r.item, createdAt: r.created_at,
+        before: r.before, after: r.after, day: r.day, undoneAt: r.undone_at,
+      };
     },
     /** Records the id (replacing an expired one) and prunes every id older than 24 h. */
-    putStoreRequest(userId: string, definitionId: string, requestId: string, store: string, item: string, at: string): void {
+    putRequest(
+      userId: string, definitionId: string, requestId: string,
+      r: { kind: RequestKind; store: string; item: string; before?: string; after?: string; day?: string; undoneAt?: string },
+      at: string,
+    ): void {
       run("DELETE FROM store_requests WHERE created_at <= ?", new Date(Date.parse(at) - STORE_REQUEST_TTL_MS).toISOString());
       run(
-        `INSERT INTO store_requests (user_id, definition_id, request_id, store, item, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, definition_id, request_id) DO UPDATE SET store = excluded.store, item = excluded.item, created_at = excluded.created_at`,
-        userId, definitionId, requestId, store, item, at,
+        `INSERT INTO store_requests (user_id, definition_id, request_id, store, item, created_at, kind, "before", "after", day, undone_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, definition_id, request_id) DO UPDATE SET store = excluded.store, item = excluded.item,
+           created_at = excluded.created_at, kind = excluded.kind, "before" = excluded."before", "after" = excluded."after",
+           day = excluded.day, undone_at = excluded.undone_at`,
+        userId, definitionId, requestId, r.store, r.item, at, r.kind, r.before ?? null, r.after ?? null, r.day ?? null, r.undoneAt ?? null,
+      );
+    },
+    /** Records that the request was undone, so a second undo is a no-op. */
+    markRequestUndone(userId: string, definitionId: string, requestId: string, at: string): void {
+      run(
+        "UPDATE store_requests SET undone_at = ? WHERE user_id = ? AND definition_id = ? AND request_id = ?",
+        at, userId, definitionId, requestId,
       );
     },
     countStoreRequests: (userId: string, definitionId: string): number =>

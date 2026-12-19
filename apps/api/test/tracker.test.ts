@@ -252,12 +252,13 @@ describe("check.done", () => {
     const out = await resolver.resolve({ definition, version: 1, user: user("Europe/Madrid"), data: "live", screens: {} });
     expect(out.issues.filter((i) => i.level === "error")).toEqual([]);
     const texts = (out.snapshots.systemSmall!.root as any).children.filter((c: any) => c.type === "Text");
-    expect(texts.map((t: any) => t.check)).toEqual([
+    // (Each tap also carries the `variant` key of what it would look like, see offline-undo.test.ts.)
+    expect(texts.map((t: any) => t.check)).toMatchObject([
       { list: "habits", item: "run", done: true },
       { list: "habits", item: "read", done: false },
     ]);
     const screen = (out.screens.all!.root as any).children[0];
-    expect(screen.check).toEqual({ list: "habits", item: "read", done: false });
+    expect(screen.check).toMatchObject({ list: "habits", item: "read", done: false });
     const direct = await resolver.resolveScreen({ definition, version: 1, user: user("Europe/Madrid"), data: "live", screen: "all", params: {} });
     expect((direct.snapshot!.root as any).children[0].check.done).toBe(false);
   });

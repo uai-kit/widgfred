@@ -22,7 +22,8 @@ import { loadConfig } from "../config.ts";
 import { iso, type Clock, type User } from "../types.ts";
 import { createBindingResolver, createEvaluator } from "./bindings.ts";
 import { buildStoreData, type StoreData, type StoreItemData, type StoreRow } from "./store.ts";
-import { buildTrackerData, nextMidnight, type Checkin, type TrackerData } from "./tracker.ts";
+import { buildTrackerData, localDay, nextMidnight, type Checkin, type TrackerData } from "./tracker.ts";
+import { buildVariants, type SourceInputs } from "./variants.ts";
 
 export type { Checkin, TrackerData } from "./tracker.ts";
 export type { StoreData, StoreRow } from "./store.ts";
@@ -199,8 +200,9 @@ export function createResolver({
     return all;
   }
 
+  /** `inputs` collects what the built-in sources were resolved from, for variants. */
   async function loadData(
-    definition: WidgetDefinition, user: User, mode: DataMode, now: string, issues: ValidationIssue[],
+    definition: WidgetDefinition, user: User, mode: DataMode, now: string, issues: ValidationIssue[], inputs: SourceInputs,
   ): Promise<Record<string, unknown>> {
     const paramsPerSource = await resolveParams(definition, user, now, issues);
     const evaluate = createEvaluator(user.locale, user.timeZone);
@@ -213,17 +215,21 @@ export function createResolver({
       }
       if (isTrackerSource(ds)) {
         // Not a registered source: the items are in the definition, the check-ins in our own database.
+        const stored = mode === "live" ? checkins.list(user.id, definition.id, ds.id) : undefined;
+        inputs.set(ds.id, { ...(stored && { checkins: stored }) });
         const data = buildTrackerData(ds.tracker, {
           nowMs: Date.parse(now), timeZone: user.timeZone,
-          ...(mode === "live" && { checkins: checkins.list(user.id, definition.id, ds.id) }),
+          ...(stored && { checkins: stored }),
         });
         return { issues: found, value: { v: data } };
       }
       if (isStoreSource(ds)) {
         // Also not a registered source: the items are in the definition, the values in our own database.
+        const stored = mode === "live" ? values.list(user.id, definition.id, ds.id) : undefined;
+        inputs.set(ds.id, { ...(stored && { rows: stored }) });
         const data = buildStoreData(ds.store, {
           nowMs: Date.parse(now), timeZone: user.timeZone,
-          ...(mode === "live" && { rows: values.list(user.id, definition.id, ds.id) }),
+          ...(stored && { rows: stored }),
         });
         return { issues: found, value: { v: data } };
       }
@@ -260,25 +266,40 @@ export function createResolver({
 
   /** Resolves one screen against `scope` + `params`; the snapshot is absent when it has errors. */
   async function buildScreen(
-    ctx: { definition: WidgetDefinition; version: number; user: User; scope: Record<string, unknown>; nowMs: number },
+    ctx: {
+      definition: WidgetDefinition; version: number; user: User; scope: Record<string, unknown>; nowMs: number; inputs: SourceInputs;
+    },
     screenId: string,
     params: ScreenParams,
   ): Promise<{ snapshot?: ScreenSnapshot; issues: ValidationIssue[] }> {
-    const { definition, version, user, scope, nowMs } = ctx;
+    const { definition, version, user, scope, nowMs, inputs } = ctx;
     // Own keys only: `screenId` comes from the client, and inherited members (`constructor`) are truthy.
     const authored = Object.hasOwn(definition.screens ?? {}, screenId) ? definition.screens![screenId] : undefined;
     if (!authored) return { issues: [{ level: "error", screen: screenId, path: `/screens/${screenId}`, message: `no screen "${screenId}"` }] };
     const base = `/screens/${screenId}`;
     const found: ValidationIssue[] = [];
     // `params` sits at the scope root, so both `params.id` and `$$.params.id` work.
-    const resolve = createBindingResolver(createEvaluator(user.locale, user.timeZone), { ...scope, params }, found);
-    const layout = (await resolve(authored, base)) as { title?: string; root: ScreenSnapshot["root"]; background?: ScreenSnapshot["background"] };
-    fillChecks(layout.root, `${base}/root`, scope, trackerIdsOf(definition), found);
-    fillChanges(layout.root, `${base}/root`, scope, storeIdsOf(definition), found);
+    const evaluate = createEvaluator(user.locale, user.timeZone);
+    const layoutIn = async (sc: Record<string, unknown>, sink: ValidationIssue[]) => {
+      const layout = (await createBindingResolver(evaluate, { ...sc, params }, sink)(authored, base)) as { title?: string; root: ScreenSnapshot["root"]; background?: ScreenSnapshot["background"] };
+      fillChecks(layout.root, `${base}/root`, sc, trackerIdsOf(definition), sink);
+      fillChanges(layout.root, `${base}/root`, sc, storeIdsOf(definition), sink);
+      return layout;
+    };
+    const layout = await layoutIn(scope, found);
     found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition), trackerIdsOf(definition), storeIdsOf(definition)));
     const issues = found.map((i) => ({ ...i, screen: screenId }));
     if (hasError(issues)) return { issues };
     const { title, root, background } = layout;
+    const day = localDay(nowMs, user.timeZone);
+    const variants = await buildVariants({
+      definition, user, nowMs, scope, inputs, root,
+      resolveRoot: async (sc) => {
+        const sink: ValidationIssue[] = [];
+        const resolved = await layoutIn(sc, sink);
+        return hasError(sink) ? undefined : resolved.root;
+      },
+    });
     return {
       issues,
       snapshot: {
@@ -289,9 +310,12 @@ export function createResolver({
         params,
         ...(title !== undefined && { title }),
         generatedAt: iso(nowMs),
-        hash: createHash("sha256").update(canonicalJson({ title, root, background })).digest("hex"),
+        hash: createHash("sha256").update(canonicalJson({ title, root, background, day, timeZone: user.timeZone, variants })).digest("hex"),
         root,
         ...(background !== undefined && { background }),
+        day,
+        timeZone: user.timeZone,
+        ...(variants && { variants }),
       },
     };
   }
@@ -301,7 +325,8 @@ export function createResolver({
       const nowMs = clock.now();
       const now = iso(nowMs);
       const issues: ValidationIssue[] = [];
-      const data = await loadData(definition, user, mode, now, issues);
+      const inputs: SourceInputs = new Map();
+      const data = await loadData(definition, user, mode, now, issues, inputs);
       const scope = { ...data, user, now };
       const result: ResolveResult = { snapshots: {}, screens: {}, issues, scope };
       if (definition.refresh.mode === "push" && definition.dataSources.some(isHttpSource)) {
@@ -319,33 +344,49 @@ export function createResolver({
       // `doneToday`, `check.done` and the daily values of a store change at the user's midnight: a snapshot never outlives its day.
       const dayEndMs = trackerIds.length + storeIds.length > 0 ? nextMidnight(nowMs, user.timeZone) : Infinity;
       const evaluate = createEvaluator(user.locale, user.timeZone);
+      const day = localDay(nowMs, user.timeZone);
       for (const family of FAMILIES) {
         const authored = definition.families[family];
         if (!authored) continue;
         const base = `/families/${family}`;
         const familyIssues: ValidationIssue[] = [];
-        const resolve = createBindingResolver(evaluate, scope, familyIssues);
-        const layout = (await resolve(authored, base)) as { root: Snapshot["root"]; background?: Snapshot["background"]; fullBleed?: boolean };
-        // Expression failures drop props, which would also trip the schema; the binding issue comes first.
-        fillChecks(layout.root, `${base}/root`, scope, trackerIds, familyIssues);
-        fillChanges(layout.root, `${base}/root`, scope, storeIds, familyIssues);
+        const layoutIn = async (sc: Record<string, unknown>, sink: ValidationIssue[]) => {
+          const resolved = (await createBindingResolver(evaluate, sc, sink)(authored, base)) as { root: Snapshot["root"]; background?: Snapshot["background"]; fullBleed?: boolean };
+          // Expression failures drop props, which would also trip the schema; the binding issue comes first.
+          fillChecks(resolved.root, `${base}/root`, sc, trackerIds, sink);
+          fillChanges(resolved.root, `${base}/root`, sc, storeIds, sink);
+          return resolved;
+        };
+        const layout = await layoutIn(scope, familyIssues);
         familyIssues.push(...validateResolvedLayout(family, layout, screenIds, trackerIds, storeIds));
         const tagged = familyIssues.map((i) => ({ ...i, family }));
         issues.push(...tagged);
         if (hasError(tagged)) continue;
 
         const { root, background, fullBleed } = layout;
+        const variants = await buildVariants({
+          definition, user, nowMs, scope, inputs, root,
+          resolveRoot: async (sc) => {
+            const sink: ValidationIssue[] = [];
+            const resolved = await layoutIn(sc, sink);
+            return hasError(sink) ? undefined : resolved.root;
+          },
+        });
         result.snapshots[family] = {
           schemaVersion: SCHEMA_VERSION,
           definitionId: definition.id,
           version,
           family,
           generatedAt: now,
-          hash: createHash("sha256").update(canonicalJson({ root, background, fullBleed })).digest("hex"),
+          // Covers the day and zone too, so a new day is a new hash even when the root is the same (a 304 can't keep a stale day).
+          hash: createHash("sha256").update(canonicalJson({ root, background, fullBleed, day, timeZone: user.timeZone, variants })).digest("hex"),
           root,
           ...(background !== undefined && { background }),
           ...(fullBleed !== undefined && { fullBleed }),
           nextRefresh: iso(Math.min(nowMs + definition.refresh.fallbackIntervalMinutes * 60_000, dayEndMs)),
+          day,
+          timeZone: user.timeZone,
+          ...(variants && { variants }),
         };
       }
 
@@ -357,7 +398,7 @@ export function createResolver({
             issues.push({ level: "warning", screen: id, path: `/screens/${id}`, message: `no widget opens screen "${id}"` });
           }
           const params = screens.params?.[id] ?? opened.get(id) ?? {};
-          const built = await buildScreen({ definition, version, user, scope, nowMs }, id, params);
+          const built = await buildScreen({ definition, version, user, scope, nowMs, inputs }, id, params);
           issues.push(...built.issues);
           if (built.snapshot) result.screens[id] = built.snapshot;
         }
@@ -371,10 +412,11 @@ export function createResolver({
     ): Promise<{ snapshot?: ScreenSnapshot; issues: ValidationIssue[] }> {
       const nowMs = clock.now();
       const issues: ValidationIssue[] = [];
-      const data = await loadData(req.definition, req.user, req.data, iso(nowMs), issues);
+      const inputs: SourceInputs = new Map();
+      const data = await loadData(req.definition, req.user, req.data, iso(nowMs), issues, inputs);
       if (hasError(issues)) return { issues };
       const scope = { ...data, user: req.user, now: iso(nowMs) };
-      return buildScreen({ definition: req.definition, version: req.version, user: req.user, scope, nowMs }, req.screen, req.params);
+      return buildScreen({ definition: req.definition, version: req.version, user: req.user, scope, nowMs, inputs }, req.screen, req.params);
     },
 
     /** Subscription keys this definition listens to for `user` (the index behind webhook fan-out). */

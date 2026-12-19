@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { appHome, FAMILIES, STORE_ITEM_ID, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
+import { appHome, FAMILIES, isTapDay, STORE_ITEM_ID, TRACKER_ITEM_ID, type Family } from "@widgfred/schema";
 import type { DeviceRow, PushEnvironment, PushKind } from "../db.ts";
 import { HttpError, isScalarRecord, notFound, readJson } from "../http.ts";
 import type { Services } from "../services/index.ts";
@@ -106,14 +106,31 @@ export function deviceRoutes(s: Services) {
   });
 
   // "Check today": the client sends the state it wants (not a toggle), so retries and double taps are harmless.
+  // `requestId` makes a retry a no-op that can be undone; `day` is the phone's day of the tap (today or yesterday).
   app.post("/checks", async (c) => {
-    const invalid = () => new HttpError(400, "invalid_body", "expected { definitionId, list, item, done } with list and item matching /^[A-Za-z0-9_-]{1,64}$/ and done a boolean");
+    const invalid = () => new HttpError(400, "invalid_body", "expected { definitionId, list, item, done, requestId?, day? } with list, item and requestId matching /^[A-Za-z0-9_-]{1,64}$/, done a boolean and day as YYYY-MM-DD");
     const b: unknown = await c.req.json().catch(() => undefined);
     if (!b || typeof b !== "object" || Array.isArray(b)) throw invalid();
-    const { definitionId, list, item, done } = b as Record<string, unknown>;
+    const { definitionId, list, item, done, requestId, day } = b as Record<string, unknown>;
     if (typeof definitionId !== "string" || typeof done !== "boolean") throw invalid();
     if (typeof list !== "string" || !TRACKER_ITEM_ID.test(list) || typeof item !== "string" || !TRACKER_ITEM_ID.test(item)) throw invalid();
-    return c.json(await s.checks.set(c.get("device"), { definitionId, list, item, done }));
+    if (requestId !== undefined && (typeof requestId !== "string" || !STORE_ITEM_ID.test(requestId))) throw invalid();
+    if (day !== undefined && !isTapDay(day)) throw invalid();
+    return c.json(await s.checks.set(c.get("device"), {
+      definitionId, list, item, done,
+      ...(requestId !== undefined && { requestId }),
+      ...(day !== undefined && { day }),
+    }));
+  });
+
+  // "Undo": puts back what a recorded value or check request replaced (see the undo service for the rules).
+  app.post("/undo", async (c) => {
+    const invalid = () => new HttpError(400, "invalid_body", "expected { definitionId, requestId } with requestId matching /^[A-Za-z0-9_-]{1,64}$/");
+    const b: unknown = await c.req.json().catch(() => undefined);
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw invalid();
+    const { definitionId, requestId } = b as Record<string, unknown>;
+    if (typeof definitionId !== "string" || typeof requestId !== "string" || !STORE_ITEM_ID.test(requestId)) throw invalid();
+    return c.json(await s.undo.undo(c.get("device"), { definitionId, requestId }));
   });
 
   // "Change a value": exactly one of `add` (a non-zero integer), `set` (an option id, or an explicit JSON `null` to
@@ -121,15 +138,16 @@ export function deviceRoutes(s: Services) {
   app.post("/values", async (c) => {
     const invalid = () => new HttpError(
       400, "invalid_body",
-      'expected { definitionId, store, item, requestId? } with store and item matching /^[A-Za-z0-9_-]{1,64}$/ and exactly one of add (a non-zero integer), set (an option id, or null to clear) and today (true)',
+      'expected { definitionId, store, item, requestId?, day? } with store and item matching /^[A-Za-z0-9_-]{1,64}$/, exactly one of add (a non-zero integer), set (an option id, or null to clear) and today (true), and day as YYYY-MM-DD',
     );
     const b: unknown = await c.req.json().catch(() => undefined);
     if (!b || typeof b !== "object" || Array.isArray(b)) throw invalid();
     const body = b as Record<string, unknown>;
-    const { definitionId, store, item, add, set, today, requestId } = body;
+    const { definitionId, store, item, add, set, today, requestId, day } = body;
     if (typeof definitionId !== "string") throw invalid();
     if (typeof store !== "string" || !STORE_ITEM_ID.test(store) || typeof item !== "string" || !STORE_ITEM_ID.test(item)) throw invalid();
     if (requestId !== undefined && (typeof requestId !== "string" || !STORE_ITEM_ID.test(requestId))) throw invalid();
+    if (day !== undefined && !isTapDay(day)) throw invalid();
     const ops = ["add", "set", "today"].filter((k) => Object.hasOwn(body, k) && body[k] !== undefined);
     if (ops.length !== 1) throw invalid();
     if (ops[0] === "add" && !(typeof add === "number" && Number.isSafeInteger(add) && add !== 0)) throw invalid();
@@ -141,6 +159,7 @@ export function deviceRoutes(s: Services) {
       ...(ops[0] === "set" && { set: set as string | null }),
       ...(ops[0] === "today" && { today: true as const }),
       ...(requestId !== undefined && { requestId: requestId as string }),
+      ...(day !== undefined && { day: day as string }),
     }));
   });
 

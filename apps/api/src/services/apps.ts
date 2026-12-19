@@ -115,7 +115,7 @@ export function createAppService(deps: { db: Db; clock: Clock; serviceTitle: (re
         if (typeof d.list !== "string" || typeof d.item !== "string" || typeof d.done !== "boolean" || typeof d.day !== "string") return {};
         const source = content.dataSources.find((ds) => isTrackerSource(ds) && ds.id === d.list);
         const name = source && isTrackerSource(source) ? source.tracker.items.find((i) => i.id === d.item)?.name : undefined;
-        return { list: d.list, item: d.item, ...(name !== undefined && { itemName: name }), done: d.done, day: d.day };
+        return { list: d.list, item: d.item, ...(name !== undefined && { itemName: name }), done: d.done, day: d.day, ...(d.undo === true && { undo: true }) };
       }
       case "value.set": {
         const kinds = ["count", "choice", "date"];
@@ -127,6 +127,8 @@ export function createAppService(deps: { db: Db; clock: Clock; serviceTitle: (re
         return {
           store: d.store, item: d.item, ...(item && { itemName: item.name }), kind: d.kind, value: d.value,
           ...(label !== undefined && { optionLabel: label }), day: d.day,
+          // From an undo (the value it put back).
+          ...(d.undo === true && { undo: true }),
           // Whether `day` is the user's today when the list is read; date items have no day.
           ...(d.day !== "" && { today: d.day === today }),
         };

@@ -4,7 +4,7 @@ import type { ValidationIssue } from "@widgfred/schema";
 /** Thrown anywhere in a request; `app.onError` renders it as `{ error, message, issues? }`. */
 export class HttpError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 422 | 502,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 502,
     readonly code: string,
     message: string,
     readonly issues?: ValidationIssue[],
