@@ -19,7 +19,10 @@
       "enum": [
         "systemSmall",
         "systemMedium",
-        "systemLarge"
+        "systemLarge",
+        "accessoryCircular",
+        "accessoryRectangular",
+        "accessoryInline"
       ]
     },
     "generatedAt": {
@@ -35,6 +38,9 @@
       "$ref": "#/$defs/Color"
     },
     "fullBleed": {
+      "type": "boolean"
+    },
+    "lockScreenBackground": {
       "type": "boolean"
     },
     "nextRefresh": {

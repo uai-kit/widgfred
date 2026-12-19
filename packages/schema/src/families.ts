@@ -22,6 +22,9 @@ export const REFERENCE_DEVICES: ReferenceDevice[] = [
       systemSmall: { width: 158, height: 158 },
       systemMedium: { width: 338, height: 158 },
       systemLarge: { width: 338, height: 354 },
+      accessoryCircular: { width: 72, height: 72 },
+      accessoryRectangular: { width: 160, height: 72 },
+      accessoryInline: { width: 234, height: 26 },
     },
   },
   {
@@ -32,6 +35,9 @@ export const REFERENCE_DEVICES: ReferenceDevice[] = [
       systemSmall: { width: 170, height: 170 },
       systemMedium: { width: 364, height: 170 },
       systemLarge: { width: 364, height: 382 },
+      accessoryCircular: { width: 76, height: 76 },
+      accessoryRectangular: { width: 172, height: 76 },
+      accessoryInline: { width: 257, height: 26 },
     },
   },
   {
@@ -42,6 +48,9 @@ export const REFERENCE_DEVICES: ReferenceDevice[] = [
       systemSmall: { width: 155, height: 155 },
       systemMedium: { width: 329, height: 155 },
       systemLarge: { width: 329, height: 345 },
+      accessoryCircular: { width: 72, height: 72 },
+      accessoryRectangular: { width: 157, height: 72 },
+      accessoryInline: { width: 225, height: 26 },
     },
   },
 ];
@@ -51,6 +60,22 @@ export const DEFAULT_DEVICE_ID = "iphone-6.1";
 /** Default content margin WidgetKit applies inside the container (when not fullBleed). */
 export const WIDGET_CONTENT_MARGIN = 16;
 export const WIDGET_CORNER_RADIUS = 22;
+/** Corner radius of the Lock Screen rectangle. */
+export const ACCESSORY_RECTANGLE_RADIUS = 12;
+
+/** The container a family draws in: its content margin and outline (mirrored in iOS `Layout.swift`). */
+export type FamilyFrame =
+  | { margin: number; shape: "roundedRectangle"; cornerRadius: number }
+  | { margin: number; shape: "circle" | "none" };
+
+export function familyFrame(family: Family): FamilyFrame {
+  switch (family) {
+    case "accessoryCircular": return { margin: 0, shape: "circle" };
+    case "accessoryRectangular": return { margin: 0, shape: "roundedRectangle", cornerRadius: ACCESSORY_RECTANGLE_RADIUS };
+    case "accessoryInline": return { margin: 0, shape: "none" };
+    default: return { margin: WIDGET_CONTENT_MARGIN, shape: "roundedRectangle", cornerRadius: WIDGET_CORNER_RADIUS };
+  }
+}
 
 /** Point sizes of the Dynamic Type text styles at the default ("Large") content size. */
 export const TEXT_STYLE_SIZES = {

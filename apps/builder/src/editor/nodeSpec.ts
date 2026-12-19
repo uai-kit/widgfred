@@ -235,7 +235,10 @@ export const COMMON_FLAGS: FieldSpec[] = [
 export const REPEATABLE: readonly string[] = ["VStack", "HStack", "ScrollView"];
 
 export const FAMILY_ORDER: Family[] = ["systemSmall", "systemMedium", "systemLarge"];
-export const FAMILY_NAMES: Record<Family, string> = { systemSmall: "Small", systemMedium: "Medium", systemLarge: "Large" };
+export const FAMILY_NAMES: Record<Family, string> = {
+  systemSmall: "Small", systemMedium: "Medium", systemLarge: "Large",
+  accessoryCircular: "Round", accessoryRectangular: "Rectangle", accessoryInline: "One line",
+};
 
 export function blankDefinition(): Omit<WidgetDefinition, "id"> {
   return {

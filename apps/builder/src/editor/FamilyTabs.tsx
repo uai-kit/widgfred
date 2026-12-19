@@ -18,6 +18,9 @@ const SIZE_HINTS: Record<Family, string> = {
   systemSmall: "A square. One number or a short note.",
   systemMedium: "A wide rectangle. A few lines or a small chart.",
   systemLarge: "A tall rectangle. A list or a full chart.",
+  accessoryCircular: "A small circle on the Lock Screen. A gauge or one number.",
+  accessoryRectangular: "A small rectangle on the Lock Screen. A title and a value.",
+  accessoryInline: "One line above the clock. An icon and a short text.",
 };
 
 /** Height reserved for every size thumbnail; each shape is scaled by the same factor to fit (contain) inside it. */

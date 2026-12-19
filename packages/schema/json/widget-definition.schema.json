@@ -198,6 +198,87 @@
             "root"
           ],
           "additionalProperties": false
+        },
+        "accessoryCircular": {
+          "type": "object",
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/AuthoredNode"
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "fullBleed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "root"
+          ],
+          "additionalProperties": false
+        },
+        "accessoryRectangular": {
+          "type": "object",
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/AuthoredNode"
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "fullBleed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "root"
+          ],
+          "additionalProperties": false
+        },
+        "accessoryInline": {
+          "type": "object",
+          "properties": {
+            "root": {
+              "$ref": "#/$defs/AuthoredNode"
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{([\\s\\S]+?)\\}\\}",
+                  "description": "A {{ JSONata expression }} resolved on the server"
+                }
+              ]
+            },
+            "fullBleed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "root"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -235,6 +316,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "lockScreenBackground": {
+      "type": "boolean"
     },
     "dataSources": {
       "maxItems": 10,

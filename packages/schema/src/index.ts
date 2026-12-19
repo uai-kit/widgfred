@@ -1,6 +1,8 @@
 export * from "./types.ts";
 export {
   FAMILIES,
+  ACCESSORY_FAMILIES,
+  isAccessoryFamily,
   ICON_NAMES,
   BINDING_RE,
   ResolvedNode,

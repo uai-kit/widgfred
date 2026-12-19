@@ -4,7 +4,10 @@
 
 export const SCHEMA_VERSION = 1 as const;
 
-export type Family = "systemSmall" | "systemMedium" | "systemLarge";
+export type Family =
+  | "systemSmall" | "systemMedium" | "systemLarge"
+  /** Lock Screen: round, rectangle, and the one line above the clock. Drawn by the system in one tint. */
+  | "accessoryCircular" | "accessoryRectangular" | "accessoryInline";
 
 export type SemanticColor =
   | "primary" | "secondary" | "tertiary" | "accent"
@@ -388,6 +391,8 @@ export interface WidgetDefinition {
   /** Published version; set by the server. */
   version?: number;
   families: Partial<Record<Family, FamilyLayout<AuthoredNode>>>;
+  /** Lock Screen round and rectangle sizes draw the system's soft backdrop behind the content. Default true. */
+  lockScreenBackground?: boolean;
   /** Full-screen layouts keyed by screen id (an identifier). Their scope adds `params` from the tap. */
   screens?: Record<string, ScreenLayout<AuthoredNode>>;
   dataSources: DataSourceRef[];
@@ -401,11 +406,13 @@ export interface Snapshot {
   version: number;
   family: Family;
   generatedAt: string;
-  /** sha256 of the canonical JSON of { root, background, fullBleed } */
+  /** sha256 of the canonical JSON of { root, background, fullBleed, lockScreenBackground, … } */
   hash: string;
   root: Node;
   background?: Color;
   fullBleed?: boolean;
+  /** Lock Screen families only (always present for them): draw the system's soft backdrop. */
+  lockScreenBackground?: boolean;
   /** When the widget should ask again if no push arrives (ISO 8601). */
   nextRefresh: string;
   day?: string;

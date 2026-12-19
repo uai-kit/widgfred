@@ -1,6 +1,6 @@
 import { alpha, colorToHex, contrastRatio, WIDGET_BACKGROUND, type Appearance } from "./colors.ts";
 import { TEXT_STYLE_SIZES } from "./families.ts";
-import { BINDING_RE, ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
+import { BINDING_RE, isAccessoryFamily, ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
 import { isStoreSource } from "./types.ts";
 import type { Color, Family, FamilyLayout, Node, ScreenLayout, StoreItem, ValidationIssue, WidgetDefinition } from "./types.ts";
 
@@ -54,10 +54,22 @@ export function validateResolvedLayout(
     issues.push({ level: "error", family, path: base, message: `snapshot is ${bytes} bytes, budget is ${BUDGETS.maxSnapshotBytes}` });
   }
 
-  for (const mode of ["light", "dark"] as Appearance[]) {
+  const accessory = isAccessoryFamily(family);
+  // The Lock Screen is drawn by the system in one tint: colors become levels of it, so contrast can't be judged here.
+  for (const mode of accessory ? [] : (["light", "dark"] as Appearance[])) {
     const bg = l.background ? colorToHex(l.background, mode) : WIDGET_BACKGROUND[mode];
     walk(l.root, `${base}/root`, solid(bg, WIDGET_BACKGROUND[mode]), mode, family, issues);
   }
+  if (accessory) {
+    walkContent(l.root, `${base}/root`, family, issues);
+    if (l.background !== undefined) {
+      issues.push({ level: "error", family, path: `${base}/background`, message: "Lock Screen widgets have no background of their own: the Lock Screen shows through" });
+    }
+    if (l.fullBleed !== undefined) {
+      issues.push({ level: "error", family, path: `${base}/fullBleed`, message: "Lock Screen widgets have no margins to remove: full bleed doesn't apply" });
+    }
+  }
+  if (family === "accessoryInline") checkInline(l.root, `${base}/root`, issues);
 
   const targets = collectNodes(l.root, `${base}/root`);
   for (const t of targets) {
@@ -68,16 +80,47 @@ export function validateResolvedLayout(
   checkLinks(targets, screenIds, issues, { family });
   checkChecks(targets, trackerLists, issues, { family });
   checkChanges(targets, storeIds, issues, { family });
-  if (family === "systemSmall") {
+  if (family === "systemSmall" || accessory) {
     const distinct = new Set(targets.filter((t) => t.node.open).map((t) => canonicalJson(t.node.open)));
     if (distinct.size > 1) {
       issues.push({
         level: "warning", family, path: `${base}/root`,
-        message: "systemSmall only supports a whole-widget tap: only the first `open` is used",
+        message: accessory
+          ? "Lock Screen widgets only support a whole-widget tap: only the first `open` is used"
+          : "systemSmall only supports a whole-widget tap: only the first `open` is used",
       });
     }
   }
   return dedupe(issues);
+}
+
+const INLINE_SHAPE = "The one-line Lock Screen widget shows one icon and one line of text";
+const INLINE_BUTTONS = "The one-line Lock Screen widget can't have buttons. Tapping it opens the app.";
+
+/** accessoryInline: a Text, or an HStack of exactly an Icon then a Text; no `change` or `check` anywhere. */
+function checkInline(root: Node, path: string, issues: ValidationIssue[]): void {
+  const kids = root.type === "HStack" ? root.children : undefined;
+  const ok = root.type === "Text" || (kids?.length === 2 && kids[0]!.type === "Icon" && kids[1]!.type === "Text");
+  if (!ok) issues.push({ level: "error", family: "accessoryInline", path, message: INLINE_SHAPE });
+  for (const t of collectNodes(root, path)) {
+    if (t.node.change || t.node.check) issues.push({ level: "error", family: "accessoryInline", path: t.path, message: INLINE_BUTTONS });
+  }
+}
+
+/** The content checks of `walk` that don't depend on colors (Lock Screen families skip contrast). */
+function walkContent(node: Node, path: string, family: Family, issues: ValidationIssue[]): void {
+  if (node.hidden) return;
+  if (node.type === "Text" && node.text === undefined && node.date === undefined) {
+    issues.push({ level: "error", family, path, message: "Text needs `text` or `date`" });
+  }
+  if (node.type === "Gauge") {
+    const min = node.min ?? 0;
+    const max = node.max ?? 1;
+    if (node.value < min || node.value > max) {
+      issues.push({ level: "warning", family, path, message: `Gauge value ${node.value} is outside ${min}…${max}` });
+    }
+  }
+  if ("children" in node) node.children.forEach((c, i) => walkContent(c, `${path}/children/${i}`, family, issues));
 }
 
 /** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */

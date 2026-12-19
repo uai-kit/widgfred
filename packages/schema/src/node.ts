@@ -8,8 +8,15 @@ import type {
   WidgetDefinition,
 } from "./types.ts";
 
-export const FAMILIES = ["systemSmall", "systemMedium", "systemLarge"] as const;
+export const FAMILIES = [
+  "systemSmall", "systemMedium", "systemLarge", "accessoryCircular", "accessoryRectangular", "accessoryInline",
+] as const;
 export const Family = z.enum(FAMILIES);
+/** The Lock Screen families: tinted by the system, no margins, whole-widget taps. */
+export const ACCESSORY_FAMILIES = ["accessoryCircular", "accessoryRectangular", "accessoryInline"] as const;
+export function isAccessoryFamily(f: string): f is (typeof ACCESSORY_FAMILIES)[number] {
+  return (ACCESSORY_FAMILIES as readonly string[]).includes(f);
+}
 
 export const ICON_NAMES = icons.map((i) => i.name) as [string, ...string[]];
 
@@ -380,11 +387,15 @@ export const WidgetDefinitionSchema = z.object({
     systemSmall: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
     systemMedium: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
     systemLarge: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
+    accessoryCircular: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
+    accessoryRectangular: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
+    accessoryInline: familyLayout(AuthoredNodeSchema, z.union([Color, Binding])).optional(),
   }).strict().refine((f) => Object.keys(f).length > 0, "at least one family is required"),
   screens: z.record(
     z.string().regex(SCREEN_ID, "screen ids must be identifiers of at most 64 characters"),
     screenLayout(AuthoredNodeSchema, z.union([Color, Binding]), z.string()),
   ).optional(),
+  lockScreenBackground: z.boolean().optional(),
   dataSources: z.array(DataSourceRef).max(MAX_DATA_SOURCES, `at most ${MAX_DATA_SOURCES} data sources`),
   refresh: RefreshPolicy,
 }).strict().superRefine((def, ctx) => {
@@ -415,6 +426,7 @@ export const SnapshotSchema = z.object({
   root: ResolvedNode,
   background: Color.optional(),
   fullBleed: z.boolean().optional(),
+  lockScreenBackground: z.boolean().optional(),
   nextRefresh: z.string(),
   ...snapshotExtras(),
 }).strict() as unknown as z.ZodType<Snapshot>;
