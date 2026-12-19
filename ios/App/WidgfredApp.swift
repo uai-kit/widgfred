@@ -42,10 +42,24 @@ struct WidgfredApp: App {
             RootView()
                 .environment(model)
                 .onOpenURL { model.handle(url: $0) }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { model.syncWithStore() }
-                    // Leaving ends a mini app, so the app icon opens the host and a widget tap opens it again.
-                    if phase == .background { model.presentation.enteredBackground() }
+                .onChange(of: scenePhase, initial: true) { old, phase in
+                    // Back from the background: a new launch (hub on the icon, mini app on a widget link).
+                    if old == .background && phase != .background { model.presentation.leftBackground() }
+                    switch phase {
+                    case .active:
+                        model.syncWithStore()
+                        // A widget link arrives right after this; without one, show the hub shortly after.
+                        let launch = model.presentation.becameActive()
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(400))
+                            model.presentation.launchSettled(launch)
+                        }
+                    case .background:
+                        // The screen stays for the app switcher; coming back ends the mini app (see leftBackground).
+                        model.presentation.enteredBackground()
+                    default:
+                        break
+                    }
                 }
         }
     }
@@ -59,6 +73,11 @@ struct RootView: View {
         Group {
             if !model.isPaired {
                 PairView()
+            } else if model.presentation.isLaunching {
+                // Neither the hub nor a mini app until we know which one this launch is for (no hub flash).
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+                    .accessibilityElement()
+                    .accessibilityLabel("Opening")
             } else if let route = model.presentation.miniApp {
                 // Opened from a widget: the mini app is the app, with no close button.
                 ScreenHost(root: route, closable: false, exit: { model.presentation.endMiniApp() })
