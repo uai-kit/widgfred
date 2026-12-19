@@ -89,6 +89,25 @@ In **On tap**, *When tapped* offers *Nothing*, *Open a screen* and *Check today*
 list and the item: inside a repeat over `<list>.items` the item is `{{ <as>.id }}` ("The item of this row"), otherwise one item by name
 (`src/lib/check.ts`).
 
+## Built-in values and Change a value
+
+**Add data source** also offers **Built-in values**: things the user logs with a tap, stored per user by the API. It has **Days shown**
+(7–371, default 35) and up to 50 items, each with a name, note, icon, color and a **kind**:
+
+- **Count** (glasses, reps): an optional **goal** and **Highest value** (default 9999). Starts again at 0 every day.
+- **Choice** (mood): 2–10 options, each with a name, icon and color. One choice per day.
+- **Date** (days since, countdowns): an optional date. A tap can set it to today.
+
+The editor is `src/editor/StoreEditor.tsx` and the drafts are in `src/lib/sourceDraft.ts`. Item and option ids are made from the names and
+stay the same when they are renamed. Contract: [`docs/api.md`](../../docs/api.md#built-in-values-store-sources).
+
+In **On tap**, *When tapped* also offers **Change a value** (`src/lib/change.ts`). You pick the values, the item ("The item of this row"
+inside a repeat), and **What to do**: add or take away an amount for a count, log an option or clear for a choice, reset to today or clear
+for a date. A layer has one tap action, so picking one removes the others. In the preview a tap on a *Change a value* layer does nothing.
+The layer tree marks it "changes a value".
+
+The **Water**, **Days since** and **Mood** starter templates use them.
+
 ## Web API data
 
 In **Data & settings → Data**, **Add data source** opens a modal. Step 1 asks *What kind of data?*: **Web API** (any web address that
