@@ -42,7 +42,9 @@ struct WidgfredApp: App {
             RootView()
                 .environment(model)
                 .onOpenURL { model.handle(url: $0) }
-                .onChange(of: scenePhase, initial: true) { _, phase in
+                .onChange(of: scenePhase, initial: true) { old, phase in
+                    // Back from the background: a new launch (hub on the icon, mini app on a widget link).
+                    if old == .background && phase != .background { model.presentation.leftBackground() }
                     switch phase {
                     case .active:
                         model.syncWithStore()
@@ -53,7 +55,7 @@ struct WidgfredApp: App {
                             model.presentation.launchSettled(launch)
                         }
                     case .background:
-                        // Leaving ends a mini app, so the app icon opens the hub and a widget tap opens it again.
+                        // The screen stays for the app switcher; coming back ends the mini app (see leftBackground).
                         model.presentation.enteredBackground()
                     default:
                         break
@@ -74,6 +76,8 @@ struct RootView: View {
             } else if model.presentation.isLaunching {
                 // Neither the hub nor a mini app until we know which one this launch is for (no hub flash).
                 Color(uiColor: .systemBackground).ignoresSafeArea()
+                    .accessibilityElement()
+                    .accessibilityLabel("Opening")
             } else if let route = model.presentation.miniApp {
                 // Opened from a widget: the mini app is the app, with no close button.
                 ScreenHost(root: route, closable: false, exit: { model.presentation.endMiniApp() })

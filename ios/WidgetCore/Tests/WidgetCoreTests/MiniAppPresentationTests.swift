@@ -26,19 +26,49 @@ final class MiniAppPresentationTests: XCTestCase {
         XCTAssertEqual(p.miniApp, "habits")
     }
 
-    func testGoingToTheBackgroundStartsANewLaunch() {
+    func testInTheBackgroundTheScreenStaysAsItWasForTheAppSwitcher() {
         var p = P()
         p.launchSettled(p.becameActive())
         p.openFromWidget("habits")
         p.enteredBackground()
+        XCTAssertFalse(p.isLaunching)
+        XCTAssertEqual(p.miniApp, "habits")
+    }
+
+    func testComingBackFromTheBackgroundStartsANewLaunch() {
+        var p = P()
+        p.launchSettled(p.becameActive())
+        p.openFromWidget("habits")
+        p.enteredBackground()
+        p.leftBackground()
         XCTAssertTrue(p.isLaunching)
         XCTAssertNil(p.miniApp)
+    }
+
+    func testAWidgetLinkThatArrivesBeforeTheAppLeavesTheBackgroundIsKept() {
+        var p = P()
+        p.launchSettled(p.becameActive())
+        p.enteredBackground()
+        p.openFromWidget("habits")
+        p.leftBackground()
+        XCTAssertFalse(p.isLaunching)
+        XCTAssertEqual(p.miniApp, "habits")
+    }
+
+    func testLeavingTheBackgroundTwiceOnlyResetsOnce() {
+        var p = P()
+        p.enteredBackground()
+        p.leftBackground()
+        p.openFromWidget("habits")
+        p.leftBackground()
+        XCTAssertEqual(p.miniApp, "habits")
     }
 
     func testAStaleSettleFromAnEarlierLaunchIsIgnored() {
         var p = P()
         let first = p.becameActive()
         p.enteredBackground()
+        p.leftBackground()
         _ = p.becameActive()
         p.launchSettled(first)
         XCTAssertTrue(p.isLaunching)
@@ -77,6 +107,7 @@ final class MiniAppPresentationTests: XCTestCase {
         var p = P()
         p.openFromWidget("habits")
         p.enteredBackground()
+        p.leftBackground()
         XCTAssertNil(p.miniApp)
         p.launchSettled(p.becameActive())
         XCTAssertFalse(p.isLaunching)
@@ -90,6 +121,7 @@ final class MiniAppPresentationTests: XCTestCase {
         var p = P()
         p.openFromGallery("habits")
         p.enteredBackground()
+        p.leftBackground()
         XCTAssertEqual(p.sheet, "habits")
     }
 

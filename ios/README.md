@@ -85,10 +85,12 @@ widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded 
   `.widgetURL(...)` with the **first `open` in tree order** (hidden nodes and their subtrees skipped). Other targets in a
   small widget are ignored on the device (the builder validator warns about it).
 - **Mini app** (`MiniAppPresentation` in WidgetCore): opened from a widget, `ScreenHost` *is* the app — it replaces the
-  Widgets/Diagnostics host and has no close button; you leave with the Home gesture. Going to the background ends it, so
-  the app icon opens the host and the next widget tap opens the mini app again. Launch gate: on a cold launch and after
-  the background the app shows a plain screen (neither host nor mini app) until a widget link arrives, or 0.4 s after it
-  becomes active (then the host), so a widget tap never flashes the host. Opened from the gallery, it is a
+  Widgets/Diagnostics host and has no close button; you leave with the Home gesture. Coming back from the background ends it
+  (the screen stays as it was while in the background, for the app switcher), so the app icon opens the host and the
+  next widget tap opens the mini app again. Launch gate: on a cold launch and when coming back from the background the
+  app shows a plain screen (neither host nor mini app) until a widget link arrives, or 0.4 s after it becomes active
+  (then the host), so a widget tap never flashes the host. A link that arrives before the app leaves the background is
+  kept. Opened from the gallery, it is a
   full-screen sheet with a close button (the testing view).
 - **App** (`onOpenURL`): `widgfred://open?...` shows `ScreenHost` as the mini app when paired (pairing links keep working;
   when unpaired the pairing screen is shown and the link is dropped). `ScreenHost` is a `NavigationStack`: it calls
