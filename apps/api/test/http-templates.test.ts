@@ -138,7 +138,7 @@ describe("every starter template resolves in sample mode (families and screens)"
     expect(medium).toContain("days to go");
     expect(medium).not.toContain("days ago");
     const reset = findNodes(before.snapshots.systemSmall.root, (n) => n.change).map((n) => n.change);
-    expect(reset).toEqual([expect.objectContaining({ store: "counters", item: "smoke", op: "today", label: "Reset Without smoking" })]);
+    expect(reset).toEqual([expect.objectContaining({ store: "counters", item: "smoke", op: "today", label: "Reset Smoke-free" })]);
     const screenResets = findNodes(before.screens.counters.root, (n) => n.change && !n.hidden).map((n) => n.change.item);
     expect(screenResets).toEqual(["smoke"]);
 

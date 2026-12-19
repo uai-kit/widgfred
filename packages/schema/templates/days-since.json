@@ -9,7 +9,7 @@
       "id": "counters",
       "store": {
         "items": [
-          { "id": "smoke", "name": "Without smoking", "note": "Tap Reset on the day you start", "kind": "date", "icon": "leaf", "color": "#32D7A0" },
+          { "id": "smoke", "name": "Smoke-free", "note": "Tap Reset on the day you start", "kind": "date", "icon": "leaf", "color": "#32D7A0" },
           { "id": "trip", "name": "Trip to Japan", "note": "Saturday, April 3", "kind": "date", "date": "2027-04-03", "icon": "sun", "color": "#FF9F0A" }
         ]
       }
