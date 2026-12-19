@@ -195,7 +195,7 @@ describe("every starter template resolves in sample mode (families and screens)"
 
   it("habit tracker's round gauge keeps a range when there are no habits", async () => {
     const def = structuredClone(TEMPLATES.find((t) => t.id === "tpl_habit_tracker")!);
-    const gauge = def.families.accessoryCircular!.root as { max: unknown };
+    const gauge = def.families.accessoryCircular!.root as unknown as { max: unknown };
     expect(gauge.max).toBe("{{ $max([$count(habits.items), 1]) }}");
   });
 
