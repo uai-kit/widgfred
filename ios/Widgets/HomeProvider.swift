@@ -13,13 +13,17 @@ struct HomeEntry: TimelineEntry {
         case snapshot(Snapshot)
     }
 
-    let date: Date
+    var date: Date
     let content: Content
     /// When the data was last confirmed current by the server.
     var asOf: Date?
     /// Show the small "as of HH:mm" indicator.
     var isStale = false
     var isPlaceholder = false
+    /// Taps saved on this phone and not sent yet: "Not synced" (the root is the tap's variant) or "N changes waiting".
+    var mark: PendingMark = .none
+    /// The latest tap of the definition, while its 60 s Undo window is open.
+    var undo: LastTap?
 }
 
 extension Family {
@@ -79,6 +83,13 @@ struct HomeProvider: AppIntentTimelineProvider {
             return Timeline(entries: [HomeEntry(date: now, content: .turnedOff(definition.name))], policy: .never)
         }
 
+        // Older taps saved on this phone go out first, so the fetch below already includes them.
+        await TapSender.shared.flush(definitionId: definition.id, now: now)
+        guard CredentialStore.shared.load() != nil else {
+            // The flush met a revoked credential and wiped local data.
+            return Timeline(entries: [HomeEntry(date: now, content: .unpaired)], policy: .after(now.addingTimeInterval(30 * 60)))
+        }
+
         let cache = SnapshotCache.shared
         let cached = cache.load(definitionId: definition.id, family: family)
 
@@ -121,17 +132,49 @@ struct HomeProvider: AppIntentTimelineProvider {
 
     static func entry(_ snapshot: Snapshot, confirmedAt: Date, now: Date) -> HomeEntry {
         let plan = Freshness.plan(snapshot: snapshot, confirmedAt: confirmedAt, now: now)
-        return HomeEntry(date: now, content: .snapshot(snapshot), asOf: confirmedAt, isStale: plan.isStaleNow)
+        let (shown, mark) = displayed(snapshot)
+        var entry = HomeEntry(date: now, content: .snapshot(shown), asOf: confirmedAt, isStale: plan.isStaleNow, mark: mark)
+        entry.undo = TapQueue.shared.lastTap(definitionId: snapshot.definitionId, now: now)
+        return entry
+    }
+
+    /// The snapshot as the widget shows it with the taps still queued on this phone (plan S5): the tap's variant root with
+    /// "Not synced", or the cached root with "N changes waiting".
+    static func displayed(_ snapshot: Snapshot) -> (Snapshot, PendingMark) {
+        let choice = TapQueue.shared.display(for: snapshot)
+        var shown = snapshot
+        shown.root = choice.root
+        return (shown, choice.mark)
+    }
+
+    /// Adds the Undo button to the entries inside the tap's 60 s window, plus an entry at its end without it (plan S6).
+    static func addingUndo(_ entries: [HomeEntry], last: LastTap?) -> [HomeEntry] {
+        guard let last else { return entries }
+        var result = entries.map { entry -> HomeEntry in
+            var entry = entry
+            if entry.date < last.expiresAt { entry.undo = last }
+            return entry
+        }
+        if let current = entries.last(where: { $0.date <= last.expiresAt }), !entries.contains(where: { $0.date == last.expiresAt }) {
+            var off = current
+            off.date = last.expiresAt
+            off.undo = nil
+            result.append(off)
+            result.sort { $0.date < $1.date }
+        }
+        return result
     }
 
     /// A fresh entry now and, if it's going to age out before the reload, a second "stale" entry so the
     /// "as of" chip shows up even if the reload never happens.
     static func timeline(_ snapshot: Snapshot, confirmedAt: Date, now: Date) -> Timeline<HomeEntry> {
         let plan = Freshness.plan(snapshot: snapshot, confirmedAt: confirmedAt, now: now)
-        var entries = [HomeEntry(date: now, content: .snapshot(snapshot), asOf: confirmedAt, isStale: plan.isStaleNow)]
+        let (shown, mark) = displayed(snapshot)
+        var entries = [HomeEntry(date: now, content: .snapshot(shown), asOf: confirmedAt, isStale: plan.isStaleNow, mark: mark)]
         if let staleAt = plan.staleAt {
-            entries.append(HomeEntry(date: staleAt, content: .snapshot(snapshot), asOf: confirmedAt, isStale: true))
+            entries.append(HomeEntry(date: staleAt, content: .snapshot(shown), asOf: confirmedAt, isStale: true, mark: mark))
         }
+        entries = addingUndo(entries, last: TapQueue.shared.lastTap(definitionId: snapshot.definitionId, now: now))
         return Timeline(entries: entries, policy: .after(plan.reloadAt))
     }
 }

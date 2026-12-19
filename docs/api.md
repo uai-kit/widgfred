@@ -50,8 +50,9 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 | POST | `/v1/device/instances` | `{ definitionId, family }` | `204` — idempotent upsert of `(deviceId, definitionId, family)`; this is the subscription the push fan-out uses |
 | GET | `/v1/device/snapshots/:definitionId?family=systemSmall` | headers: `If-None-Match` | `200 Snapshot` with `ETag: "<hash>"`, or `304`. Also registers the instance implicitly. `404 {"error":"not_found"}` if unpublished or the family isn't defined |
 | GET | `/v1/device/screens/:definitionId/:screen?params=<URL-encoded JSON object>` | | `200 ScreenSnapshot` resolved live for the device's user with `params` in scope; logs `screen.opened`. `404 {"error":"not_found"}` if the definition isn't published or has no such screen. `400 {"error":"invalid_params"}` if `params` isn't a JSON object of scalars. `502 {"error":"resolve_failed", issues}` if the screen can't be resolved with those params (e.g. the story left the feed); the app shows an error with Retry |
-| POST | `/v1/device/values` | `{ definitionId, store, item, add? \| set? \| today?, requestId? }` (exactly one operation; a clear is the literal `"set": null`) | `200 { value, day }`. Changes a value of a built-in values store; see "Built-in values" below for the errors (`404`, `400 invalid_body`, `400 invalid_change`), clamping and `requestId` |
-| POST | `/v1/device/checks` | `{ definitionId, list, item, done }` (`list` and `item` match `/^[A-Za-z0-9_-]{1,64}$/`, `done` is a boolean) | `200 { done, day }`, where `day` is today's date (`YYYY-MM-DD`) in the user's time zone. Sets (`done: true`) or clears today's check-in of `item` in the built-in list `list`; idempotent, because the client sends the wanted state, not a toggle. When the state actually changes it logs `check.set` and re-resolves the user's snapshots of the definition **before** answering, so the next `GET /v1/device/snapshots/...` already shows the new `check.done`, then schedules debounced pushes for the families that changed; a request that changes nothing does no further work. If that re-resolve fails, the check-in still counts (`200`) and the stored snapshots are dropped, so the next fetch resolves them again. `404 {"error":"not_found"}` if the definition is unpublished, isn't the device user's, or has no such list or item. `400 {"error":"invalid_body"}` for a malformed body |
+| POST | `/v1/device/values` | `{ definitionId, store, item, add? \| set? \| today?, requestId?, day? }` (exactly one operation; a clear is the literal `"set": null`) | `200 { value, day }`. Changes a value of a built-in values store; see "Built-in values" below for the errors (`404`, `400 invalid_body`, `400 invalid_change`, `400 too_late`), clamping, `requestId` and `day` |
+| POST | `/v1/device/undo` | `{ definitionId, requestId }` | `200 { value, day }` or `200 { done, day }`: undoes a recorded value or check request. See "Offline taps and undo" below |
+| POST | `/v1/device/checks` | `{ definitionId, list, item, done, requestId?, day? }` (`list`, `item` and `requestId` match `/^[A-Za-z0-9_-]{1,64}$/`, `done` is a boolean, `day` as for values) | `200 { done, day }`, where `day` is the day written (`YYYY-MM-DD`): the request's `day` (today or yesterday, see "Offline taps and undo"), else today in the user's time zone. Sets (`done: true`) or clears that day's check-in of `item` in the built-in list `list`; idempotent, because the client sends the wanted state, not a toggle. When the state actually changes it logs `check.set` and re-resolves the user's snapshots of the definition **before** answering, so the next `GET /v1/device/snapshots/...` already shows the new `check.done`, then schedules debounced pushes for the families that changed; a request that changes nothing does no further work. If that re-resolve fails, the check-in still counts (`200`) and the stored snapshots are dropped, so the next fetch resolves them again. `404 {"error":"not_found"}` if the definition is unpublished, isn't the device user's, or has no such list or item. `400 {"error":"invalid_body"}` for a malformed body |
 
 Snapshots are resolved per **(user, definition, version, family)** and shared by all of that user's devices.
 WidgetKit has no ID for each placed widget, so an "instance" is `(deviceId, definitionId, family)`.
@@ -404,6 +405,42 @@ the local day it is stored under (`""` for `date` items; a cleared `date` answer
 - Check-ins and value changes of one (user, definition) share one queue, so their snapshot refreshes never overlap.
 - A real change logs `value.set` (`{ store, item, kind, value, day }`), re-resolves the user's snapshots before answering and
   schedules pushes for the families that changed.
+
+## Offline taps and undo
+
+Phones save taps made without a connection and send them later, so a tap carries the day it was made and an id, and every
+recorded tap can be undone for 15 minutes.
+
+**Variants.** Resolved widget and screen snapshots carry `day` (the user's local day they were resolved for, profile time zone),
+`timeZone` (the profile's IANA zone) and `variants: { "<key>": { root } }`: the resolved root after applying one tap once. Each
+`change` and `check` whose tap would change the stored value gets `variant: "<key>"` on its resolved action. The key is the first
+12 hex characters of sha256 over `change:<store>/<item>/<op>/<add or set or empty>` or `check:<list>/<item>/<done the tap sets>`
+(resolved item id), so the same action has the same key in every family and screen. At most 8 variants per snapshot (the first
+8 distinct keys in depth-first order); no-op taps (a clamped add, the current option, a check already in that state) get none.
+Variant roots carry no variants and are resolved with no side effects. Only live snapshots carry variants (not builder
+previews with sample data). The snapshot `hash` (ETag) covers `variants`, `day` and `timeZone`, so a new day always gives a new hash.
+
+**Tap day.** `POST /v1/device/values` and `/checks` accept `day` (`YYYY-MM-DD`): the day the phone took the tap in the profile's
+time zone (read from the snapshot's `timeZone`). Daily items are written on that day, and a date item's `today` sets that date.
+`day` must be the user's today or yesterday, else `400 too_late`. Without `day` the server's today is used.
+
+**Request ids.** Check-ins accept `requestId` like value changes; both are kept 24 h in `store_requests` with their kind. A reused
+id of the same kind answers the item's state on the recorded day and changes nothing; a reused id of the other kind is
+`409 request_conflict`.
+
+**`POST /v1/device/undo`** `{ definitionId, requestId }`:
+- Puts back the value from before the request if the item still has the value the request left, else `409 changed_since`.
+  An undo whose item a republish removed is `409 changed_since` too.
+- Works up to 15 minutes after the request, then `409 too_late`. Undoing twice, or undoing a request that changed nothing, is a
+  no-op `200`.
+- An unknown or expired `requestId` is `404 not_found` and leaves a marker for 24 h (at most 100 live markers per user and
+  definition; beyond that no marker is left): the same undo again is `404`, and a value or
+  check tap that arrives later with that id answers `200` with its item's current state and changes nothing (the tap was undone
+  before it arrived).
+- The `200` body has the shape of the original endpoint, on the request's recorded day: `{ value, day }` or `{ done, day }`.
+- A real undo logs `value.set` / `check.set` with `undo: true` (passed on in Activity as `detail.undo`), re-resolves the snapshots
+  and pushes, in the same (user, definition) queue as taps.
+- A retry of a request whose item a republish removed answers `{ value: null, day }`.
 
 ## Heatmap node
 

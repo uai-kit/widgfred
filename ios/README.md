@@ -168,7 +168,7 @@ If the PNG can't be made the sheet says "Couldn't make the icon image. You can p
 
 A node with `check: { list, item, done }` (docs/api.md → *Check today*) is wrapped by the `checkStrategy` environment value
 (without one it renders unwrapped). In widgets (interactive widgets, iOS 17) it becomes `Button(intent: CheckTodayIntent(...))`;
-the intent calls `APIClient.check(done: !done)` (`POST /v1/device/checks`) and WidgetKit then reloads the timeline. A
+the intent sends `done: !done` (`POST /v1/device/checks`) through the tap queue (see *Offline taps and Undo*) and WidgetKit then reloads the timeline. A
 `Button(intent:)` inside a `Link` takes its own taps. In screens a tap sends the same request, reloads the screen and all
 widget timelines, ignores taps while the request runs, and shows "Couldn't save your check-in. Try again." on failure,
 leaving the state as it was. The `Heatmap` node is drawn natively with `Canvas`.
@@ -179,13 +179,35 @@ A node with `change: { store, item, op, ... }` (docs/api.md → *Change a value*
 value (without one it renders unwrapped) and reads its VoiceOver label from the server's `change.label` ("Add 1 to Glasses, 3 of 8").
 In widgets it becomes `Button(intent: ChangeValueIntent(...))` (`ios/Widgets/ChangeValueIntent.swift`). The intent carries the
 operation as a string parameter `op` (`add`/`set`/`clear`/`today`) plus an `add` amount and a `set` option, so no optional has to
-carry a null, and calls `APIClient.change` (`POST /v1/device/values`) with a fresh `requestId` per tap; revoked credentials are
-wiped and other failures throw "Couldn't save. Try again.". WidgetCore builds the body from the resolved `op`
+carry a null, and sends it (`POST /v1/device/values`) through the tap queue with a fresh `requestId` per tap (see *Offline taps and
+Undo*); revoked credentials are wiped and a refusal from the server throws its message. WidgetCore builds the body from the resolved `op`
 (`ChangeRequestBody`): `{ add }`, `{ set: "<option>" }`, `{ today: true }`, and for a clear the explicit `"set":null`. WidgetKit then
 reloads the timeline. In screens a tap sends the same request (fresh `requestId`), reloads the screen and all widget timelines quietly,
 ignores taps while a request runs, and shows "Couldn't save. Try again." on failure, leaving the value as it was. The app page words
 `value.set` activity ("Glasses: 3 today", "Mood: Good", "Days since smoking: reset to Dec 19"), the "Saves what you log"
 permission and stores in Data ("Water: 1 item, 42 entries since Nov 2"). A new Swift file needs `make generate`.
+
+### Offline taps and Undo
+
+Widget intents (`ChangeValueIntent`, `CheckTodayIntent`) and mini-app screens don't call the API directly: they hand the tap to
+`TapSender` (WidgetCore `Taps/`), which appends it to the tap queue in the App Group (`widgfred-taps/`, a file lock lets the app
+and the extension write at once) with a `requestId` and the tap's `day` in the snapshot's `timeZone`, then sends the
+definition's queued taps oldest first. No connection, a timeout, a 5xx, 408 or 429 keeps the tap queued; any other 4xx drops it
+(and its Undo) and shows the error; a revoked credential wipes local data. A tap the phone can't even write to the queue
+file fails at once ("Couldn't save. Try again."); a queue file it can't read is moved aside as `taps.unreadable-*.json`. The queue is flushed on every widget timeline reload, on each tap, when a
+screen loads, and when the app becomes active. Taps older than 23 h or from before yesterday are dropped and counted as
+"couldn't be saved", as is a queued undo the server later refuses (409).
+
+While taps wait, `TapDisplay` picks what to show (widgets and screens alike): with exactly one queued tap, its `variant` in
+the snapshot and the snapshot's `day` equal to the tap's, the variant root (the server resolved "after this tap") and a
+"Not synced" chip; otherwise the cached root and "N changes waiting".
+
+Undo: after a tap every widget of the definition shows an "Undo" button for 60 s, a `Button(intent: UndoTapIntent(...))` for the
+latest tap (`lastTap` in the queue file; the timeline adds an entry at +60 s without it). A tap not sent yet is taken out of
+the queue; one the server has goes through `POST /v1/device/undo` (queued when offline). Screens show a bar for 5 s ("Saved" or
+"Saved on this phone. It will sync when you're back online") with Undo; VoiceOver announces it and keeps it 15 s. The
+widget's Undo sits top-left (tap buttons usually sit on the bottom row). The app page shows "N changes waiting to sync"
+with "Try now" and "N couldn't be saved" with "OK"; Diagnostics shows both totals and "Send now"; Activity words undone entries ("Glasses: 2 today (undone)").
 
 ### Known limitation: `fullBleed`
 

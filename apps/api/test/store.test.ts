@@ -200,7 +200,8 @@ describe("nextRefresh", () => {
 
 describe("change", () => {
   const changes = (out: Awaited<ReturnType<typeof resolved>>["out"]) =>
-    (out.snapshots.systemSmall!.root as any).children.map((c: any) => c.change);
+    // (Each tap that would change the value also carries a `variant` key, see offline-undo.test.ts.)
+    (out.snapshots.systemSmall!.root as any).children.map(({ change: { variant: _variant, ...change } }: any) => change);
 
   it("is filled with op, value, kind, itemName, goal, optionLabel and label", async () => {
     const rows: Row[] = [
@@ -504,9 +505,9 @@ describe("POST /v1/device/values", () => {
       const { h, clock, id, device } = await storeHarness();
       await post(h, device.token, body(id, { add: -1 })); // clamped: a no-op that still records the id
       expect(await json(await post(h, device.token, body(id, { add: 5 })))).toEqual({ value: 0, day: TODAY });
-      expect(h.db.getStoreRequest("demo-user", id, "tap-1", new Date(clock.now()).toISOString())).toEqual({ store: "v", item: "water" });
-      expect(h.db.getStoreRequest("other", id, "tap-1", new Date(clock.now()).toISOString())).toBeUndefined();
-      expect(h.db.getStoreRequest("demo-user", "wd_x", "tap-1", new Date(clock.now()).toISOString())).toBeUndefined();
+      expect(h.db.getRequest("demo-user", id, "tap-1", new Date(clock.now()).toISOString())).toMatchObject({ kind: "value", store: "v", item: "water" });
+      expect(h.db.getRequest("other", id, "tap-1", new Date(clock.now()).toISOString())).toBeUndefined();
+      expect(h.db.getRequest("demo-user", "wd_x", "tap-1", new Date(clock.now()).toISOString())).toBeUndefined();
 
       clock.set(clock.now() + 25 * 3_600_000);
       expect(await json(await post(h, device.token, body(id, { add: 5 })))).toEqual({ value: 5, day: "2026-12-20" });
@@ -595,7 +596,7 @@ describe("deleteDefinition", () => {
     const at = "2026-12-19T00:00:00.000Z";
     for (const def of ["wd_a", "wd_b"]) {
       h.db.putStoreValue("demo-user", def, "v", "water", TODAY, "3", at);
-      h.db.putStoreRequest("demo-user", def, "r1", "v", "water", at);
+      h.db.putRequest("demo-user", def, "r1", { kind: "value", store: "v", item: "water" }, at);
     }
     h.db.deleteDefinition("wd_a");
     expect(h.db.listStoreValues("demo-user", "wd_a", "v")).toEqual([]);

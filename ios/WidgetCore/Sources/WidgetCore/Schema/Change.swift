@@ -91,19 +91,21 @@ public struct ChangeAction: Equatable, Hashable, Sendable, Codable {
     public var optionLabel: String?
     public var add: Int?
     public var set: String?
+    /// Key into the snapshot's `variants` (what the widget looks like after this tap); nil when the tap changes nothing.
+    public var variant: String?
 
     public init(
         store: String, item: String, op: Op, value: ChangeValue? = nil, kind: ChangeKind? = nil,
         itemName: String? = nil, label: String? = nil, goal: Int? = nil, optionLabel: String? = nil,
-        add: Int? = nil, set: String? = nil
+        add: Int? = nil, set: String? = nil, variant: String? = nil
     ) {
         self.store = store; self.item = item; self.op = op; self.value = value; self.kind = kind
         self.itemName = itemName; self.label = label; self.goal = goal; self.optionLabel = optionLabel
-        self.add = add; self.set = set
+        self.add = add; self.set = set; self.variant = variant
     }
 
     private enum Keys: String, CodingKey {
-        case store, item, op, value, kind, itemName, label, goal, optionLabel, add, set, today
+        case store, item, op, value, kind, itemName, label, goal, optionLabel, add, set, today, variant
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +121,7 @@ public struct ChangeAction: Equatable, Hashable, Sendable, Codable {
         optionLabel = (try? c.decodeIfPresent(String.self, forKey: .optionLabel)) ?? nil
         add = (try? c.decodeFlexibleInt(forKey: .add)) ?? nil
         set = (try? c.decodeIfPresent(String.self, forKey: .set)) ?? nil
+        variant = (try? c.decodeIfPresent(String.self, forKey: .variant)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -134,6 +137,7 @@ public struct ChangeAction: Equatable, Hashable, Sendable, Codable {
         try c.encodeIfPresent(optionLabel, forKey: .optionLabel)
         try c.encodeIfPresent(add, forKey: .add)
         try c.encodeIfPresent(set, forKey: .set)
+        try c.encodeIfPresent(variant, forKey: .variant)
     }
 
     /// What a tap sends; nil when the action lacks what its op needs (a zero or missing `add`, a `set` without option).
@@ -177,13 +181,17 @@ public struct ChangeRequestBody: Equatable, Sendable, Encodable {
     public var item: String
     public var requestId: String
     public var operation: ChangeOperation
+    /// The tap's day (`YYYY-MM-DD`) in the snapshot's time zone; nil sends none.
+    public var day: String?
 
-    public init(definitionId: String, store: String, item: String, requestId: String, operation: ChangeOperation) {
+    public init(
+        definitionId: String, store: String, item: String, requestId: String, operation: ChangeOperation, day: String? = nil
+    ) {
         self.definitionId = definitionId; self.store = store; self.item = item
-        self.requestId = requestId; self.operation = operation
+        self.requestId = requestId; self.operation = operation; self.day = day
     }
 
-    private enum Keys: String, CodingKey { case definitionId, store, item, requestId, add, set, today }
+    private enum Keys: String, CodingKey { case definitionId, store, item, requestId, add, set, today, day }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
@@ -191,6 +199,7 @@ public struct ChangeRequestBody: Equatable, Sendable, Encodable {
         try c.encode(store, forKey: .store)
         try c.encode(item, forKey: .item)
         try c.encode(requestId, forKey: .requestId)
+        try c.encodeIfPresent(day, forKey: .day)
         switch operation {
         case .add(let n): try c.encode(n, forKey: .add)
         case .set(let option): try c.encode(option, forKey: .set)

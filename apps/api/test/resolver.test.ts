@@ -152,8 +152,8 @@ describe("snapshot production", () => {
     expect(issues.filter((i: ValidationIssue) => i.level === "error")).toEqual([]);
 
     const snap = snapshots.systemSmall;
-    const { root, background, fullBleed } = snap;
-    expect(snap.hash).toBe(createHash("sha256").update(canonicalJson({ root, background, fullBleed })).digest("hex"));
+    const { root, background, fullBleed, day, timeZone, variants } = snap;
+    expect(snap.hash).toBe(createHash("sha256").update(canonicalJson({ root, background, fullBleed, day, timeZone, variants })).digest("hex"));
     expect(Date.parse(snap.nextRefresh) - Date.parse(snap.generatedAt)).toBe(def.refresh.fallbackIntervalMinutes * 60_000);
     expect(JSON.stringify(snap)).not.toContain("{{");
   });

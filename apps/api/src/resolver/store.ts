@@ -85,6 +85,45 @@ export function currentValue(item: StoreItem, raw: string | undefined): number |
   return null;
 }
 
+/** What a tap does to one item (already checked against the item's kind and options). */
+export type StoreOperation = { op: "add"; add: number } | { op: "set"; set: string } | { op: "clear" } | { op: "today" };
+
+/**
+ * The stored raw value after applying `operation` to `raw` (undefined: the row goes), and whether anything changed.
+ * `today` is the day a date item's `today` sets. `value` is what the activity log shows for the operation.
+ * The one place that decides what a tap does, shared by writing it and by resolving what it would look like.
+ */
+export function applyOperation(
+  item: StoreItem, raw: string | undefined, operation: StoreOperation, today: string,
+): { changed: boolean; next: string | undefined; value: number | string | null } {
+  switch (operation.op) {
+    case "add": {
+      const current = (readValue(item, raw) as number | undefined) ?? 0;
+      const target = Math.min(Math.max(current + operation.add, 0), maxOf(item as CountItem));
+      if (target === current) return { changed: false, next: raw, value: target }; // clamped: nothing changes
+      return { changed: true, next: target === 0 ? undefined : String(target), value: target };
+    }
+    case "set":
+      if (readValue(item, raw) === operation.set) return { changed: false, next: raw, value: operation.set };
+      return { changed: true, next: operation.set, value: operation.set };
+    case "clear": // the row goes; a date falls back to its authored date
+      return { changed: raw !== undefined, next: undefined, value: null };
+    case "today":
+      if (raw === today) return { changed: false, next: raw, value: today };
+      return { changed: true, next: today, value: today };
+  }
+}
+
+/** A stored raw value as the JSON text `store_requests` keeps (`null` for none). */
+export const encodeRaw = (raw: string | undefined): string =>
+  raw === undefined ? "null" : /^(0|[1-9]\d*)$/.test(raw) && Number.isSafeInteger(Number(raw)) ? raw : JSON.stringify(raw);
+
+/** The reverse of {@link encodeRaw}. */
+export function decodeRaw(text: string): string | undefined {
+  const v: unknown = JSON.parse(text);
+  return v === null ? undefined : String(v);
+}
+
 const hashOf = (itemId: string, day: string): number => createHash("sha256").update(`${itemId}|${day}`).digest().readUInt32BE(0);
 
 /** Made-up stored values for sample data, fixed by (item id, date) alone. */

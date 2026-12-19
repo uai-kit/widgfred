@@ -45,6 +45,21 @@ struct DiagnosticsView: View {
                     row("Size", "\(cache.entryCount()) files · \(ByteCountFormatter.string(fromByteCount: Int64(cache.sizeInBytes()), countStyle: .file))")
                 }
 
+                Section("Offline taps") {
+                    let totals = TapQueue.shared.totals()
+                    row("Waiting to sync", "\(totals.waiting)")
+                    row("Couldn't be saved", "\(totals.couldntSave)")
+                    Button("Send now") {
+                        Task {
+                            let report = await TapSender.shared.flush()
+                            if report.revoked { app.handleRevoked() }
+                            WidgetCenter.shared.reloadAllTimelines()
+                            tick += 1
+                        }
+                    }
+                    .disabled(totals.waiting == 0)
+                }
+
                 Section("Actions") {
                     Button("Reload widgets") {
                         WidgetCenter.shared.reloadAllTimelines()

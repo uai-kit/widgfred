@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetCore
 import WidgetKit
 
@@ -48,6 +49,13 @@ struct ScreenHost: View {
     }
 }
 
+/// The bar shown for 5 s after a tap: "Saved" or the offline wording, with Undo when the tap can be undone.
+struct TapBar: Equatable {
+    let id = UUID()
+    let text: String
+    let requestId: String?
+}
+
 @MainActor
 @Observable
 final class ScreenModel {
@@ -58,20 +66,23 @@ final class ScreenModel {
     }
 
     private(set) var state: State = .loading
-    /// True while a check-in request (and the reload after it) is in flight: further taps are ignored.
-    private(set) var isChecking = false
-    /// Shows the "Couldn't save your check-in" alert.
-    var checkFailed = false
-    /// True while a value change (and the reload after it) is in flight: further taps are ignored.
-    private(set) var isChanging = false
-    /// Shows the "Couldn't save. Try again." alert.
-    var changeFailed = false
+    /// The loaded screen as shown, with the taps still queued on this phone applied (plan S6): the tap's variant root, or
+    /// the loaded root. Nil until loaded.
+    private(set) var shown: ScreenSnapshot?
+    /// "Not synced" or "N changes waiting".
+    private(set) var mark: PendingMark = .none
+    /// True while a tap or an undo (and the reload after it) is in flight: further taps are ignored.
+    private(set) var isTapping = false
+    private(set) var bar: TapBar?
+    /// Shows an alert with this text ("Couldn't save. Try again.", "Can't undo, it changed since", …).
+    var alertMessage: String?
+
     var title: String? {
         if case .loaded(let s) = state { s.title } else { nil }
     }
 
-    /// `refreshing`: reload in place (no spinner, keeps the current screen if the reload fails), used after a check-in.
-    /// Returns whether the screen loaded.
+    /// `refreshing`: reload in place (no spinner, keeps the current screen if the reload fails), used after a tap.
+    /// Older taps saved on this phone go out first. Returns whether the screen loaded.
     @discardableResult
     func load(route: ScreenRoute, app: AppModel, refreshing: Bool = false) async -> Bool {
         guard let client = app.client() else {
@@ -79,6 +90,11 @@ final class ScreenModel {
             return false
         }
         if !refreshing { state = .loading }
+        if await TapSender.shared.flush(definitionId: route.definitionId).revoked {
+            app.handleRevoked()
+            return false
+        }
+        defer { refreshDisplay() }
         do {
             let screen = try await client.screen(definitionId: route.definitionId, screen: route.screen, params: route.params)
             state = .loaded(screen)
@@ -95,63 +111,126 @@ final class ScreenModel {
         return false
     }
 
-    /// Tap on a node with `check`: sets the opposite of today's state, then reloads this screen and the widgets.
-    /// A failure leaves the screen as it was and raises the alert; a 401 goes through the app's revoke handling.
+    /// Applies the queued taps to the loaded screen (the same choice as widgets).
+    func refreshDisplay() {
+        guard case .loaded(let screen) = state else {
+            shown = nil
+            mark = .none
+            return
+        }
+        let choice = TapQueue.shared.display(for: screen)
+        var copy = screen
+        copy.root = choice.root
+        shown = copy
+        mark = choice.mark
+    }
+
+    private var loadedTimeZone: String? {
+        if case .loaded(let s) = state { s.timeZone } else { nil }
+    }
+
+    /// Tap on a node with `check`: asks for the opposite of today's state as shown.
     func check(_ action: CheckAction, route: ScreenRoute, app: AppModel) async {
-        // One tap request at a time per screen (check-ins and value changes alike), so reloads never overlap.
-        guard !isChecking, !isChanging else { return }
-        guard let client = app.client() else {
-            checkFailed = true
-            return
-        }
-        isChecking = true
-        defer { isChecking = false }
-        do {
-            _ = try await client.check(definitionId: route.definitionId, list: action.list, item: action.item, done: !action.done)
-        } catch APIError.revoked {
-            app.handleRevoked()
-            return
-        } catch {
-            checkFailed = true
-            return
-        }
-        WidgetCenter.shared.reloadAllTimelines()
-        // The check-in is saved. If the quiet reload fails, load normally so the screen shows the error and Retry
-        // instead of the old state (a second tap on a stale button would send the same state again).
-        if !(await load(route: route, app: app, refreshing: true)) {
-            await load(route: route, app: app)
+        let zone = loadedTimeZone
+        await tap(route: route, app: app) {
+            await TapSender.shared.check(
+                definitionId: route.definitionId, list: action.list, item: action.item, done: !action.done,
+                variant: action.variant, timeZone: zone
+            )
         }
     }
-}
 
-extension ScreenModel {
-    /// Tap on a node with `change`: sends the operation with a fresh `requestId`, then reloads this screen and the widgets
-    /// quietly, like `check`. A failure leaves the screen as it was and raises the alert; a 401 goes through the app's
-    /// revoke handling.
+    /// Tap on a node with `change`.
     func change(_ action: ChangeAction, route: ScreenRoute, app: AppModel) async {
-        guard !isChanging, !isChecking else { return }
-        guard let operation = action.operation, let client = app.client() else {
-            changeFailed = true
+        guard let operation = action.operation else {
+            alertMessage = "Couldn't save. Try again."
             return
         }
-        isChanging = true
-        defer { isChanging = false }
-        do {
-            _ = try await client.change(
-                definitionId: route.definitionId, store: action.store, item: action.item,
-                requestId: ChangeRequestID.make(), operation: operation
+        let zone = loadedTimeZone
+        await tap(route: route, app: app) {
+            await TapSender.shared.change(
+                definitionId: route.definitionId, store: action.store, item: action.item, operation: operation,
+                variant: action.variant, timeZone: zone
             )
-        } catch APIError.revoked {
+        }
+    }
+
+    /// Sends a tap through the phone's queue, shows the bar, then reloads this screen and the widgets.
+    /// Sent: if the quiet reload fails, load normally so the screen shows the error and Retry instead of the old state
+    /// (a second tap on a stale button would send the same state again). Queued (offline): keep the loaded screen and show
+    /// the tap's result from the queue, never the error.
+    private func tap(route: ScreenRoute, app: AppModel, send: @MainActor () async -> TapOutcome) async {
+        // One tap request at a time per screen (check-ins and value changes alike), so reloads never overlap.
+        guard !isTapping else { return }
+        guard app.client() != nil else {
             app.handleRevoked()
             return
-        } catch {
-            changeFailed = true
+        }
+        isTapping = true
+        defer { isTapping = false }
+        let outcome = await send()
+        switch outcome {
+        case .notPaired:
+            app.handleRevoked()
             return
+        case .failed(let message):
+            alertMessage = message
+            refreshDisplay()
+            return
+        case .sent, .queued:
+            break
         }
         WidgetCenter.shared.reloadAllTimelines()
-        // Saved. If the quiet reload fails, load normally so the screen shows the error and Retry instead of the old value.
-        if !(await load(route: route, app: app, refreshing: true)) {
-            await load(route: route, app: app)
+        showBar(outcome.barText ?? TapWording.saved, requestId: TapQueue.shared.lastTap(definitionId: route.definitionId)?.requestId)
+        if outcome == .sent {
+            if !(await load(route: route, app: app, refreshing: true)) {
+                await load(route: route, app: app)
+            }
+        } else {
+            // Offline: show the tap's result from the queue now, and don't wait on the network again (the next tap,
+            // screen load or app activation sends the queue).
+            refreshDisplay()
+        }
+    }
+
+    /// The bar's Undo: undoes the tap it was shown for, then reloads like a tap.
+    func undo(route: ScreenRoute, app: AppModel) async {
+        guard let requestId = bar?.requestId, !isTapping else { return }
+        isTapping = true
+        defer { isTapping = false }
+        bar = nil
+        switch await TapSender.shared.undoLastTap(definitionId: route.definitionId, requestId: requestId) {
+        case .notPaired:
+            app.handleRevoked()
+            return
+        case .failed(let message):
+            alertMessage = message
+            return
+        case .queued:
+            // Offline: the queue already shows the undone state; don't wait on the network again.
+            WidgetCenter.shared.reloadAllTimelines()
+            refreshDisplay()
+            return
+        case .undone, .nothingToUndo:
+            break
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        refreshDisplay()
+        await load(route: route, app: app, refreshing: true)
+    }
+
+    /// Shows the bar for 5 s, announced to VoiceOver; with VoiceOver on it stays 15 s so Undo can be reached.
+    private func showBar(_ text: String, requestId: String?) {
+        let bar = TapBar(text: text, requestId: requestId)
+        self.bar = bar
+        let voiceOver = UIAccessibility.isVoiceOverRunning
+        if voiceOver {
+            UIAccessibility.post(notification: .announcement, argument: requestId == nil ? text : "\(text). Undo is available.")
+        }
+        let duration = voiceOver ? 15 : TapWording.barDuration
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            if self?.bar?.id == bar.id { self?.bar = nil }
         }
     }
 }
@@ -181,16 +260,16 @@ struct ScreenPage: View {
             .environment(\.openScreen, OpenScreenAction { push($0) })
             .environment(\.checkStrategy, checkStrategy)
             .environment(\.changeStrategy, changeStrategy)
-            .alert("Couldn't save. Try again.", isPresented: $model.changeFailed) {
-                Button("OK", role: .cancel) {}
-            }
-            .alert("Couldn't save your check-in. Try again.", isPresented: $model.checkFailed) {
+            .alert(model.alertMessage ?? "", isPresented: Binding(
+                get: { model.alertMessage != nil },
+                set: { if !$0 { model.alertMessage = nil } }
+            )) {
                 Button("OK", role: .cancel) {}
             }
             .task(id: route.id) { await model.load(route: route, app: app) }
     }
 
-    /// A node with `check` becomes a plain `Button`; double taps are ignored while the request is in flight.
+    /// A node with `check` becomes a plain `Button`; taps are ignored while a request is in flight.
     private var checkStrategy: CheckStrategy {
         let model = model, route = route, app = app
         return CheckStrategy { action, content in
@@ -238,7 +317,40 @@ struct ScreenPage: View {
                 }
             }
         case .loaded(let screen):
-            ScreenView(screen: screen)
+            ScreenView(screen: model.shown ?? screen)
+                .overlay(alignment: .top) {
+                    if let text = model.mark.text {
+                        Label(text, systemImage: "icloud.slash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(.thinMaterial, in: Capsule())
+                            .padding(.top, 4)
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if let bar = model.bar { barView(bar) }
+                }
+                .animation(.default, value: model.bar)
         }
+    }
+
+    private func barView(_ bar: TapBar) -> some View {
+        HStack(spacing: 12) {
+            Text(bar.text).font(.subheadline)
+            Spacer(minLength: 0)
+            if bar.requestId != nil {
+                Button(TapWording.undoLabel) { Task { await model.undo(route: route, app: app) } }
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityLabel(TapWording.undoAccessibilityLabel)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal)
+        .padding(.bottom, 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

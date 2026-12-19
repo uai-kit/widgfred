@@ -1,6 +1,7 @@
 import Observation
 import SwiftUI
 import WidgetCore
+import WidgetKit
 
 @MainActor
 @Observable
@@ -15,6 +16,9 @@ final class AppPageModel {
     /// Previews are not fetched while the app is turned off (its widgets fetch nothing).
     private(set) var previewsEnabled = true
     let previews = WidgetPreviewsModel()
+    /// Taps of this app saved on this phone and not sent yet, and the ones that couldn't be saved (plan S4).
+    private(set) var pending = PendingCounts(waiting: 0, couldntSave: 0)
+    private(set) var isSyncing = false
 
     static let recentCount = 20
     static let allCount = 200
@@ -26,6 +30,7 @@ final class AppPageModel {
     var canShowAll: Bool { !showsAllActivity && events.count >= Self.recentCount }
 
     func load(app: AppModel) async {
+        pending = TapQueue.shared.counts(definitionId: definition.id)
         guard let client = app.client() else { return }
         async let details: Void = loadInfo(client: client, app: app)
         async let activity: Void = loadActivity(all: showsAllActivity, client: client, app: app)
@@ -44,6 +49,26 @@ final class AppPageModel {
         previewsEnabled = app.isEnabled(definition.id)
         guard previewsEnabled, let client = app.client() else { return }
         await loadPreviews(client: client, app: app)
+    }
+
+    /// "Try now": sends this app's queued taps, then refreshes the widgets and the page.
+    func syncNow(app: AppModel) async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let report = await TapSender.shared.flush(definitionId: definition.id)
+        if report.revoked {
+            app.handleRevoked()
+            return
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        await load(app: app)
+    }
+
+    /// "OK" next to "N couldn't be saved": the user has seen it.
+    func dismissCouldntSave() {
+        TapQueue.shared.acknowledgeCouldntSave(definitionId: definition.id)
+        pending = TapQueue.shared.counts(definitionId: definition.id)
     }
 
     func showAll(app: AppModel) async {
@@ -103,6 +128,7 @@ struct AppPageView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
+                if model.pending.waiting > 0 || model.pending.couldntSave > 0 { sync }
                 if definition.home != nil { addToHomeScreen }
                 widgets
                 preferences
@@ -142,6 +168,26 @@ struct AppPageView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var sync: some View {
+        PageSection("Sync") {
+            if let text = model.pending.waitingText {
+                Label(text, systemImage: "icloud.slash").font(.callout)
+            }
+            if let text = model.pending.couldntSaveText {
+                HStack {
+                    Label(text, systemImage: "exclamationmark.triangle").font(.callout)
+                    Spacer()
+                    Button("OK") { model.dismissCouldntSave() }
+                        .accessibilityLabel("Dismiss: \(text)")
+                }
+            }
+            if model.pending.waiting > 0 {
+                Button("Try now") { Task { await model.syncNow(app: app) } }
+                    .disabled(model.isSyncing)
+            }
+        }
     }
 
     private var addToHomeScreen: some View {

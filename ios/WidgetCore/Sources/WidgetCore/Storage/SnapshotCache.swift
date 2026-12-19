@@ -52,6 +52,16 @@ public struct SnapshotCache: Sendable {
         )
     }
 
+    /// The profile's time zone as the freshest cached snapshot of the definition (any family) reports it. Taps take their
+    /// `day` in this zone; nil when nothing is cached or the server didn't send a zone.
+    public func timeZone(definitionId: String) -> String? {
+        Family.allCases
+            .compactMap { load(definitionId: definitionId, family: $0) }
+            .filter { $0.snapshot.timeZone != nil }
+            .max { $0.fetchedAt < $1.fetchedAt }?
+            .snapshot.timeZone
+    }
+
     /// 304: the cached snapshot is still current.
     public func touch(definitionId: String, family: Family, at date: Date = Date()) {
         guard var cached = load(definitionId: definitionId, family: family) else { return }

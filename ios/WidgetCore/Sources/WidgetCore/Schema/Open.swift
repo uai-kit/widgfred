@@ -66,19 +66,27 @@ public struct ScreenSnapshot: Equatable, Sendable, Codable {
     public var hash: String
     public var root: Node
     public var background: WidgetColor?
+    /// The user's local day this screen was resolved for (`YYYY-MM-DD`, in `timeZone`); absent on older servers.
+    public var day: String?
+    public var timeZone: String?
+    /// The resolved root after one tap, by the action's `variant` key.
+    public var variants: [String: SnapshotVariant]?
 
     public init(
         schemaVersion: Int = 1, definitionId: String, version: Int, screen: String,
         params: [String: ScalarValue] = [:], title: String? = nil, generatedAt: String, hash: String,
-        root: Node, background: WidgetColor? = nil
+        root: Node, background: WidgetColor? = nil,
+        day: String? = nil, timeZone: String? = nil, variants: [String: SnapshotVariant]? = nil
     ) {
         self.schemaVersion = schemaVersion; self.definitionId = definitionId; self.version = version
         self.screen = screen; self.params = params; self.title = title; self.generatedAt = generatedAt
         self.hash = hash; self.root = root; self.background = background
+        self.day = day; self.timeZone = timeZone; self.variants = variants
     }
 
     private enum Keys: String, CodingKey {
         case schemaVersion, definitionId, version, screen, params, title, generatedAt, hash, root, background
+        case day, timeZone, variants
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,6 +101,9 @@ public struct ScreenSnapshot: Equatable, Sendable, Codable {
         hash = try c.decode(String.self, forKey: .hash)
         root = try c.decode(Node.self, forKey: .root)
         background = try c.decodeIfPresent(WidgetColor.self, forKey: .background)
+        day = (try? c.decodeIfPresent(String.self, forKey: .day)) ?? nil
+        timeZone = (try? c.decodeIfPresent(String.self, forKey: .timeZone)) ?? nil
+        variants = SnapshotVariant.decodeLossy(from: c, forKey: .variants)
     }
 
     public var isSupported: Bool { schemaVersion <= maxSupportedSchemaVersion }

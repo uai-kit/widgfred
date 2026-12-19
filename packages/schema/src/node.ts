@@ -52,6 +52,13 @@ const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 /** Screen ids: identifiers of at most 64 characters, the limit deep links accept (links.ts). */
 const SCREEN_ID = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 
+/** Variant keys: the first 12 hex characters of a sha256 over the action (see the API resolver). */
+const VARIANT_KEY_RE = /^[0-9a-f]{12}$/;
+const VariantKey = z.string().regex(VARIANT_KEY_RE, "expected a variant key (12 lowercase hex characters)");
+export const isVariantKey = (v: unknown): v is string => typeof v === "string" && VARIANT_KEY_RE.test(v);
+/** How many tap results (variants) one resolved snapshot may carry. */
+export const VARIANT_LIMITS = { perSnapshot: 8 } as const;
+
 const CHANGE_OPS = ["add", "set", "clear", "today"] as const;
 const STORE_KINDS = ["count", "choice", "date"] as const;
 
@@ -97,7 +104,7 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
   const check = z.object({
     list: z.string().min(1),
     item: str,
-    ...(authored ? {} : { done: z.boolean().optional() }),
+    ...(authored ? {} : { done: z.boolean().optional(), variant: VariantKey.optional() }),
   }).strict();
 
   // Exactly one of add / set (an option id, or an explicit null to clear) / today. `item` may be a binding.
@@ -126,6 +133,7 @@ function makeNodeSchema(id: string, bind: Bind, authored: boolean): z.ZodType {
       goal: z.number().int().min(1).optional(),
       optionLabel: z.string().optional(),
       label: z.string(),
+      variant: VariantKey.optional(),
     }).strict().superRefine((c, ctx) => {
       const fail = (message: string) => ctx.addIssue({ code: "custom", message });
       if (c.op === "add") {
@@ -291,6 +299,8 @@ export const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected a day as YY
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }, "not a real calendar day");
+/** A tap's `day` (`YYYY-MM-DD`, a real calendar day). */
+export const isTapDay = (v: unknown): v is string => DAY.safeParse(v).success;
 
 const storeItemBase = {
   id: z.string().regex(STORE_ITEM_ID, "must be 1-64 letters, digits, `_` or `-`"),
@@ -384,6 +394,17 @@ export const WidgetDefinitionSchema = z.object({
   }
 }) as unknown as z.ZodType<WidgetDefinition>;
 
+/** Offline fields of widget and screen snapshots: the day and zone it was resolved for, and the tap results. */
+function snapshotExtras() {
+  return {
+    day: DAY.optional(),
+    timeZone: z.string().min(1).optional(),
+    variants: z.record(VariantKey, z.object({ root: ResolvedNode }).strict())
+      .refine((v) => Object.keys(v).length <= VARIANT_LIMITS.perSnapshot, `at most ${VARIANT_LIMITS.perSnapshot} variants`)
+      .optional(),
+  };
+}
+
 export const SnapshotSchema = z.object({
   schemaVersion: z.literal(1),
   definitionId: z.string(),
@@ -395,6 +416,7 @@ export const SnapshotSchema = z.object({
   background: Color.optional(),
   fullBleed: z.boolean().optional(),
   nextRefresh: z.string(),
+  ...snapshotExtras(),
 }).strict() as unknown as z.ZodType<Snapshot>;
 
 /** Resolved layout for one family (used to validate a resolved tree before it becomes a snapshot). */
@@ -413,4 +435,5 @@ export const ScreenSnapshotSchema = z.object({
   hash: z.string(),
   root: ResolvedNode,
   background: Color.optional(),
+  ...snapshotExtras(),
 }).strict() as unknown as z.ZodType<ScreenSnapshot>;
