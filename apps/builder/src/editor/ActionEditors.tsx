@@ -127,6 +127,8 @@ function ChangeEditor({ change, stores, repeatAs, onChange }: {
   const amount = Math.abs(choice.amount);
   // What the user is typing in Amount; only whole numbers of 1 or more reach the definition (empty is allowed while typing).
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
+  // Typed text that isn't an amount (e.g. 0 or 1.5) is flagged until it's fixed or the field loses focus; empty is fine while typing.
+  const amountInvalid = amountDraft !== null && amountDraft.trim() !== "" && parseAmount(amountDraft) === undefined;
   return (
     <>
       <div className="field">
@@ -175,7 +177,8 @@ function ChangeEditor({ change, stores, repeatAs, onChange }: {
             <div className="field">
               <div className="field-head"><label htmlFor={`${uid}-amount`}>Amount</label></div>
               <input
-                id={`${uid}-amount`} className="input input-narrow" inputMode="numeric" aria-label="Amount" aria-describedby={`${uid}-amount-help`}
+                id={`${uid}-amount`} className={`input input-narrow${amountInvalid ? " is-invalid" : ""}`} inputMode="numeric" aria-label="Amount"
+                aria-describedby={`${uid}-amount-help`} aria-invalid={amountInvalid ? true : undefined}
                 value={amountDraft ?? String(amount)}
                 onChange={(e) => {
                   setAmountDraft(e.target.value);
@@ -184,7 +187,7 @@ function ChangeEditor({ change, stores, repeatAs, onChange }: {
                 }}
                 onBlur={() => setAmountDraft(null)}
               />
-              <div className="help" id={`${uid}-amount-help`}>A whole number, 1 or more.</div>
+              <div className={amountInvalid ? "help help-error" : "help"} id={`${uid}-amount-help`}>A whole number, 1 or more.</div>
             </div>
           )}
           {choice.op === "log" && (
