@@ -172,6 +172,17 @@ public struct APIClient: Sendable {
         return try await decode(CheckResult.self, from: send(method: "POST", path: "v1/device/checks", body: body))
     }
 
+    /// POST /v1/device/values: changes one item of a built-in store (`add`, `set`, clear or `today`) and answers the stored
+    /// value and day. `add` isn't idempotent, so the caller passes a `requestId` that stays the same if the tap is retried
+    /// (`ChangeRequestID.make()` per tap). A clear is sent as the explicit `"set":null`. Non-2xx throws (401 → `.revoked`,
+    /// 404 → `.notFound`, 400 → `.http`); nothing is stored locally here.
+    public func change(
+        definitionId: String, store: String, item: String, requestId: String, operation: ChangeOperation
+    ) async throws -> ChangeResult {
+        let body = ChangeRequestBody(definitionId: definitionId, store: store, item: item, requestId: requestId, operation: operation)
+        return try await decode(ChangeResult.self, from: send(method: "POST", path: "v1/device/values", body: body))
+    }
+
     // MARK: Plumbing
 
     func makeRequest(

@@ -11,6 +11,8 @@ public enum AppPermission: Equatable, Sendable {
     case service(name: String)
     case secret(name: String)
     case checkins
+    /// The app keeps values the user logs (counters, choices, dates).
+    case values
     case push
 }
 
@@ -27,9 +29,23 @@ public struct AppDataList: Equatable, Sendable {
     }
 }
 
+/// One built-in value store's stored data. `id` is the source id.
+public struct AppDataStore: Equatable, Sendable {
+    public var id: String
+    public var items: Int
+    public var entries: Int
+    /// The oldest entry day, `YYYY-MM-DD`.
+    public var since: String?
+
+    public init(id: String, items: Int, entries: Int, since: String? = nil) {
+        self.id = id; self.items = items; self.entries = entries; self.since = since
+    }
+}
+
 public struct AppData: Equatable, Sendable {
     public var lists: [AppDataList]
-    public init(lists: [AppDataList] = []) { self.lists = lists }
+    public var stores: [AppDataStore]
+    public init(lists: [AppDataList] = [], stores: [AppDataStore] = []) { self.lists = lists; self.stores = stores }
 }
 
 public struct AppInfo: Equatable, Sendable, Decodable {
@@ -91,6 +107,7 @@ extension AppPermission: Decodable {
         case "secret": self = .secret(name: try c.decode(String.self, forKey: .name))
         case "service": self = .service(name: try c.decode(String.self, forKey: .name))
         case "checkins": self = .checkins
+        case "values": self = .values
         case "push": self = .push
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown permission kind")
@@ -110,12 +127,25 @@ extension AppDataList: Decodable {
     }
 }
 
+extension AppDataStore: Decodable {
+    private enum Keys: String, CodingKey { case id, items, entries, since }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decode(String.self, forKey: .id)
+        items = try c.decode(Int.self, forKey: .items)
+        entries = try c.decode(Int.self, forKey: .entries)
+        since = try? c.decodeIfPresent(String.self, forKey: .since)
+    }
+}
+
 extension AppData: Decodable {
-    private enum Keys: String, CodingKey { case lists }
+    private enum Keys: String, CodingKey { case lists, stores }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         lists = ((try? c.decode([Lossy<AppDataList>].self, forKey: .lists)) ?? []).compactMap(\.value)
+        stores = ((try? c.decode([Lossy<AppDataStore>].self, forKey: .stores)) ?? []).compactMap(\.value)
     }
 }
 
@@ -129,6 +159,11 @@ public struct ActivityEvent: Equatable, Sendable {
         case snapshotFetched
         case screenOpened(screen: String)
         case checkSet(list: String?, item: String, itemName: String?, done: Bool, day: String?)
+        /// `value` is nil when cleared; `day` is "" for date items.
+        case valueSet(
+            store: String, item: String, itemName: String?, kind: ChangeKind?, value: ChangeValue?,
+            optionLabel: String?, day: String?
+        )
     }
 
     public var at: String
@@ -176,8 +211,14 @@ struct RawActivity: Decodable {
         var done: Bool?
         var day: String?
         var itemName: String?
+        var store: String?
+        var kind: ChangeKind?
+        var value: ChangeValue?
+        var optionLabel: String?
 
-        private enum Keys: String, CodingKey { case version, screen, list, item, done, day, itemName }
+        private enum Keys: String, CodingKey {
+            case version, screen, list, item, done, day, itemName, store, kind, value, optionLabel
+        }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
@@ -188,6 +229,10 @@ struct RawActivity: Decodable {
             done = try? c.decodeIfPresent(Bool.self, forKey: .done)
             day = try? c.decodeIfPresent(String.self, forKey: .day)
             itemName = try? c.decodeIfPresent(String.self, forKey: .itemName)
+            store = try? c.decodeIfPresent(String.self, forKey: .store)
+            kind = try? c.decodeIfPresent(ChangeKind.self, forKey: .kind)
+            value = (try? c.decodeIfPresent(ChangeValue.self, forKey: .value)) ?? nil
+            optionLabel = try? c.decodeIfPresent(String.self, forKey: .optionLabel)
         }
     }
 
@@ -218,6 +263,12 @@ extension ActivityEvent {
         case "check.set":
             guard let item = d?.item, let done = d?.done else { return nil }
             kind = .checkSet(list: d?.list, item: item, itemName: d?.itemName, done: done, day: d?.day)
+        case "value.set":
+            guard let store = d?.store, let item = d?.item else { return nil }
+            kind = .valueSet(
+                store: store, item: item, itemName: d?.itemName, kind: d?.kind, value: d?.value,
+                optionLabel: d?.optionLabel, day: d?.day
+            )
         default:
             return nil
         }

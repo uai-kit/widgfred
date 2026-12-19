@@ -204,11 +204,14 @@ struct AppPageView: View {
     private var data: some View {
         PageSection("Data") {
             if let info = model.info {
-                if info.data.lists.isEmpty {
+                if info.data.lists.isEmpty && info.data.stores.isEmpty {
                     Text("Nothing stored").font(.callout).foregroundStyle(.secondary)
                 }
                 ForEach(info.data.lists, id: \.id) { list in
                     Text(list.text()).font(.callout)
+                }
+                ForEach(info.data.stores, id: \.id) { store in
+                    Text(store.text()).font(.callout)
                 }
             } else {
                 detailsPlaceholder
@@ -256,6 +259,7 @@ private extension AppPermission {
         case .service: "link"
         case .secret: "key"
         case .checkins: "checkmark.circle"
+        case .values: "square.and.pencil"
         case .push: "bell.badge"
         }
     }

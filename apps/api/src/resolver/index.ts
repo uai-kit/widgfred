@@ -3,12 +3,14 @@ import {
   canonicalJson,
   FAMILIES,
   isHttpSource,
+  isStoreSource,
   isTrackerSource,
   SCHEMA_VERSION,
   validateResolvedLayout,
   validateResolvedScreen,
   type Family,
   type Node,
+  type ResolvedChangeAction,
   type ScreenSnapshot,
   type Snapshot,
   type ValidationIssue,
@@ -19,9 +21,16 @@ import type { Sources, SourceParams } from "../sources/index.ts";
 import { loadConfig } from "../config.ts";
 import { iso, type Clock, type User } from "../types.ts";
 import { createBindingResolver, createEvaluator } from "./bindings.ts";
+import { buildStoreData, type StoreData, type StoreItemData, type StoreRow } from "./store.ts";
 import { buildTrackerData, nextMidnight, type Checkin, type TrackerData } from "./tracker.ts";
 
 export type { Checkin, TrackerData } from "./tracker.ts";
+export type { StoreData, StoreRow } from "./store.ts";
+
+/** Reads the stored values of one built-in values store of a definition (all days; the resolver bounds them itself). */
+export interface StoreReader {
+  list(userId: string, definitionId: string, store: string): StoreRow[];
+}
 
 /** Reads the stored check-ins of one built-in list of a definition (all days; the resolver bounds them itself). */
 export interface CheckinReader {
@@ -84,14 +93,83 @@ function fillChecks(node: Node, path: string, data: Record<string, unknown>, tra
 }
 
 const trackerIdsOf = (definition: WidgetDefinition): string[] => definition.dataSources.filter(isTrackerSource).map((ds) => ds.id);
+const storeIdsOf = (definition: WidgetDefinition): string[] => definition.dataSources.filter(isStoreSource).map((ds) => ds.id);
+
+/** The resolved `change` of a node, or the reason it can't be tapped. `store` is what the store source resolved to. */
+function resolveChange(change: NonNullable<Node["change"]>, store: StoreData | undefined): { change: ResolvedChangeAction } | { error: string } {
+  const id = change.item;
+  if (typeof id !== "string") return { error: "`item` must resolve to a string" };
+  const item: StoreItemData | undefined = store && Object.hasOwn(store.get, id) ? store.get[id] : undefined;
+  if (!item) return { error: `changes item "${id}", which store "${change.store}" doesn't have` };
+  const name = item.name;
+  // Same words as the publish check of literal items (validateDefinitionChanges), so a problem is reported once.
+  const filled = { store: change.store, item: id };
+  const tail = { value: item.value, kind: item.kind, itemName: name };
+
+  if (change.add !== undefined) {
+    if (item.kind !== "count") return { error: `can't add to "${id}": it is a ${item.kind} item and only count items take \`add\`` };
+    const n = change.add;
+    const where = item.goal !== undefined ? `${item.value} of ${item.goal}` : `${item.value}`;
+    const label = `${n > 0 ? `Add ${n} to` : `Remove ${-n} from`} ${name}, ${where}`;
+    return { change: { ...filled, add: n, op: "add", ...tail, ...(item.goal !== undefined && { goal: item.goal }), label } };
+  }
+  if (change.today !== undefined) {
+    if (item.kind !== "date") return { error: `can't set "${id}" to today: it is a ${item.kind} item and only date items take \`today\`` };
+    return { change: { ...filled, today: true, op: "today", ...tail, label: `Reset ${name}` } };
+  }
+  if (change.set === null) {
+    if (item.kind === "count") return { error: `can't clear "${id}": it is a count item (clear takes a choice or date item)` };
+    return { change: { ...filled, set: null, op: "clear", ...tail, label: `Clear ${name}` } };
+  }
+  if (typeof change.set === "string") {
+    if (item.kind !== "choice") {
+      return { error: `can't set "${id}" to an option: it is a ${item.kind} item and only choice items take an option id` };
+    }
+    const option = item.options.find((o) => o.id === change.set);
+    if (!option) return { error: `sets option "${change.set}", which "${id}" doesn't have` };
+    return { change: { ...filled, set: option.id, op: "set", ...tail, optionLabel: option.label, label: `Log ${option.label} for ${name}` } };
+  }
+  return { error: "`change` has no operation: its `add`, `set` or `today` didn't resolve to a value" };
+}
+
+/**
+ * Fills what devices need into the `change` of every node that names a store source: `op`, the item's current
+ * `value`, `kind`, `itemName`, `goal`, `optionLabel` and the accessibility `label`. A bound item the store doesn't
+ * have, or one whose kind doesn't fit the operation, is an error at `<path>/change`. A hidden node (or one under a
+ * hidden node) can't be tapped, so its `change` is dropped instead of reported. A store that isn't a store source is
+ * an error too. (`open`/`check` together with `change` is left for the validator, which sees the filled node.)
+ */
+function fillChanges(
+  node: Node, path: string, data: Record<string, unknown>, storeIds: string[], issues: ValidationIssue[], hidden = false,
+): void {
+  if (!node || typeof node !== "object") return;
+  const isHidden = hidden || node.hidden === true;
+  const change = node.change;
+  if (change && typeof change === "object") {
+    const result = storeIds.includes(change.store)
+      ? resolveChange(change, data[change.store] as StoreData | undefined)
+      : { error: `changes store "${change.store}", which this widget doesn't define as built-in values` };
+    if ("change" in result) node.change = result.change;
+    else {
+      delete node.change; // never leave a half-filled change for the schema to complain about
+      if (!isHidden) issues.push({ level: "error", path: `${path}/change`, message: result.error });
+    }
+  }
+  if ("children" in node && Array.isArray(node.children)) {
+    node.children.forEach((child, i) => fillChanges(child, `${path}/children/${i}`, data, storeIds, issues, isHidden));
+  }
+}
 
 export function createResolver({
   sources, clock, httpSources = createHttpSources({ config: loadConfig({}), clock }), checkins = { list: () => [] },
+  values = { list: () => [] },
 }: {
   sources: Sources;
   clock: Clock;
   /** Stored check-ins for built-in lists. Defaults to none. */
   checkins?: CheckinReader;
+  /** Stored values for built-in values stores. Defaults to none. */
+  values?: StoreReader;
   /** Runs web API sources. Defaults to the default configuration (no secrets, public https only). */
   httpSources?: HttpSources;
 }) {
@@ -104,8 +182,8 @@ export function createResolver({
     for (const [i, ds] of definition.dataSources.entries()) {
       const params: SourceParams = {};
       // Web API sources have no params: their `{{ }}` live in the request and are resolved with it.
-      // Built-in lists have none either: their items are literals.
-      if (isHttpSource(ds) || isTrackerSource(ds)) {
+      // Built-in lists and values have none either: their items are literals.
+      if (isHttpSource(ds) || isTrackerSource(ds) || isStoreSource(ds)) {
         all.push(params);
         continue;
       }
@@ -138,6 +216,14 @@ export function createResolver({
         const data = buildTrackerData(ds.tracker, {
           nowMs: Date.parse(now), timeZone: user.timeZone,
           ...(mode === "live" && { checkins: checkins.list(user.id, definition.id, ds.id) }),
+        });
+        return { issues: found, value: { v: data } };
+      }
+      if (isStoreSource(ds)) {
+        // Also not a registered source: the items are in the definition, the values in our own database.
+        const data = buildStoreData(ds.store, {
+          nowMs: Date.parse(now), timeZone: user.timeZone,
+          ...(mode === "live" && { rows: values.list(user.id, definition.id, ds.id) }),
         });
         return { issues: found, value: { v: data } };
       }
@@ -188,7 +274,8 @@ export function createResolver({
     const resolve = createBindingResolver(createEvaluator(user.locale, user.timeZone), { ...scope, params }, found);
     const layout = (await resolve(authored, base)) as { title?: string; root: ScreenSnapshot["root"]; background?: ScreenSnapshot["background"] };
     fillChecks(layout.root, `${base}/root`, scope, trackerIdsOf(definition), found);
-    found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition), trackerIdsOf(definition)));
+    fillChanges(layout.root, `${base}/root`, scope, storeIdsOf(definition), found);
+    found.push(...validateResolvedScreen(screenId, layout, screenIdsOf(definition), trackerIdsOf(definition), storeIdsOf(definition)));
     const issues = found.map((i) => ({ ...i, screen: screenId }));
     if (hasError(issues)) return { issues };
     const { title, root, background } = layout;
@@ -228,8 +315,9 @@ export function createResolver({
 
       const screenIds = screenIdsOf(definition);
       const trackerIds = trackerIdsOf(definition);
-      // `doneToday` and `check.done` change at the user's midnight: a snapshot never outlives its day.
-      const dayEndMs = trackerIds.length > 0 ? nextMidnight(nowMs, user.timeZone) : Infinity;
+      const storeIds = storeIdsOf(definition);
+      // `doneToday`, `check.done` and the daily values of a store change at the user's midnight: a snapshot never outlives its day.
+      const dayEndMs = trackerIds.length + storeIds.length > 0 ? nextMidnight(nowMs, user.timeZone) : Infinity;
       const evaluate = createEvaluator(user.locale, user.timeZone);
       for (const family of FAMILIES) {
         const authored = definition.families[family];
@@ -240,7 +328,8 @@ export function createResolver({
         const layout = (await resolve(authored, base)) as { root: Snapshot["root"]; background?: Snapshot["background"]; fullBleed?: boolean };
         // Expression failures drop props, which would also trip the schema; the binding issue comes first.
         fillChecks(layout.root, `${base}/root`, scope, trackerIds, familyIssues);
-        familyIssues.push(...validateResolvedLayout(family, layout, screenIds, trackerIds));
+        fillChanges(layout.root, `${base}/root`, scope, storeIds, familyIssues);
+        familyIssues.push(...validateResolvedLayout(family, layout, screenIds, trackerIds, storeIds));
         const tagged = familyIssues.map((i) => ({ ...i, family }));
         issues.push(...tagged);
         if (hasError(tagged)) continue;
@@ -291,9 +380,9 @@ export function createResolver({
     /** Subscription keys this definition listens to for `user` (the index behind webhook fan-out). */
     async subscriptionKeys(definition: WidgetDefinition, user: User): Promise<string[]> {
       const params = await resolveParams(definition, user, iso(clock.now()), []);
-      // Web API sources and built-in lists send no change signals: they contribute no keys.
+      // Web API sources, built-in lists and built-in values send no change signals: they contribute no keys.
       return definition.dataSources.flatMap((ds, i) =>
-        isHttpSource(ds) || isTrackerSource(ds) ? [] : sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? [],
+        isHttpSource(ds) || isTrackerSource(ds) || isStoreSource(ds) ? [] : sources.get(ds.ref)?.source.subscriptionKeys(params[i]!, user) ?? [],
       );
     },
   };

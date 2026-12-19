@@ -41,6 +41,7 @@ export const EVENT_TYPES = [
   "device.revoked",
   "definition.published",
   "check.set",
+  "value.set",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

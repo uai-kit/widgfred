@@ -1,6 +1,7 @@
-import { appHome, FAMILIES, isHttpSource, isTrackerSource, type Family, type WidgetDefinition } from "@widgfred/schema";
+import { appHome, FAMILIES, isHttpSource, isStoreSource, isTrackerSource, type Family, type WidgetDefinition } from "@widgfred/schema";
 import type { Db, DeviceRow, PublishedRow } from "../db.ts";
 import { notFound } from "../http.ts";
+import { readValue } from "../resolver/store.ts";
 import { analyzeTemplate } from "../sources/secrets.ts";
 import type { EventLogEntry, EventType } from "../types.ts";
 
@@ -10,6 +11,8 @@ export type Permission =
   | { kind: "service"; name: string }
   | { kind: "secret"; name: string }
   | { kind: "checkins" }
+  /** The app has built-in values: it saves what the user logs. */
+  | { kind: "values" }
   | { kind: "push" };
 
 export interface AppInfo {
@@ -23,19 +26,24 @@ export interface AppInfo {
   screens: string[];
   home?: string;
   permissions: Permission[];
-  data: { lists: { id: string; items: number; checkins: number; since?: string }[] };
+  data: {
+    lists: { id: string; items: number; checkins: number; since?: string }[];
+    /** Only for apps with built-in values. `entries` are the stored values of items that still exist and fit. */
+    stores?: { id: string; items: number; entries: number; since?: string }[];
+  };
 }
 
 export interface ActivityEntry {
   at: string;
   type: EventType;
   family?: Family;
-  detail?: Record<string, string | number | boolean>;
+  /** `null` only in `value.set` (a cleared value). */
+  detail?: Record<string, string | number | boolean | null>;
   thisDevice: boolean;
 }
 
 /** The event types the device shows. Anything else (push, not_modified, unchanged, ...) never reaches it. */
-const ACTIVITY_TYPES: EventType[] = ["definition.published", "snapshot.resolved", "snapshot.fetched", "screen.opened", "check.set"];
+const ACTIVITY_TYPES: EventType[] = ["definition.published", "snapshot.resolved", "snapshot.fetched", "screen.opened", "check.set", "value.set"];
 
 const BINDING = "\u0000";
 
@@ -61,6 +69,7 @@ function permissionsOf(content: WidgetDefinition, serviceTitle: (ref: string) =>
   const services = new Set<string>();
   const secrets = new Set<string>();
   for (const ds of content.dataSources) {
+    if (isStoreSource(ds)) continue; // no registered source: nothing leaves the account
     if ("ref" in ds && typeof ds.ref === "string") {
       services.add(serviceTitle(ds.ref) ?? ds.ref);
       continue;
@@ -76,6 +85,7 @@ function permissionsOf(content: WidgetDefinition, serviceTitle: (ref: string) =>
     ...[...services].map((name): Permission => ({ kind: "service", name })),
     ...[...secrets].map((name): Permission => ({ kind: "secret", name })),
     ...(content.dataSources.some(isTrackerSource) ? [{ kind: "checkins" } as const] : []),
+    ...(content.dataSources.some(isStoreSource) ? [{ kind: "values" } as const] : []),
     { kind: "push" },
   ];
 }
@@ -106,6 +116,18 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
         const name = source && isTrackerSource(source) ? source.tracker.items.find((i) => i.id === d.item)?.name : undefined;
         return { list: d.list, item: d.item, ...(name !== undefined && { itemName: name }), done: d.done, day: d.day };
       }
+      case "value.set": {
+        const kinds = ["count", "choice", "date"];
+        if (typeof d.store !== "string" || typeof d.item !== "string" || typeof d.kind !== "string" || !kinds.includes(d.kind)) return {};
+        if (typeof d.day !== "string" || !(d.value === null || typeof d.value === "string" || typeof d.value === "number")) return {};
+        const source = content.dataSources.find((ds) => isStoreSource(ds) && ds.id === d.store);
+        const item = source && isStoreSource(source) ? source.store.items.find((i) => i.id === d.item) : undefined;
+        const label = item?.kind === "choice" && typeof d.value === "string" ? item.options.find((o) => o.id === d.value)?.label : undefined;
+        return {
+          store: d.store, item: d.item, ...(item && { itemName: item.name }), kind: d.kind, value: d.value,
+          ...(label !== undefined && { optionLabel: label }), day: d.day,
+        };
+      }
       default:
         return {};
     }
@@ -121,6 +143,15 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
       const { version, content } = owned(device, definitionId);
       const home = appHome(content);
       const publishedAt = db.publishedAt(definitionId, version);
+      const stores = content.dataSources.filter(isStoreSource).map((ds) => {
+        // Values are read through the current items: removed items and values that don't fit don't count.
+        const rows = db.listStoreValues(device.userId, definitionId, ds.id).filter((r) => {
+          const item = ds.store.items.find((i) => i.id === r.item);
+          return item !== undefined && readValue(item, r.value) !== undefined;
+        });
+        const days = rows.map((r) => r.day).filter((day) => day !== "").sort();
+        return { id: ds.id, items: ds.store.items.length, entries: rows.length, ...(days[0] !== undefined && { since: days[0] }) };
+      });
       return {
         id: definitionId,
         name: content.name,
@@ -137,6 +168,7 @@ export function createAppService(deps: { db: Db; serviceTitle: (ref: string) => 
             const { count, since } = db.checkinStats(device.userId, definitionId, ds.id);
             return { id: ds.id, items: ds.tracker.items.length, checkins: count, ...(since !== undefined && { since }) };
           }),
+          ...(stores.length > 0 && { stores }),
         },
       };
     },

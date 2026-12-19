@@ -1,5 +1,5 @@
 import type { Snapshot, WidgetDefinition } from "@widgfred/schema";
-import { FAMILIES, isHttpSource, isTrackerSource } from "@widgfred/schema";
+import { FAMILIES, isHttpSource, isStoreSource, isTrackerSource } from "@widgfred/schema";
 import { FilePlus2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type DefinitionSummary } from "../api.ts";
@@ -13,10 +13,10 @@ import { CancelButton, Modal, useConfirm } from "../ui/Modal.tsx";
 import { createCloseGuard, runGuarded } from "../ui/settle.ts";
 import { useToast } from "../ui/Toast.tsx";
 
-/** Templates that fetch from a web API are "Starter apps"; the rest (registered business data) are "Business". */
+/** Templates that fetch from a web API or keep their own data are "Starter apps"; the rest (registered business data) are "Business". */
 export function groupTemplates(templates: WidgetDefinition[]): { starter: WidgetDefinition[]; business: WidgetDefinition[] } {
-  // Starter apps work on their own: web API data or a built-in list, no company systems needed.
-  const starter = templates.filter((t) => t.dataSources.some((d) => isHttpSource(d) || isTrackerSource(d)));
+  // Starter apps work on their own: web API data, a built-in list or built-in values, no company systems needed.
+  const starter = templates.filter((t) => t.dataSources.some((d) => isHttpSource(d) || isTrackerSource(d) || isStoreSource(d)));
   return { starter, business: templates.filter((t) => !starter.includes(t)) };
 }
 

@@ -262,7 +262,7 @@ describe("TrackerEditor", () => {
 describe("Add data source", () => {
   it("offers Built-in list as a third kind", () => {
     const out = html(createElement(KindPicker, {
-      sources: [], onPickWeb: () => {}, onPickTracker: () => {}, onPickRegistered: () => {},
+      sources: [], onPickWeb: () => {}, onPickTracker: () => {}, onPickStore: () => {}, onPickRegistered: () => {},
     }));
     expect(out).toContain("Built-in list");
     expect(out).toContain("A list you type here, like habits. People check items off each day on their phone.");
@@ -271,7 +271,7 @@ describe("Add data source", () => {
   });
   it("disables the kind when the widget is at its limit", () => {
     const out = html(createElement(KindPicker, {
-      sources: [], blockedReason: "Too many.", onPickWeb: () => {}, onPickTracker: () => {}, onPickRegistered: () => {},
+      sources: [], blockedReason: "Too many.", onPickWeb: () => {}, onPickTracker: () => {}, onPickStore: () => {}, onPickRegistered: () => {},
     }));
     expect(/<button[^>]*>(?:(?!<\/button>).)*Built-in list/s.exec(out)![0]).toContain("disabled");
   });
@@ -527,7 +527,7 @@ describe("Check today", () => {
     const next = switchTap("check", { open: { screen: "habits", params: { a: 1 } } }, ctx());
     expect("open" in next && next.open).toBeUndefined();
     expect(next.check).toEqual({ list: "habits", item: "run" });
-    expect(Object.keys(next).sort()).toEqual(["check", "open"]);
+    expect(Object.keys(next).sort()).toEqual(["change", "check", "open"]);
   });
   it("inside a repeat over the list, the item defaults to the item of the row", () => {
     expect(switchTap("check", {}, ctx({ repeatAs: { habits: "habit" } })).check).toEqual({ list: "habits", item: "{{ habit.id }}" });
@@ -536,10 +536,10 @@ describe("Check today", () => {
     const toOpen = switchTap("open", { check: { list: "habits", item: "run" } }, ctx());
     expect(toOpen.open).toEqual({ screen: "habits" });
     expect("check" in toOpen && toOpen.check).toBeUndefined();
-    expect(Object.keys(toOpen).sort()).toEqual(["check", "open"]);
+    expect(Object.keys(toOpen).sort()).toEqual(["change", "check", "open"]);
     const none = switchTap("nothing", { open: { screen: "a" }, check: { list: "habits", item: "run" } }, ctx());
     expect(none).toEqual({ open: undefined, check: undefined });
-    expect(Object.keys(none).sort()).toEqual(["check", "open"]);
+    expect(Object.keys(none).sort()).toEqual(["change", "check", "open"]);
   });
   it("keeps the open action it already has", () => {
     expect(switchTap("open", { open: { screen: "other", params: { a: 1 } } }, ctx()).open).toEqual({ screen: "other", params: { a: 1 } });

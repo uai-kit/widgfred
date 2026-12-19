@@ -1,6 +1,8 @@
-// Pure helpers for the "Check today" action: which built-in lists a definition has, what a surrounding repeat calls their
-// items, and what the node gets when the user switches between Nothing, Open a screen and Check today.
-import type { CheckAction, OpenAction, TrackerSourceRef } from "@widgfred/schema";
+// Pure helpers for the tap actions that use a built-in list or built-in values: which lists a definition has, what a
+// surrounding repeat calls their items, and what the node gets when the user switches between Nothing, Open a screen,
+// Check today and Change a value (a node has one tap action).
+import type { ChangeAction, CheckAction, OpenAction, StoreSourceRef, TrackerSourceRef } from "@widgfred/schema";
+import { defaultChange, getChange } from "./change.ts";
 import { bareExpression, getAt, type Path } from "./tree.ts";
 
 export { checkSummary } from "./tree.ts";
@@ -26,7 +28,7 @@ export function getCheck(node: unknown): CheckAction | undefined {
  * `{{ habit.id }}`). Lists that are not being repeated around the node are left out. Like `repeatContext`, the node's own
  * `repeat` does not count (it only applies to its children), and an inner repeat that reuses a name shadows the outer one.
  */
-export function repeatNamesByList(def: unknown, path: Path, trackers: readonly TrackerSourceRef[]): Record<string, string> {
+export function repeatNamesByList(def: unknown, path: Path, trackers: readonly { id: string }[]): Record<string, string> {
   const bound = new Map<string, string | undefined>(); // name → list whose items it stands for
   for (let i = 1; i < path.length; i++) {
     const node = getAt(def, path.slice(0, i));
@@ -45,11 +47,13 @@ export function repeatNamesByList(def: unknown, path: Path, trackers: readonly T
 export interface TapContext {
   screens: string[];
   trackers: TrackerSourceRef[];
-  /** List id → name its items have around the node (see `repeatNamesByList`). */
+  /** The built-in values of the definition. */
+  stores?: StoreSourceRef[];
+  /** List or store id → name its items have around the node (see `repeatNamesByList`). */
   repeatAs: Record<string, string>;
 }
 
-export type TapMode = "nothing" | "open" | "check";
+export type TapMode = "nothing" | "open" | "check" | "change";
 
 /** What a new check on `list` starts with: the item of the surrounding row if there is one, else the list's first item. */
 export function defaultCheck(list: TrackerSourceRef, repeatAs: Record<string, string>): CheckAction {
@@ -64,20 +68,26 @@ export function withCheckList(check: CheckAction, list: string, ctx: Pick<TapCon
 }
 
 /**
- * The props a node gets when the user picks a mode. Both keys are always present, `undefined` meaning "remove it":
- * a node can't have `check` and `open` together. Check today needs a built-in list; without one nothing changes.
+ * The props a node gets when the user picks a mode. All three keys are always present, `undefined` meaning "remove it":
+ * a node can't have more than one of `open`, `check` and `change`. Check today needs a built-in list and Change a value
+ * needs built-in values; without one nothing changes.
  */
 export function switchTap(
   mode: TapMode,
-  node: { open?: unknown; check?: unknown },
+  node: { open?: unknown; check?: unknown; change?: unknown },
   ctx: TapContext,
-): { open?: OpenAction | undefined; check?: CheckAction | undefined } {
-  if (mode === "nothing") return { open: undefined, check: undefined };
+): { open?: OpenAction | undefined; check?: CheckAction | undefined; change?: ChangeAction | undefined } {
+  if (mode === "nothing") return { open: undefined, check: undefined, change: undefined };
   if (mode === "open") {
     const open = isObject(node.open) && typeof node.open.screen === "string" ? (node.open as unknown as OpenAction) : undefined;
-    return { open: open ?? withOpenScreen(undefined, ctx.screens[0] ?? ""), check: undefined };
+    return { open: open ?? withOpenScreen(undefined, ctx.screens[0] ?? ""), check: undefined, change: undefined };
+  }
+  if (mode === "change") {
+    const store = ctx.stores?.[0];
+    if (!store) return {};
+    return { open: undefined, check: undefined, change: getChange(node) ?? defaultChange(store, ctx.repeatAs) };
   }
   const list = ctx.trackers[0];
   if (!list) return {};
-  return { open: undefined, check: getCheck(node) ?? defaultCheck(list, ctx.repeatAs) };
+  return { open: undefined, check: getCheck(node) ?? defaultCheck(list, ctx.repeatAs), change: undefined };
 }

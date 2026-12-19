@@ -266,7 +266,7 @@ describe("add data source modal", () => {
     expect(out.indexOf("Built-in list")).toBeLessThan(out.indexOf("Bookings today"));
     expect(out.indexOf("Bookings today")).toBeLessThan(out.indexOf("Top news"));
     expect(out).toContain("Latest stories.");
-    expect(out.match(/class="kind-card"/g)).toHaveLength(4);
+    expect(out.match(/class="kind-card"/g)).toHaveLength(5); // web API, built-in list, built-in values and the two registered sources
     expect(out).not.toContain("Add data source</button>"); // the primary only appears in step 2
   });
   it("step 1 still offers the web API while the sources load or fail", () => {
@@ -463,7 +463,7 @@ describe("limit reason on step 1 (W5)", () => {
   it("says why nothing can be added and disables the choices", () => {
     const out = step1(full());
     expect(out).toContain("A widget can have up to 10 data sources. Remove one to add another.");
-    expect(out.match(/class="kind-card"[^>]*disabled=""/g)?.length).toBe(4);
+    expect(out.match(/class="kind-card"[^>]*disabled=""/g)?.length).toBe(5);
   });
   it("has no limit note below the maximum", () => {
     const out = step1(base());

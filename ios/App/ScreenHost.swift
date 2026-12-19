@@ -62,6 +62,10 @@ final class ScreenModel {
     private(set) var isChecking = false
     /// Shows the "Couldn't save your check-in" alert.
     var checkFailed = false
+    /// True while a value change (and the reload after it) is in flight: further taps are ignored.
+    private(set) var isChanging = false
+    /// Shows the "Couldn't save. Try again." alert.
+    var changeFailed = false
     var title: String? {
         if case .loaded(let s) = state { s.title } else { nil }
     }
@@ -119,6 +123,38 @@ final class ScreenModel {
     }
 }
 
+extension ScreenModel {
+    /// Tap on a node with `change`: sends the operation with a fresh `requestId`, then reloads this screen and the widgets
+    /// quietly, like `check`. A failure leaves the screen as it was and raises the alert; a 401 goes through the app's
+    /// revoke handling.
+    func change(_ action: ChangeAction, route: ScreenRoute, app: AppModel) async {
+        guard !isChanging, !isChecking else { return }
+        guard let operation = action.operation, let client = app.client() else {
+            changeFailed = true
+            return
+        }
+        isChanging = true
+        defer { isChanging = false }
+        do {
+            _ = try await client.change(
+                definitionId: route.definitionId, store: action.store, item: action.item,
+                requestId: ChangeRequestID.make(), operation: operation
+            )
+        } catch APIError.revoked {
+            app.handleRevoked()
+            return
+        } catch {
+            changeFailed = true
+            return
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        // Saved. If the quiet reload fails, load normally so the screen shows the error and Retry instead of the old value.
+        if !(await load(route: route, app: app, refreshing: true)) {
+            await load(route: route, app: app)
+        }
+    }
+}
+
 struct ScreenPage: View {
     let route: ScreenRoute
     /// Nil: no close button.
@@ -143,6 +179,10 @@ struct ScreenPage: View {
             }
             .environment(\.openScreen, OpenScreenAction { push($0) })
             .environment(\.checkStrategy, checkStrategy)
+            .environment(\.changeStrategy, changeStrategy)
+            .alert("Couldn't save. Try again.", isPresented: $model.changeFailed) {
+                Button("OK", role: .cancel) {}
+            }
             .alert("Couldn't save your check-in. Try again.", isPresented: $model.checkFailed) {
                 Button("OK", role: .cancel) {}
             }
@@ -156,6 +196,21 @@ struct ScreenPage: View {
             AnyView(
                 Button {
                     Task { await model.check(action, route: route, app: app) }
+                } label: {
+                    content.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            )
+        }
+    }
+
+    /// A node with `change` becomes a plain `Button`; taps are ignored while a request is in flight.
+    private var changeStrategy: ChangeStrategy {
+        let model = model, route = route, app = app
+        return ChangeStrategy { action, content in
+            AnyView(
+                Button {
+                    Task { await model.change(action, route: route, app: app) }
                 } label: {
                     content.contentShape(Rectangle())
                 }

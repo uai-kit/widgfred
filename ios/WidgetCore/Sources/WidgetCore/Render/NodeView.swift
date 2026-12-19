@@ -12,6 +12,7 @@ public struct NodeView: View {
                 .modifier(CommonModifier(props: common))
                 .modifier(OpenModifier(open: common.open))
                 .modifier(CheckModifier(check: common.check))
+                .modifier(ChangeModifier(change: common.change))
         }
     }
 }

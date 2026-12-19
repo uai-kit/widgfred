@@ -159,6 +159,9 @@ public struct CommonProps: Equatable, Sendable, Codable {
     public var open: OpenAction?
     /// "Check today" button on a built-in list item (see CheckStrategy). Never together with `open`.
     public var check: CheckAction?
+    /// "Change a value" button on a built-in store item (see ChangeStrategy). Never together with `open` or `check`.
+    /// A change this build can't read (an unknown op) is dropped, so the node still renders as its content.
+    public var change: ChangeAction?
     public var padding: Padding?
     public var background: WidgetColor?
     public var frame: Frame?
@@ -171,15 +174,34 @@ public struct CommonProps: Equatable, Sendable, Codable {
     public var accentable: Bool?
 
     public init(
-        open: OpenAction? = nil, check: CheckAction? = nil,
+        open: OpenAction? = nil, check: CheckAction? = nil, change: ChangeAction? = nil,
         padding: Padding? = nil, background: WidgetColor? = nil, frame: Frame? = nil,
         cornerRadius: Double? = nil, opacity: Double? = nil, hidden: Bool? = nil,
         privacy: Bool? = nil, accentable: Bool? = nil
     ) {
-        self.open = open; self.check = check
+        self.open = open; self.check = check; self.change = change
         self.padding = padding; self.background = background; self.frame = frame
         self.cornerRadius = cornerRadius; self.opacity = opacity; self.hidden = hidden
         self.privacy = privacy; self.accentable = accentable
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case open, check, change, padding, background, frame, cornerRadius, opacity, hidden, privacy, accentable
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        open = try c.decodeIfPresent(OpenAction.self, forKey: .open)
+        check = try c.decodeIfPresent(CheckAction.self, forKey: .check)
+        change = (try? c.decodeIfPresent(ChangeAction.self, forKey: .change)) ?? nil
+        padding = try c.decodeIfPresent(Padding.self, forKey: .padding)
+        background = try c.decodeIfPresent(WidgetColor.self, forKey: .background)
+        frame = try c.decodeIfPresent(Frame.self, forKey: .frame)
+        cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius)
+        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
+        privacy = try c.decodeIfPresent(Bool.self, forKey: .privacy)
+        accentable = try c.decodeIfPresent(Bool.self, forKey: .accentable)
     }
 }
 
