@@ -1,7 +1,8 @@
 import { alpha, colorToHex, contrastRatio, WIDGET_BACKGROUND, type Appearance } from "./colors.ts";
 import { TEXT_STYLE_SIZES } from "./families.ts";
-import { ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
-import type { Color, Family, FamilyLayout, Node, ScreenLayout, ValidationIssue } from "./types.ts";
+import { BINDING_RE, ResolvedFamilyLayout, ResolvedScreenLayout } from "./node.ts";
+import { isStoreSource } from "./types.ts";
+import type { Color, Family, FamilyLayout, Node, ScreenLayout, StoreItem, ValidationIssue, WidgetDefinition } from "./types.ts";
 
 export const BUDGETS = {
   maxNodesPerFamily: 400,
@@ -29,7 +30,7 @@ export function countNodes(node: Node): number {
  * Errors block publishing; warnings are shown in the builder.
  */
 export function validateResolvedLayout(
-  family: Family, layout: unknown, screenIds?: string[], trackerLists?: string[],
+  family: Family, layout: unknown, screenIds?: string[], trackerLists?: string[], storeIds?: string[],
 ): ValidationIssue[] {
   const base = `/families/${family}`;
   const parsed = ResolvedFamilyLayout.safeParse(layout);
@@ -66,6 +67,7 @@ export function validateResolvedLayout(
   }
   checkLinks(targets, screenIds, issues, { family });
   checkChecks(targets, trackerLists, issues, { family });
+  checkChanges(targets, storeIds, issues, { family });
   if (family === "systemSmall") {
     const distinct = new Set(targets.filter((t) => t.node.open).map((t) => canonicalJson(t.node.open)));
     if (distinct.size > 1) {
@@ -80,7 +82,7 @@ export function validateResolvedLayout(
 
 /** Validates one resolved full screen: schema, budgets, links and contrast (screens use the system background). */
 export function validateResolvedScreen(
-  screen: string, layout: unknown, screenIds?: string[], trackerLists?: string[],
+  screen: string, layout: unknown, screenIds?: string[], trackerLists?: string[], storeIds?: string[],
 ): ValidationIssue[] {
   const base = `/screens/${screen}`;
   const parsed = ResolvedScreenLayout.safeParse(layout);
@@ -102,6 +104,7 @@ export function validateResolvedScreen(
   const targets = collectNodes(l.root, `${base}/root`);
   checkLinks(targets, screenIds, issues, { screen });
   checkChecks(targets, trackerLists, issues, { screen });
+  checkChanges(targets, storeIds, issues, { screen });
   return dedupe(issues);
 }
 
@@ -144,6 +147,85 @@ function checkChecks(
         level: "error", ...where, path: `${path}/check`,
         message: `checks list "${node.check.list}", which this widget doesn't define as a built-in list`,
       });
+    }
+  }
+}
+
+/**
+ * `change` is a third tap action: not allowed together with `open` or `check`. When `storeIds` is known,
+ * `change.store` must be one of them.
+ */
+function checkChanges(
+  nodes: Located[], storeIds: string[] | undefined, issues: ValidationIssue[], where: { family?: Family; screen?: string },
+): void {
+  for (const { node, path } of nodes) {
+    if (!node.change || node.hidden) continue;
+    if (node.open) {
+      issues.push({ level: "error", ...where, path, message: "a node can't have both `change` and `open`: pick one tap action" });
+    }
+    if (node.check) {
+      issues.push({ level: "error", ...where, path, message: "a node can't have both `change` and `check`: pick one tap action" });
+    }
+    if (storeIds && !storeIds.includes(node.change.store)) {
+      issues.push({
+        level: "error", ...where, path: `${path}/change`,
+        message: `changes store "${node.change.store}", which this widget doesn't define as built-in values`,
+      });
+    }
+  }
+}
+
+type AuthoredLike = { type?: unknown; children?: unknown; open?: unknown; check?: unknown; change?: unknown };
+
+/**
+ * Publish checks of the authored `change` actions of a definition (families and screens): a node can't also have
+ * `open` or `check`; `store` names a store source; a literal `item` exists in it; the operation fits the item's kind;
+ * a literal `set` option exists. Bound `item`/`set` values can't be checked here: the resolver checks them per item.
+ */
+export function validateDefinitionChanges(definition: WidgetDefinition): ValidationIssue[] {
+  const stores = new Map(definition.dataSources.filter(isStoreSource).map((ds) => [ds.id, ds.store.items]));
+  const issues: ValidationIssue[] = [];
+  const visit = (node: unknown, path: string, where: { family?: Family; screen?: string }) => {
+    const n = node as AuthoredLike;
+    if (!n || typeof n !== "object") return;
+    if (n.change && typeof n.change === "object") {
+      const change = n.change as { store?: unknown; item?: unknown; add?: unknown; set?: unknown; today?: unknown };
+      const at = `${path}/change`;
+      const error = (p: string, message: string) => issues.push({ level: "error", ...where, path: p, message });
+      if (n.open) error(path, "a node can't have both `change` and `open`: pick one tap action");
+      if (n.check) error(path, "a node can't have both `change` and `check`: pick one tap action");
+      const items = typeof change.store === "string" ? stores.get(change.store) : undefined;
+      if (!items) {
+        error(at, `changes store "${String(change.store)}", which this widget doesn't define as built-in values`);
+      } else if (typeof change.item === "string" && !BINDING_RE.test(change.item)) {
+        const item = items.find((i) => i.id === change.item);
+        if (!item) error(at, `changes item "${change.item}", which store "${String(change.store)}" doesn't have`);
+        else checkOperation(item, change, at, error);
+      }
+    }
+    if (Array.isArray(n.children)) n.children.forEach((c, i) => visit(c, `${path}/children/${i}`, where));
+  };
+  for (const family of Object.keys(definition.families) as Family[]) {
+    visit(definition.families[family]?.root, `/families/${family}/root`, { family });
+  }
+  for (const [id, layout] of Object.entries(definition.screens ?? {})) visit(layout.root, `/screens/${id}/root`, { screen: id });
+  return dedupe(issues);
+}
+
+function checkOperation(
+  item: StoreItem, change: { add?: unknown; set?: unknown; today?: unknown }, path: string, error: (path: string, message: string) => void,
+): void {
+  if (change.add !== undefined) {
+    if (item.kind !== "count") error(path, `can't add to "${item.id}": it is a ${item.kind} item and only count items take \`add\``);
+  } else if (change.today !== undefined) {
+    if (item.kind !== "date") error(path, `can't set "${item.id}" to today: it is a ${item.kind} item and only date items take \`today\``);
+  } else if (change.set === null) {
+    if (item.kind === "count") error(path, `can't clear "${item.id}": it is a count item (clear takes a choice or date item)`);
+  } else if (typeof change.set === "string") {
+    if (item.kind !== "choice") {
+      error(path, `can't set "${item.id}" to an option: it is a ${item.kind} item and only choice items take an option id`);
+    } else if (!BINDING_RE.test(change.set) && !item.options.some((o) => o.id === change.set)) {
+      error(path, `sets option "${change.set}", which "${item.id}" doesn't have`);
     }
   }
 }

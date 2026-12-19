@@ -68,10 +68,57 @@ export interface CheckAction {
   done?: boolean;
 }
 
+export type StoreKind = "count" | "choice" | "date";
+/** The resolved operation of a `change`: `clear` is an authored `set: null`. */
+export type ChangeOp = "add" | "set" | "clear" | "today";
+
+/**
+ * Tapping the node changes the value of `item` in the built-in values `store` (a store data source), with exactly one of:
+ * - `add`: a non-zero integer, `count` items only;
+ * - `set`: an option id (`choice`) or `null` to clear (`choice`, `date`);
+ * - `today: true`: `date` items only, sets it to the user's today.
+ * `item` is usually `{{ item.id }}`. A node can't have more than one of `open`, `check` and `change`.
+ *
+ * Resolved snapshots only: the server also fills what devices need, since they never see the definition.
+ * Devices read the operation from `op` (plus `add` or `set` for add/set; `clear` carries `set: null`); never authored.
+ */
+export interface ChangeAction {
+  store: string;
+  item: string;
+  add?: number;
+  /** An option id, or `null` (clear). `null` and absent are different: a clear is an explicit `null`. */
+  set?: string | null;
+  today?: true;
+  /** Resolved only. */
+  op?: ChangeOp;
+  /** Resolved only: the current value (a number for count, an option id for choice, a `YYYY-MM-DD` day for date) or null. */
+  value?: number | string | null;
+  /** Resolved only. */
+  kind?: StoreKind;
+  /** Resolved only. */
+  itemName?: string;
+  /** Resolved only: the item's goal (count). */
+  goal?: number;
+  /** Resolved only: the label of the `set` option. */
+  optionLabel?: string;
+  /** Resolved only: the ready-made accessibility label, e.g. "Add 1 to Glasses, 3 of 8". */
+  label?: string;
+}
+
+/** The resolved form of {@link ChangeAction}: what the server fills in for devices. */
+export interface ResolvedChangeAction extends ChangeAction {
+  op: ChangeOp;
+  value: number | string | null;
+  kind: StoreKind;
+  itemName: string;
+  label: string;
+}
+
 /** Props every node accepts. */
 export interface CommonProps {
   open?: OpenAction;
   check?: CheckAction;
+  change?: ChangeAction;
   padding?: Padding;
   background?: Color;
   frame?: Frame;
@@ -241,7 +288,63 @@ export interface TrackerSourceRef {
   };
 }
 
-export type DataSourceRef = RegisteredSourceRef | HttpSourceRef | TrackerSourceRef;
+/** One option of a `choice` item. */
+export interface StoreOption {
+  /** `/^[A-Za-z0-9_-]{1,64}$/`, unique in the item. */
+  id: string;
+  label: string;
+  icon?: string;
+  color?: ColorLiteral;
+}
+
+interface StoreItemBase {
+  /** `/^[A-Za-z0-9_-]{1,64}$/`, unique in the store. */
+  id: string;
+  name: string;
+  note?: string;
+  icon?: string;
+  color?: ColorLiteral;
+}
+
+/** A daily counter: the value resets at the user's midnight. The amount of a change is the action's `add`. */
+export interface CountItem extends StoreItemBase {
+  kind: "count";
+  /** Integer ≥ 1. */
+  goal?: number;
+  /** Integer ≥ 1, default 9999. */
+  max?: number;
+}
+
+/** One choice per day, out of 2…10 options. */
+export interface ChoiceItem extends StoreItemBase {
+  kind: "choice";
+  options: StoreOption[];
+}
+
+/** One stored day (not daily). `date` is the authored `YYYY-MM-DD` used when nothing is stored. */
+export interface DateItem extends StoreItemBase {
+  kind: "date";
+  date?: string;
+}
+
+export type StoreItem = CountItem | ChoiceItem | DateItem;
+
+/**
+ * Built-in values: items authored in the definition, whose per-user values are stored by the API (no web app involved).
+ * It resolves to `{ today, items: [...], get: { <itemId>: item } }`. Widgets using it refresh at least at the user's midnight.
+ */
+export interface StoreSourceRef {
+  /** Name used in bindings and in `change.store`, e.g. `water` → `{{ water.get.glasses.value }}` */
+  id: string;
+  store: {
+    /** At most 50. */
+    items: StoreItem[];
+    /** Length of the `days` series, 7…371, default 35. */
+    days?: number;
+  };
+}
+
+export type DataSourceRef = RegisteredSourceRef | HttpSourceRef | TrackerSourceRef | StoreSourceRef;
 
 export function isHttpSource(ds: DataSourceRef): ds is HttpSourceRef {
   return "http" in ds;
@@ -249,6 +352,10 @@ export function isHttpSource(ds: DataSourceRef): ds is HttpSourceRef {
 
 export function isTrackerSource(ds: DataSourceRef): ds is TrackerSourceRef {
   return "tracker" in ds;
+}
+
+export function isStoreSource(ds: DataSourceRef): ds is StoreSourceRef {
+  return "store" in ds;
 }
 
 export type RefreshMode = "push" | "interval" | "both";
