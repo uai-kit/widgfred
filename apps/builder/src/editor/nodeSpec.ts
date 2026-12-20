@@ -76,9 +76,18 @@ export const SCREEN_PALETTE: PaletteEntry[] = [
   { type: "ScrollView", label: "Scrolling column", group: "Layout", hint: "A column that scrolls when it is taller than the screen (ScrollView)" },
 ];
 
-/** The palette for the thing being edited: screens also get the scrolling column. */
-export function paletteFor(inScreen: boolean): PaletteEntry[] {
+/** The one-line Lock Screen widget shows an icon and a text, nothing else. */
+const INLINE_PALETTE: PaletteEntry[] = PALETTE.filter((p) => p.type === "Text" || p.type === "Icon");
+
+/** The palette for the thing being edited: screens also get the scrolling column; the one-line Lock Screen size offers only Text and Icon. */
+export function paletteFor(inScreen: boolean, family?: Family | null): PaletteEntry[] {
+  if (!inScreen && family === "accessoryInline") return INLINE_PALETTE;
   return inScreen ? [...PALETTE.slice(0, 3), ...SCREEN_PALETTE, ...PALETTE.slice(3)] : PALETTE;
+}
+
+/** The Data group of the Add menu: a list needs room for rows, so the one-line Lock Screen size has none. */
+export function dataPaletteFor(family?: Family | null): DataPaletteEntry[] {
+  return family === "accessoryInline" ? [] : DATA_PALETTE;
 }
 
 /** What a new Heatmap shows: five weeks (35 days), done on most of them. */
@@ -234,8 +243,19 @@ export const COMMON_FLAGS: FieldSpec[] = [
 /** Node types that may carry `repeat` (authored only). */
 export const REPEATABLE: readonly string[] = ["VStack", "HStack", "ScrollView"];
 
-export const FAMILY_ORDER: Family[] = ["systemSmall", "systemMedium", "systemLarge"];
-export const FAMILY_NAMES: Record<Family, string> = { systemSmall: "Small", systemMedium: "Medium", systemLarge: "Large" };
+export const FAMILY_ORDER: Family[] = ["systemSmall", "systemMedium", "systemLarge", "accessoryCircular", "accessoryRectangular", "accessoryInline"];
+export const FAMILY_NAMES: Record<Family, string> = {
+  systemSmall: "Small", systemMedium: "Medium", systemLarge: "Large",
+  accessoryCircular: "Round", accessoryRectangular: "Rectangle", accessoryInline: "One line",
+};
+
+/** The sizes as the tabs group them: the Home Screen first, then the Lock Screen. */
+export const FAMILY_GROUPS: { name: "Home Screen" | "Lock Screen"; families: Family[] }[] = [
+  { name: "Home Screen", families: ["systemSmall", "systemMedium", "systemLarge"] },
+  { name: "Lock Screen", families: ["accessoryCircular", "accessoryRectangular", "accessoryInline"] },
+];
+
+export const LOCK_SCREEN_HELP = "The Lock Screen shows widgets in one color.";
 
 export function blankDefinition(): Omit<WidgetDefinition, "id"> {
   return {

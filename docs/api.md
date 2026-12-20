@@ -57,6 +57,22 @@ Errors always look like `{ "error": "<code>", "message": "<human text>", "issues
 Snapshots are resolved per **(user, definition, version, family)** and shared by all of that user's devices.
 WidgetKit has no ID for each placed widget, so an "instance" is `(deviceId, definitionId, family)`.
 
+### Families
+
+`Family` is one of `systemSmall`, `systemMedium`, `systemLarge` (Home Screen) and `accessoryCircular`, `accessoryRectangular`,
+`accessoryInline` (Lock Screen: round, rectangle, and the one line above the clock). The Lock Screen ones resolve, refresh and
+take taps like the others, with these rules (checked on publish):
+
+- **No widget-level `background` or `fullBleed`** (errors). Node backgrounds and colors stay allowed; the system draws the
+  Lock Screen in one tint, so contrast isn't checked there.
+- **Whole-widget tap**, as in `systemSmall`: the first `open` is used, and several targets give a warning. `change` and
+  `check` buttons work in `accessoryCircular` and `accessoryRectangular`.
+- **`accessoryInline`** is a `Text`, or an `HStack` of exactly an `Icon` then a `Text`; anything else is an error. It can't
+  have buttons: a `change` or `check` anywhere in it is an error (tapping it opens the app).
+- **Soft backdrop.** The definition's `lockScreenBackground` (default `true`) draws the system's soft backdrop behind round
+  and rectangle sizes. Lock Screen snapshots always carry `lockScreenBackground`, and their hash covers it.
+- No content margin; the round size is a circle and the rectangle has 12 pt corners (`familyFrame` in `packages/schema`).
+
 ## App hub (app details and activity)
 
 Every published definition is a mini app in the Widgfred app. A definition can set how it looks there and on the Home
@@ -126,8 +142,8 @@ link built by `openUrl()` in `packages/schema/src/links.ts`:
 widgfred://open?definition=<definitionId>&screen=<screenId>&params=<URL-encoded JSON>
 ```
 
-- iOS: medium/large widgets wrap the node in `Link(destination:)`. **systemSmall supports only a whole-widget tap**, so the
-  first `open` in tree order becomes `.widgetURL(...)` (the validator warns when a small widget has several targets).
+- iOS: medium/large widgets wrap the node in `Link(destination:)`. **systemSmall and the Lock Screen sizes support only a
+  whole-widget tap**, so the first `open` in tree order becomes `.widgetURL(...)` (the validator warns when there are several targets).
 - The app opens the URL, calls `GET /v1/device/screens/...` and shows the screen as a mini app: it fills the whole app with
   no close button, like a standalone app (leaving the app ends it; the app icon opens the Widgfred host). A node
   with `open` inside a screen pushes the next screen (navigation stack).

@@ -3,10 +3,12 @@ import { isHttpSource, isStoreSource, isTrackerSource, MAX_DATA_SOURCES, type Re
 import { ChevronRight, Database, Globe, Hash, ListChecks, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SecretInfo, SourceInfo } from "../api.ts";
+import { hasBackdropSize, setLockScreenBackground } from "../lib/definition.ts";
 import { addSourceBlockedReason, issuesForSource, problemSummary, sourceHost } from "../lib/sourceDraft.ts";
 import { focusIndexAfterRemoval } from "../ui/focusReturn.ts";
 import { AppSection } from "./AppSection.tsx";
-import { NumInput, Select } from "./controls.tsx";
+import { NumInput, Select, Toggle } from "./controls.tsx";
+import { LOCK_SCREEN_HELP } from "./nodeSpec.ts";
 import { SourceModal, type SourceModalMode } from "./SourceModal.tsx";
 
 export { coerceParam } from "../lib/sourceDraft.ts";
@@ -78,6 +80,19 @@ export function DefinitionSettings({ def, sources, sourcesError, secrets, secret
       </section>
 
       <AppSection def={def} onChange={onChange} />
+
+      {hasBackdropSize(def) && (
+        <section className="section-flat">
+          <h3>Lock Screen</h3>
+          <div className="field field-inline">
+            <div className="field-head">
+              <label>Soft backdrop</label>
+              <Toggle checked={def.lockScreenBackground !== false} onChange={(on) => onChange(setLockScreenBackground(def, on))} label="Soft backdrop" />
+            </div>
+            <div className="help">A soft, see-through circle or rectangle behind the round and rectangle sizes. {LOCK_SCREEN_HELP}</div>
+          </div>
+        </section>
+      )}
 
       <section className="section-flat">
         <h3 className="section-title">Data <span className="muted small">{def.dataSources.length} / {MAX_DATA_SOURCES}</span></h3>

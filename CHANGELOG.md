@@ -7,6 +7,9 @@ widgfred has no releases yet: everything is on `main`.
 
 ### Added
 
+- Lock Screen widgets: round, rectangle and one-line sizes, designed in the builder (tinted preview, ready-made
+  layouts, a soft backdrop switch), with + and check buttons on the Lock Screen. Water, Days since, Mood and Habit
+  tracker have Lock Screen sizes.
 - Offline taps with Undo: taps made without a connection are saved on the phone and sent later,
   the widget shows the result right away ("Not synced"), and every tap can be undone for a
   moment ([#10](https://github.com/uai-kit/widgfred/pull/10)).

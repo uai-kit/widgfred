@@ -1,5 +1,5 @@
 // Helpers for whole WidgetDefinitions: structural checks for the JSON view, family operations, path → family.
-import { FAMILIES, type Family, type WidgetDefinition } from "@widgfred/schema";
+import { FAMILIES, isAccessoryFamily, type AuthoredNode, type Family, type WidgetDefinition } from "@widgfred/schema";
 import { getAt, isNodePath, parsePointer, type Path } from "./tree.ts";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -35,10 +35,56 @@ export function definedFamilies(def: Pick<WidgetDefinition, "families">): Family
   return FAMILIES.filter((f) => def.families?.[f] !== undefined);
 }
 
+/**
+ * What a new Lock Screen size starts as: they are too different from the Home Screen sizes to copy one.
+ * Round: a gauge. Rectangle: an icon, a title and a value. One line: an icon and a text.
+ * The Lock Screen draws no margin of its own, so the rectangle brings a little padding.
+ */
+export function starterLayout(family: Family): { root: AuthoredNode } {
+  switch (family) {
+    case "accessoryCircular":
+      return { root: { type: "Gauge", value: 0.6, style: "circular", currentValueLabel: "60%", label: "Label", color: "accent" } };
+    case "accessoryRectangular":
+      return {
+        root: {
+          type: "VStack", align: "leading", spacing: 2, padding: 8,
+          frame: { maxWidth: "infinity", maxHeight: "infinity", alignment: "leading" },
+          children: [
+            {
+              type: "HStack", align: "center", spacing: 4,
+              children: [{ type: "Icon", name: "star", size: 14 }, { type: "Text", text: "Title", font: "headline", lineLimit: 1 }],
+            },
+            { type: "Text", text: "Value", font: "title2", weight: "semibold", lineLimit: 1, minScale: 0.5 },
+          ],
+        },
+      };
+    case "accessoryInline":
+      return {
+        root: { type: "HStack", align: "center", spacing: 4, children: [{ type: "Icon", name: "star" }, { type: "Text", text: "Short text" }] },
+      };
+    default:
+      throw new Error(`${family} has no starting layout: it starts as a copy`);
+  }
+}
+
+/** A Lock Screen size starts from its own layout, a Home Screen size as a copy of another size. */
 export function addFamily(def: WidgetDefinition, family: Family, copyFrom: Family): WidgetDefinition {
+  if (def.families[family]) return def;
+  if (isAccessoryFamily(family)) return { ...def, families: { ...def.families, [family]: starterLayout(family) } };
   const source = def.families[copyFrom];
-  if (!source || def.families[family]) return def;
+  if (!source) return def;
   return { ...def, families: { ...def.families, [family]: structuredClone(source) } };
+}
+
+/** The soft backdrop only exists in the round and rectangle sizes. */
+export function hasBackdropSize(def: Pick<WidgetDefinition, "families">): boolean {
+  return def.families?.accessoryCircular !== undefined || def.families?.accessoryRectangular !== undefined;
+}
+
+/** Off writes `false`; on removes the field (missing means on). */
+export function setLockScreenBackground(def: WidgetDefinition, on: boolean): WidgetDefinition {
+  const { lockScreenBackground: _was, ...rest } = def;
+  return on ? rest : { ...rest, lockScreenBackground: false };
 }
 
 export function removeFamily(def: WidgetDefinition, family: Family): WidgetDefinition {

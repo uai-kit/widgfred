@@ -35,6 +35,8 @@ something you design and publish, not something you ship.
 - **Live data, no code.** Load data from any web API (with secrets that never leave the server),
   or keep it in widgfred: lists to check off, counters, choices, dates. Point at a field to bind
   it; JSONata expressions for the rest.
+- **Home Screen and Lock Screen.** Every size, including the round, rectangle and one-line Lock
+  Screen widgets, designed in the same editor.
 - **Buttons that work.** + and −, check marks and choices run on the Home Screen. Taps made
   offline are saved on the phone and sent later, and every tap can be undone for a moment.
 - **Widgets that open into apps.** A tap opens a full-screen screen, also designed in the

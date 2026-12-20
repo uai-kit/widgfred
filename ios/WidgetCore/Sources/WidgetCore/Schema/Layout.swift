@@ -4,6 +4,8 @@ import Foundation
 
 public enum Family: String, Codable, CaseIterable, Sendable {
     case systemSmall, systemMedium, systemLarge
+    /// Lock Screen families (the schema's accessory families).
+    case accessoryCircular, accessoryRectangular, accessoryInline
 
     /// Point size on the 6.1" reference device (iPhone 15/16); see packages/schema/src/families.ts.
     public var referenceSize: (width: Double, height: Double) {
@@ -11,6 +13,62 @@ public enum Family: String, Codable, CaseIterable, Sendable {
         case .systemSmall: (158, 158)
         case .systemMedium: (338, 158)
         case .systemLarge: (338, 354)
+        case .accessoryCircular: (72, 72)
+        case .accessoryRectangular: (160, 72)
+        case .accessoryInline: (234, 26)
+        }
+    }
+
+    /// A Lock Screen family.
+    public var isAccessory: Bool {
+        switch self {
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline: true
+        case .systemSmall, .systemMedium, .systemLarge: false
+        }
+    }
+
+    /// Families that only support one whole-widget tap (`.widgetURL` from the first `open`): systemSmall and the Lock Screen ones.
+    public var usesWholeWidgetTap: Bool { self == .systemSmall || isAccessory }
+
+    /// The content margin and outline of the family (families.ts `familyFrame`).
+    public var frame: FamilyFrame {
+        switch self {
+        case .accessoryCircular: FamilyFrame(margin: 0, shape: .circle)
+        case .accessoryRectangular: FamilyFrame(margin: 0, shape: .roundedRectangle(cornerRadius: accessoryRectangleRadius))
+        case .accessoryInline: FamilyFrame(margin: 0, shape: .none)
+        case .systemSmall, .systemMedium, .systemLarge:
+            FamilyFrame(margin: widgetContentMargin, shape: .roundedRectangle(cornerRadius: widgetCornerRadius))
+        }
+    }
+}
+
+public enum FamilyShape: Equatable, Sendable {
+    case circle
+    case roundedRectangle(cornerRadius: Double)
+    case none
+}
+
+/// The container a family draws in: its content margin and outline (families.ts `FamilyFrame`).
+public struct FamilyFrame: Equatable, Sendable {
+    public var margin: Double
+    public var shape: FamilyShape
+
+    public init(margin: Double, shape: FamilyShape) {
+        self.margin = margin; self.shape = shape
+    }
+}
+
+extension Family {
+    /// Platform-neutral WidgetKit mapping, by the name of the `WidgetFamily` case. Nil for families widgfred doesn't offer.
+    public init?(widgetFamilyName name: String) {
+        switch name {
+        case "systemSmall": self = .systemSmall
+        case "systemMedium": self = .systemMedium
+        case "systemLarge": self = .systemLarge
+        case "accessoryCircular": self = .accessoryCircular
+        case "accessoryRectangular": self = .accessoryRectangular
+        case "accessoryInline": self = .accessoryInline
+        default: return nil
         }
     }
 }
@@ -18,6 +76,8 @@ public enum Family: String, Codable, CaseIterable, Sendable {
 /// Default content margin WidgetKit applies when not fullBleed (families.ts WIDGET_CONTENT_MARGIN).
 public let widgetContentMargin: Double = 16
 public let widgetCornerRadius: Double = 22
+/// Corner radius of the Lock Screen rectangle (families.ts ACCESSORY_RECTANGLE_RADIUS).
+public let accessoryRectangleRadius: Double = 12
 public let maxSupportedSchemaVersion = 1
 
 public enum WidgetAlignment: String, Codable, Sendable {

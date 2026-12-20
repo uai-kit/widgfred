@@ -98,6 +98,35 @@
           }
         ]
       }
+    },
+    "accessoryRectangular": {
+      "root": {
+        "type": "HStack", "spacing": 6, "frame": { "maxWidth": "infinity", "maxHeight": "infinity" },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 1,
+            "children": [
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "leaf", "size": 13, "weight": "semibold" },
+                { "type": "Text", "text": "{{ counters.get.smoke.name }}", "font": "headline", "lineLimit": 1, "minScale": 0.8 }
+              ] },
+              { "type": "Text", "font": "subheadline", "lineLimit": 2, "minScale": 0.8, "monospacedDigit": true,
+                "text": "{{ $exists(counters.get.smoke.daysSince) ? $string(counters.get.smoke.daysSince) & (counters.get.smoke.daysSince = 1 ? ' day' : ' days') : 'Tap Reset to start' }}" }
+            ] },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "ZStack", "frame": { "width": 52, "height": 30 },
+            "change": { "store": "counters", "item": "smoke", "today": true },
+            "children": [
+              { "type": "Capsule", "fill": "#FFFFFF", "opacity": 0.25 },
+              { "type": "Text", "text": "Reset", "font": "caption", "weight": "semibold" }
+            ] }
+        ]
+      }
+    },
+    "accessoryInline": {
+      "root": { "type": "HStack", "children": [
+        { "type": "Icon", "name": "leaf" },
+        { "type": "Text", "text": "{{ counters.get.smoke.name & ' ' & ($exists(counters.get.smoke.daysSince) ? $string(counters.get.smoke.daysSince) & (counters.get.smoke.daysSince = 1 ? ' day' : ' days') : 'not started') }}" }
+      ] }
     }
   },
   "screens": {

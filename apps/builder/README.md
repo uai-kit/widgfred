@@ -40,7 +40,11 @@ npx vitest run apps/builder                      # tests (node environment, no D
   pick a list from the data (or type an expression), how many to show (widgets start at 5, screens at All), which fields a row shows
   (Title, Detail, Value, suggested from the first item), what to call each item (`item`, or `item2` inside another repeat), with a small
   sketch of the first rows. It inserts a Column that repeats one row (`lib/listNode.ts`). Without a list it explains where to add data.
-- **Canvas (center).** Family tabs (Small/Medium/Large) with **Add size** (copy from another size). Reference device, light/dark,
+- **Canvas (center).** Family tabs in two groups, Home Screen (Small/Medium/Large) and Lock Screen (Round/Rectangle/One line),
+  with **Add size**: a Home Screen size copies another one; a Lock Screen size starts from a ready-made layout (a gauge, an icon
+  with a title and value, an icon and text). Lock Screen sizes preview in one tint on a dark wallpaper, because that is how the
+  Lock Screen shows them; One line offers only an Icon and a Text. **Soft backdrop** in Data & settings turns the system's
+  backdrop behind Round and Rectangle on or off (`lockScreenBackground`). Reference device, light/dark,
   sample/live data, 1×/2×, this size / all sizes, "Show privacy" debug outlines. Click a node in the preview to select it; click a
   check under the canvas to jump to its layer. Re-resolves through `POST /v1/builder/preview` 300 ms after the last edit.
 - **Properties (right).** A form generated per node type: text and number inputs that take `{{ bindings }}`, selects for enums, color picker

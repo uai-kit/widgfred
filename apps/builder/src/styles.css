@@ -571,6 +571,11 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .center { display: flex; flex-direction: column; min-height: 100%; }
 .center-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; }
 .family-tabs { display: flex; gap: 2px; align-items: flex-end; }
+.tab-group { display: flex; gap: 2px; align-items: flex-end; margin-left: 8px; padding-left: 10px; border-left: 1px solid var(--border-strong); }
+.tab-group:first-child { margin-left: 0; padding-left: 0; border-left: 0; }
+.tab-group-label { align-self: center; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-right: 4px; }
+.size-group + .size-group { margin-top: 14px; }
+.size-group-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
 .family-tab { display: flex; align-items: center; border-radius: 8px 8px 0 0; background: transparent; }
 .family-tab button[role="tab"] { border: 0; background: transparent; padding: 7px 14px; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; }
 .family-tab.is-on { background: var(--panel); box-shadow: var(--shadow); }
@@ -592,6 +597,7 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 .stage-item figcaption span { font-weight: 400; color: var(--muted); margin-left: 4px; }
 .stage-dark .stage-item figcaption { color: #cbd2de; }
 .widget-skeleton { border-radius: 22px; background: rgba(255, 255, 255, 0.6); border: 1px dashed var(--border-strong); display: grid; place-items: center; }
+.lock-help { margin: 0; padding: 6px 14px 0; background: var(--panel); text-align: center; }
 .disclaimer { padding: 6px 14px; font-size: 12px; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--border); text-align: center; font-style: italic; }
 .issues-panel { flex: none; background: var(--panel); padding-bottom: 8px; }
 /* The checks stay a short strip under the canvas (about three rows); more scroll inside it. */
@@ -625,6 +631,9 @@ input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
 }
 .wf-widget *, .wf-widget *::before, .wf-widget *::after { box-sizing: border-box; margin: 0; }
 .wf-root { width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; }
+.wf-wallpaper { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.wf-backdrop { position: absolute; inset: 0; pointer-events: none; }
+.wf-tint { position: relative; width: 100%; height: 100%; }
 .wf-selectable { cursor: pointer; }
 .wf-selectable [data-hover] { outline: 1.5px dashed rgba(59, 108, 246, 0.85); outline-offset: -1.5px; }
 

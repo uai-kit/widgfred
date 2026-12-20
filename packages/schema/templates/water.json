@@ -98,6 +98,41 @@
           }
         ]
       }
+    },
+    "accessoryCircular": {
+      "root": { "type": "Gauge", "style": "circular", "min": 0, "max": "{{ water.get.glasses.goal }}",
+        "value": "{{ $min([water.get.glasses.value, water.get.glasses.goal]) }}",
+        "currentValueLabel": "{{ $string(water.get.glasses.value) & '/' & $string(water.get.glasses.goal) }}", "label": "+",
+        "change": { "store": "water", "item": "glasses", "add": 1 } }
+    },
+    "accessoryRectangular": {
+      "root": {
+        "type": "HStack", "spacing": 6, "frame": { "maxWidth": "infinity", "maxHeight": "infinity" },
+        "children": [
+          { "type": "VStack", "align": "leading", "spacing": 1,
+            "children": [
+              { "type": "HStack", "spacing": 4, "children": [
+                { "type": "Icon", "name": "drop", "size": 13, "weight": "semibold" },
+                { "type": "Text", "text": "Water", "font": "headline", "lineLimit": 1 }
+              ] },
+              { "type": "Text", "text": "{{ $string(water.get.glasses.value) & ' of ' & $string(water.get.glasses.goal) & ' glasses' }}",
+                "font": "subheadline", "lineLimit": 2, "minScale": 0.8, "monospacedDigit": true }
+            ] },
+          { "type": "Spacer", "minLength": 0 },
+          { "type": "ZStack", "frame": { "width": 36, "height": 36 },
+            "change": { "store": "water", "item": "glasses", "add": 1 },
+            "children": [
+              { "type": "Circle", "fill": "#FFFFFF", "opacity": 0.25 },
+              { "type": "Text", "text": "+", "font": "title3", "weight": "bold" }
+            ] }
+        ]
+      }
+    },
+    "accessoryInline": {
+      "root": { "type": "HStack", "children": [
+        { "type": "Icon", "name": "drop" },
+        { "type": "Text", "text": "{{ $string(water.get.glasses.value) & ' of ' & $string(water.get.glasses.goal) }}" }
+      ] }
     }
   },
   "screens": {

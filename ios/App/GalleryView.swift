@@ -72,26 +72,40 @@ struct WidgetPreviewsView: View {
     }
 }
 
+/// The thin border around a preview, in the family's shape (none for the one-line Lock Screen size).
+private struct Outline: View {
+    let shape: FamilyShape
+
+    var body: some View {
+        switch shape {
+        case .circle: Circle().strokeBorder(.separator, lineWidth: 0.5)
+        case .roundedRectangle(let radius):
+            RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
+        case .none: EmptyView()
+        }
+    }
+}
+
 private struct FamilyPreview: View {
     let family: Family
     let snapshot: Snapshot?
     let error: String?
 
     var body: some View {
+        // Label, outline, tint and backdrop come from WidgetCore (`Family.preview`); SnapshotView draws the tint and backdrop.
+        let look = family.preview(lockScreenBackground: snapshot?.drawsLockScreenBackground ?? true)
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(family.rawValue) · \(Int(family.referenceSize.width))×\(Int(family.referenceSize.height)) pt")
+            Text("\(look.label) · \(Int(family.referenceSize.width))×\(Int(family.referenceSize.height)) pt")
                 .font(.caption).foregroundStyle(.secondary)
             if let snapshot {
-                // Small fits side by side on a 6.1" iPhone; medium and large stack.
-                let layout = family == .systemSmall ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                // Small and the Lock Screen sizes fit side by side on a 6.1" iPhone; medium and large stack.
+                let sideBySide = family == .systemSmall || family == .accessoryCircular || family == .accessoryRectangular
+                let layout = sideBySide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                 layout {
                     ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
                         SnapshotView(snapshot: snapshot, mode: .preview)
                             .environment(\.colorScheme, scheme)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous)
-                                    .strokeBorder(.separator, lineWidth: 0.5)
-                            )
+                            .overlay { Outline(shape: look.shape) }
                     }
                 }
             } else {

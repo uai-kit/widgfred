@@ -1,11 +1,11 @@
 // Left column: the layer tree of the selected family plus the add / move / duplicate / delete toolbar.
-import type { NodeType } from "@widgfred/schema";
+import type { Family, NodeType } from "@widgfred/schema";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleCheck, CirclePlus, Copy, EyeOff, MousePointerClick, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { canMove, childrenOf, getAt, isChildPath, isContainerType, nodeSummary, toPointer, type Path } from "../lib/tree.ts";
 import { Popover } from "./controls.tsx";
 import { FALLBACK_NODE_ICON, NODE_ICONS } from "./nodeIcons.ts";
-import { DATA_PALETTE, paletteFor, type DataPaletteEntry, type PaletteEntry } from "./nodeSpec.ts";
+import { dataPaletteFor, paletteFor, type DataPaletteEntry, type PaletteEntry } from "./nodeSpec.ts";
 
 interface Props {
   definition: unknown;
@@ -20,10 +20,12 @@ interface Props {
   onDuplicate: () => void;
   /** The tree being edited is a screen: the palette also offers the scrolling column. */
   inScreen?: boolean;
+  /** The size being edited: the one-line Lock Screen size only offers Text and Icon. */
+  family?: Family;
 }
 
-export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onAddList, onDelete, onMove, onDuplicate, inScreen = false }: Props) {
-  const palette = paletteFor(inScreen);
+export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onAddList, onDelete, onMove, onDuplicate, inScreen = false, family }: Props) {
+  const palette = paletteFor(inScreen, family);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (p: Path) =>
     setCollapsed((s) => {
@@ -89,7 +91,7 @@ export function LayerTree({ definition, rootPath, selected, onSelect, onAdd, onA
         >
           {(close) => (
             <Palette
-              palette={palette} dataPalette={onAddList ? DATA_PALETTE : []} target={target} onAdd={onAdd} onAddList={onAddList ?? (() => {})} close={close}
+              palette={palette} dataPalette={onAddList ? dataPaletteFor(family) : []} target={target} onAdd={onAdd} onAddList={onAddList ?? (() => {})} close={close}
             />
           )}
         </Popover>

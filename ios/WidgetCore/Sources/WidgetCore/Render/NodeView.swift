@@ -88,13 +88,15 @@ private struct DividerNodeView: View {
 private struct TextNodeView: View {
     let node: TextNode
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.snapshotFamily) private var family
 
     var body: some View {
+        let limits = AccessoryRules.textLimits(family: family)
         content
             .font(font)
             .schemaForeground(node.color, scheme)
-            .lineLimit(node.lineLimit)
-            .minimumScaleFactor(CGFloat(node.minScale ?? 1))
+            .lineLimit(node.lineLimit ?? limits.lineLimit)
+            .minimumScaleFactor(CGFloat(node.minScale ?? limits.minScale ?? 1))
             .multilineTextAlignment(node.multilineAlign?.textAlignment ?? .leading)
             .contentTransition(node.contentTransition == .numericText ? .numericText() : node.contentTransition == .opacity ? .opacity : .identity)
     }

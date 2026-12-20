@@ -1,4 +1,4 @@
-import { DEFAULT_DEVICE_ID, type AuthoredNode, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
+import { DEFAULT_DEVICE_ID, isAccessoryFamily, type AuthoredNode, type Family, type NodeType, type OpenAction, type ValidationIssue, type WidgetDefinition } from "@widgfred/schema";
 import { ArrowLeft, Check, CircleAlert, Cloud, History, Loader2, Rocket } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type DefinitionVersion, type ScreenParams, type SecretInfo, type SourceInfo } from "../api.ts";
@@ -412,6 +412,7 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
             onMove={move}
             onDuplicate={duplicate}
             inScreen={!!activeScreen}
+            family={activeScreen ? undefined : activeFamily}
           />
         </aside>
 
@@ -490,7 +491,8 @@ export function EditorPage({ id, onBack }: { id: string; onBack: () => void }) {
                     </div>
                   </details>
                 )}
-                {!activeScreen && (
+                {/* Lock Screen sizes have no background or margin of their own: those fields are errors there. */}
+                {!activeScreen && !isAccessoryFamily(activeFamily) && (
                 <details className="section family-section" open={selectedPath.length === 3}>
                   <summary>Widget ({FAMILY_NAMES[activeFamily]})</summary>
                   <div className="section-body">
